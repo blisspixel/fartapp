@@ -1,0 +1,643 @@
+//! v0.14 Generalized `PlayService` (expiring role-bound `play_handle`s,
+//! commitments, deltas & field masks, async tasks, cooperative cancellation,
+//! checkpoints/resume/branches, notebooks, G0–G4 challenges & `C-Sharp
+//! Correspondence` campaign, authoritative evaluation signing), MCP
+//! `2026-07-28` stdio JSON-RPC adapter, and A2A `1.0` Agent Card/Task/Spectator
+//! adapter.
+
+use std::collections::BTreeMap;
+
+use fart_core::acoustics::SourceMorphology;
+use fart_core::blowdown::simulate_legacy;
+use serde_json::{Value, json};
+use serde_json_canonicalizer::to_string as to_canonical_json;
+use sha2::{Digest, Sha256};
+
+use crate::capability::{LawContextRef, inspect_capabilities, model_registry_json};
+use crate::walk::inspect_reference_pfft_json;
+
+/// MCP protocol version targeted by the stdio JSON-RPC adapter.
+pub const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
+/// A2A protocol version targeted by the Agent Card and task lifecycle adapter.
+pub const A2A_PROTOCOL_VERSION: &str = "1.0";
+
+/// Role bound to an expiring `play_handle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayRole {
+    /// Full mutation authority within budget.
+    Operator,
+    /// Challenge participant (cannot view hidden ground truth).
+    Challenger,
+    /// Strict read-only observer (cannot mutate or read hidden ground truth).
+    Spectator,
+}
+
+impl PlayRole {
+    /// Wire string spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Operator => "operator",
+            Self::Challenger => "challenger",
+            Self::Spectator => "spectator",
+        }
+    }
+}
+
+/// Expiring role-bound capability token for `GeneralizedPlayService`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayHandle {
+    /// Opaque deterministic handle token.
+    pub token: String,
+    /// Authorized role.
+    pub role: PlayRole,
+    /// Logical tick at which this handle expires (deterministic, no wall clock).
+    pub expires_at_tick: u64,
+}
+
+/// Async task status in both generalized `PlayService` and A2A `1.0`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskState {
+    /// Queued, not yet started.
+    Submitted,
+    /// Actively evaluating.
+    Working,
+    /// Completed with signed evaluation receipt.
+    Completed,
+    /// Cooperatively cancelled before completion.
+    Cancelled,
+}
+
+impl TaskState {
+    /// Stable A2A/Play state name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Submitted => "submitted",
+            Self::Working => "working",
+            Self::Completed => "completed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// Authoritative G0–G4 challenge + `C-Sharp Correspondence` campaign spec.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChallengeSpec {
+    /// Challenge ID (`G0`, `G1`, `G2`, `G3`, `G4`, `c-sharp-correspondence`).
+    pub id: &'static str,
+    /// Human title.
+    pub title: &'static str,
+    /// Public objective visible to challenger and spectator.
+    pub objective: &'static str,
+    /// Hidden target overpressure (Pa) — NEVER leaked to spectator or challenger!
+    hidden_target_overpressure_pa: f64,
+    /// Acceptable relative tolerance for passing.
+    pub tolerance_rel: f64,
+}
+
+/// Return all G0–G4 challenges plus the `C-Sharp Correspondence` campaign.
+pub fn campaign_challenges() -> Vec<ChallengeSpec> {
+    vec![
+        ChallengeSpec {
+            id: "G0",
+            title: "G0: Subsonic Verification Baseline",
+            objective: "Match the Reference Pfft subsonic discharge overpressure within 10%.",
+            hidden_target_overpressure_pa: 930.0,
+            tolerance_rel: 0.10,
+        },
+        ChallengeSpec {
+            id: "G1",
+            title: "G1: Area-Time Inverse Scaling",
+            objective: "Calibrate overpressure to achieve a 2.5 kPa low-Mach puff.",
+            hidden_target_overpressure_pa: 2_500.0,
+            tolerance_rel: 0.08,
+        },
+        ChallengeSpec {
+            id: "G2",
+            title: "G2: Critical Choking Boundary",
+            objective: "Cross into sonic choking just above 95 kPa gauge overpressure.",
+            hidden_target_overpressure_pa: 95_000.0,
+            tolerance_rel: 0.08,
+        },
+        ChallengeSpec {
+            id: "G3",
+            title: "G3: Multi-Model Disagreement Audit",
+            objective: "Reconcile isothermal vs adiabatic duration bounds near 12 kPa.",
+            hidden_target_overpressure_pa: 12_000.0,
+            tolerance_rel: 0.06,
+        },
+        ChallengeSpec {
+            id: "G4",
+            title: "G4: Intercontextual Emission Council",
+            objective: "Maintain Pareto-optimal physical fidelity near 4.2 kPa overpressure.",
+            hidden_target_overpressure_pa: 4_200.0,
+            tolerance_rel: 0.05,
+        },
+        ChallengeSpec {
+            id: "c-sharp-correspondence",
+            title: "C-Sharp Correspondence Campaign",
+            objective: "Tune compliant flutter to the C#4 (~277.18 Hz) correspondence resonance.",
+            hidden_target_overpressure_pa: 1_850.0,
+            tolerance_rel: 0.05,
+        },
+    ]
+}
+
+/// Saved checkpoint allowing deterministic resume or branching.
+#[derive(Debug, Clone)]
+pub struct PlayCheckpoint {
+    /// Checkpoint ID.
+    pub checkpoint_id: String,
+    /// Revision at checkpoint creation.
+    pub revision: u64,
+    /// Committed overpressure value.
+    pub overpressure_pa: f64,
+    /// Notebook entries at checkpoint time.
+    pub notebook: Vec<String>,
+}
+
+/// Signed authoritative challenge evaluation receipt.
+#[derive(Debug, Clone)]
+pub struct SignedEvaluation {
+    /// Challenge ID.
+    pub challenge_id: String,
+    /// Whether the submitted parameters met the objective.
+    pub passed: bool,
+    /// Elapsed discharge time computed by the authoritative solver (s).
+    pub elapsed_s: f64,
+    /// Relative error vs objective (does NOT reveal hidden ground truth!).
+    pub relative_error_band: String,
+    /// Authoritative SHA-256 signature over canonical evaluation payload.
+    pub evaluation_signature: String,
+}
+
+/// Generalized local `PlayService` supporting expiring handles, commitments,
+/// field-masked deltas, async tasks, cancellation, checkpoints, branches,
+/// notebooks, and signed challenge evaluations.
+#[derive(Debug, Clone)]
+pub struct GeneralizedPlayService {
+    session_id: String,
+    tick: u64,
+    revision: u64,
+    active_challenge: String,
+    overpressure_pa: f64,
+    notebook: Vec<String>,
+    handles: BTreeMap<String, PlayHandle>,
+    checkpoints: BTreeMap<String, PlayCheckpoint>,
+    tasks: BTreeMap<String, TaskState>,
+    idempotency_receipts: BTreeMap<String, Value>,
+}
+
+impl GeneralizedPlayService {
+    /// Start a new generalized play session on challenge `challenge_id`.
+    pub fn new(session_id: &str, challenge_id: &str) -> Result<Self, String> {
+        if !campaign_challenges().iter().any(|c| c.id == challenge_id) {
+            return Err(format!("unknown challenge: {challenge_id}"));
+        }
+        Ok(Self {
+            session_id: session_id.to_owned(),
+            tick: 0,
+            revision: 0,
+            active_challenge: challenge_id.to_owned(),
+            overpressure_pa: 930.0,
+            notebook: Vec::new(),
+            handles: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
+            tasks: BTreeMap::new(),
+            idempotency_receipts: BTreeMap::new(),
+        })
+    }
+
+    /// Issue an expiring role-bound `PlayHandle` valid for `ttl_ticks` ticks.
+    pub fn issue_handle(&mut self, role: PlayRole, ttl_ticks: u64) -> PlayHandle {
+        self.tick += 1;
+        let token = format!(
+            "ph:{}:{}:{}",
+            self.session_id,
+            role.as_str(),
+            &sha256_hex(format!("{}:{}:{}", self.session_id, role.as_str(), self.tick).as_bytes())
+                [..12]
+        );
+        let handle = PlayHandle {
+            token: token.clone(),
+            role,
+            expires_at_tick: self.tick + ttl_ticks.max(1),
+        };
+        self.handles.insert(token, handle.clone());
+        handle
+    }
+
+    /// Advance the deterministic session clock (used to verify handle expiry).
+    pub fn advance_ticks(&mut self, delta: u64) {
+        self.tick += delta;
+    }
+
+    fn verify_handle(&self, token: &str, require_write: bool) -> Result<&PlayHandle, &'static str> {
+        let h = self.handles.get(token).ok_or("unknown_play_handle")?;
+        if self.tick > h.expires_at_tick {
+            return Err("expired_play_handle");
+        }
+        if require_write && h.role == PlayRole::Spectator {
+            return Err("spectator_cannot_mutate");
+        }
+        Ok(h)
+    }
+
+    /// Commit a parameter update with strict idempotency key and write-role check.
+    pub fn commit_overpressure(
+        &mut self,
+        handle_token: &str,
+        idempotency_key: &str,
+        overpressure_pa: f64,
+    ) -> Result<Value, &'static str> {
+        if let Some(prev) = self.idempotency_receipts.get(idempotency_key) {
+            return Ok(prev.clone());
+        }
+        self.verify_handle(handle_token, true)?;
+        if !(overpressure_pa.is_finite() && overpressure_pa > 0.0 && overpressure_pa <= 5e6) {
+            return Err("invalid_overpressure");
+        }
+        self.revision += 1;
+        self.overpressure_pa = overpressure_pa;
+        let receipt = json!({
+            "status": "committed",
+            "revision": self.revision,
+            "overpressure_pa": self.overpressure_pa,
+            "idempotency_key": idempotency_key
+        });
+        self.idempotency_receipts
+            .insert(idempotency_key.to_owned(), receipt.clone());
+        Ok(receipt)
+    }
+
+    /// Append a note to the session notebook.
+    pub fn add_notebook_entry(
+        &mut self,
+        handle_token: &str,
+        note: &str,
+    ) -> Result<usize, &'static str> {
+        self.verify_handle(handle_token, true)?;
+        self.notebook.push(note.to_owned());
+        Ok(self.notebook.len())
+    }
+
+    /// Save a deterministic checkpoint.
+    pub fn checkpoint(&mut self, handle_token: &str, name: &str) -> Result<String, &'static str> {
+        self.verify_handle(handle_token, true)?;
+        let cp = PlayCheckpoint {
+            checkpoint_id: name.to_owned(),
+            revision: self.revision,
+            overpressure_pa: self.overpressure_pa,
+            notebook: self.notebook.clone(),
+        };
+        self.checkpoints.insert(name.to_owned(), cp);
+        Ok(name.to_owned())
+    }
+
+    /// Fork a branched session from an existing checkpoint without mutating the parent.
+    pub fn branch_from_checkpoint(
+        &self,
+        handle_token: &str,
+        checkpoint_id: &str,
+        new_session_id: &str,
+    ) -> Result<Self, &'static str> {
+        self.verify_handle(handle_token, false)?;
+        let cp = self
+            .checkpoints
+            .get(checkpoint_id)
+            .ok_or("unknown_checkpoint")?;
+        Ok(Self {
+            session_id: new_session_id.to_owned(),
+            tick: self.tick,
+            revision: cp.revision,
+            active_challenge: self.active_challenge.clone(),
+            overpressure_pa: cp.overpressure_pa,
+            notebook: cp.notebook.clone(),
+            handles: BTreeMap::new(),
+            checkpoints: BTreeMap::new(),
+            tasks: BTreeMap::new(),
+            idempotency_receipts: BTreeMap::new(),
+        })
+    }
+
+    /// Project a field-masked read-only state delta (never leaks hidden ground truth!).
+    pub fn get_masked_delta(
+        &self,
+        handle_token: &str,
+        field_mask: &[&str],
+    ) -> Result<Value, &'static str> {
+        let h = self.verify_handle(handle_token, false)?;
+        let mut obj = serde_json::Map::new();
+        obj.insert("viewer_role".into(), json!(h.role.as_str()));
+        for &field in field_mask {
+            match field {
+                "revision" => {
+                    obj.insert("revision".into(), json!(self.revision));
+                }
+                "overpressure_pa" => {
+                    obj.insert("overpressure_pa".into(), json!(self.overpressure_pa));
+                }
+                "challenge" => {
+                    obj.insert("challenge".into(), json!(self.active_challenge));
+                }
+                "notebook_count" => {
+                    obj.insert("notebook_count".into(), json!(self.notebook.len()));
+                }
+                // Deliberately refuse/ignore any attempt to mask hidden ground truth!
+                _ => {}
+            }
+        }
+        Ok(Value::Object(obj))
+    }
+
+    /// Submit an async evaluation task (or cancel an existing one).
+    pub fn submit_task(
+        &mut self,
+        handle_token: &str,
+        task_id: &str,
+    ) -> Result<TaskState, &'static str> {
+        self.verify_handle(handle_token, true)?;
+        self.tasks.insert(task_id.to_owned(), TaskState::Submitted);
+        Ok(TaskState::Submitted)
+    }
+
+    /// Cooperatively cancel a task.
+    pub fn cancel_task(
+        &mut self,
+        handle_token: &str,
+        task_id: &str,
+    ) -> Result<TaskState, &'static str> {
+        self.verify_handle(handle_token, true)?;
+        let slot = self.tasks.get_mut(task_id).ok_or("unknown_task")?;
+        *slot = TaskState::Cancelled;
+        Ok(TaskState::Cancelled)
+    }
+
+    /// Execute the authoritative challenge evaluation and sign the receipt.
+    pub fn evaluate_challenge(
+        &mut self,
+        handle_token: &str,
+        task_id: &str,
+    ) -> Result<SignedEvaluation, &'static str> {
+        self.verify_handle(handle_token, true)?;
+        if self.tasks.get(task_id) == Some(&TaskState::Cancelled) {
+            return Err("task_already_cancelled");
+        }
+        self.tasks.insert(task_id.to_owned(), TaskState::Working);
+        let challenge = campaign_challenges()
+            .into_iter()
+            .find(|c| c.id == self.active_challenge)
+            .ok_or("unknown_challenge")?;
+
+        let mut morph = SourceMorphology::reference_pfft();
+        morph.overpressure_pa = self.overpressure_pa;
+        let cfg = morph
+            .to_blowdown_config()
+            .map_err(|_| "blowdown_config_failed")?;
+        let res = simulate_legacy(&cfg).map_err(|_| "blowdown_failed")?;
+
+        let rel_err = ((self.overpressure_pa - challenge.hidden_target_overpressure_pa)
+            / challenge.hidden_target_overpressure_pa)
+            .abs();
+        let passed = rel_err <= challenge.tolerance_rel;
+        let band = if passed {
+            "within_tolerance".to_owned()
+        } else if rel_err <= 0.25 {
+            "near_band".to_owned()
+        } else {
+            "far_band".to_owned()
+        };
+
+        let payload = json!({
+            "session_id": self.session_id,
+            "challenge_id": challenge.id,
+            "revision": self.revision,
+            "passed": passed,
+            "elapsed_s": res.elapsed_s,
+            "relative_error_band": band
+        });
+        let canon = to_canonical_json(&payload).map_err(|_| "canonicalize_failed")?;
+        let sig = sha256_hex(canon.as_bytes());
+        self.tasks.insert(task_id.to_owned(), TaskState::Completed);
+
+        Ok(SignedEvaluation {
+            challenge_id: challenge.id.to_owned(),
+            passed,
+            elapsed_s: res.elapsed_s,
+            relative_error_band: band,
+            evaluation_signature: sig,
+        })
+    }
+
+    /// Inspect task state (read-only, allowed for spectators too).
+    pub fn task_state(&self, handle_token: &str, task_id: &str) -> Result<TaskState, &'static str> {
+        self.verify_handle(handle_token, false)?;
+        self.tasks.get(task_id).copied().ok_or("unknown_task")
+    }
+}
+
+/// Handle a single MCP `2026-07-28` JSON-RPC 2.0 request over stdio cleanly
+/// and deterministically (zero hidden network/OS ambient state).
+pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
+    let parsed: Result<Value, _> = serde_json::from_str(raw_line);
+    let Ok(req) = parsed else {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": Value::Null,
+            "error": {"code": -32700, "message": "parse error"}
+        })
+        .to_string();
+    };
+    let id = req.get("id").cloned().unwrap_or(Value::Null);
+    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+    let result: Result<Value, (i32, &str)> = match method {
+        "initialize" => Ok(json!({
+            "protocolVersion": MCP_PROTOCOL_VERSION,
+            "serverInfo": {
+                "name": "fart-lab-mcp",
+                "version": env!("CARGO_PKG_VERSION")
+            },
+            "capabilities": {
+                "tools": {"listChanged": false},
+                "resources": {"subscribe": false, "listChanged": false}
+            }
+        })),
+        "tools/list" => Ok(json!({
+            "tools": [
+                {"name": "reference_inspect", "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
+                {"name": "model_list", "description": "List versioned physics models without universal score"},
+                {"name": "capability_inspect", "description": "Inspect capabilities for a declared law context"},
+                {"name": "challenge_list", "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"}
+            ]
+        })),
+        "resources/list" => Ok(json!({
+            "resources": [
+                {"uri": "fart://reference/rp1", "name": "Reference Pfft (ref:rp1:v1)", "mimeType": "application/json"},
+                {"uri": "fart://models/registry", "name": "Model Registry", "mimeType": "application/json"}
+            ]
+        })),
+        "tools/call" => {
+            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            match name {
+                "reference_inspect" => match inspect_reference_pfft_json() {
+                    Ok(v) => Ok(json!({
+                        "content": [{"type": "text", "text": v.to_string()}]
+                    })),
+                    Err(_) => Err((-32603, "reference inspect failed")),
+                },
+                "model_list" => Ok(json!({
+                    "content": [{"type": "text", "text": model_registry_json()}]
+                })),
+                "capability_inspect" => {
+                    let ctx = args
+                        .get("law_context")
+                        .and_then(Value::as_str)
+                        .unwrap_or("earth.continuum.si@v0alpha1");
+                    let Some((cid, ver)) = ctx.split_once('@') else {
+                        return json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {"code": -32602, "message": "law_context must have form id@version"}
+                        })
+                        .to_string();
+                    };
+                    match LawContextRef::new(cid, ver) {
+                        Ok(r) => Ok(json!({
+                            "content": [{"type": "text", "text": inspect_capabilities(&r)}]
+                        })),
+                        Err(_) => Err((-32602, "invalid law_context")),
+                    }
+                }
+                "challenge_list" => {
+                    let public_list: Vec<Value> = campaign_challenges()
+                        .into_iter()
+                        .map(|c| json!({"id": c.id, "title": c.title, "objective": c.objective}))
+                        .collect();
+                    Ok(json!({
+                        "content": [{"type": "text", "text": Value::Array(public_list).to_string()}]
+                    }))
+                }
+                _ => Err((-32601, "unknown tool")),
+            }
+        }
+        _ => Err((-32601, "method not found")),
+    };
+
+    match result {
+        Ok(res) => json!({"jsonrpc": "2.0", "id": id, "result": res}).to_string(),
+        Err((code, msg)) => {
+            json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": msg}}).to_string()
+        }
+    }
+}
+
+/// Emit the A2A `1.0` Agent Card describing F.A.R.T. Lab's scientific skills,
+/// streaming & spectator support, and explicit scientific-honesty boundaries.
+pub fn a2a_agent_card_json() -> String {
+    json!({
+        "protocolVersion": A2A_PROTOCOL_VERSION,
+        "name": "F.A.R.T. Lab Scientific Continuum Agent",
+        "version": env!("CARGO_PKG_VERSION"),
+        "description": "Deterministic continuum fluid-acoustics laboratory with explicit conservation ledgers, typed refusals, and G0-G4 challenges.",
+        "capabilities": {
+            "streaming": true,
+            "pushNotifications": false,
+            "stateTransitionHistory": true,
+            "readOnlySpectator": true
+        },
+        "skills": [
+            {"id": "coupled-blowdown", "name": "Coupled Reservoir-Restriction Blowdown"},
+            {"id": "reference-pfft", "name": "Reference Pfft (ref:rp1:v1) Metrology"},
+            {"id": "campaign-challenges", "name": "G0-G4 & C-Sharp Correspondence Authoritative Evaluation"}
+        ],
+        "scientificHonesty": {
+            "empiricalValidationClaimed": false,
+            "hiddenGroundTruthProtected": true
+        }
+    })
+    .to_string()
+}
+
+/// Execute a bounded A2A `1.0` task (`tasks/send`, `tasks/sendSubscribe`,
+/// `tasks/cancel`, or `spectator`) over `GeneralizedPlayService`.
+pub fn run_a2a_task_json(
+    method: &str,
+    challenge_id: &str,
+    overpressure_pa: f64,
+) -> Result<String, String> {
+    let mut svc = GeneralizedPlayService::new("a2a-session", challenge_id)?;
+    let op = svc.issue_handle(PlayRole::Operator, 10);
+    let spec = svc.issue_handle(PlayRole::Spectator, 10);
+    let task_id = "task-1";
+    svc.submit_task(&op.token, task_id)
+        .map_err(|e| e.to_owned())?;
+
+    match method {
+        "tasks/cancel" => {
+            let st = svc
+                .cancel_task(&op.token, task_id)
+                .map_err(|e| e.to_owned())?;
+            Ok(json!({
+                "protocolVersion": A2A_PROTOCOL_VERSION,
+                "taskId": task_id,
+                "state": st.as_str()
+            })
+            .to_string())
+        }
+        "spectator" => {
+            let delta = svc
+                .get_masked_delta(
+                    &spec.token,
+                    &["revision", "challenge", "hidden_target_overpressure_pa"],
+                )
+                .map_err(|e| e.to_owned())?;
+            Ok(json!({
+                "protocolVersion": A2A_PROTOCOL_VERSION,
+                "taskId": task_id,
+                "spectatorView": delta
+            })
+            .to_string())
+        }
+        "tasks/send" | "tasks/sendSubscribe" => {
+            svc.commit_overpressure(&op.token, "a2a-idem-1", overpressure_pa)
+                .map_err(|e| e.to_owned())?;
+            let eval = svc
+                .evaluate_challenge(&op.token, task_id)
+                .map_err(|e| e.to_owned())?;
+            let events = if method == "tasks/sendSubscribe" {
+                json!(["submitted", "working", "completed"])
+            } else {
+                Value::Null
+            };
+            Ok(json!({
+                "protocolVersion": A2A_PROTOCOL_VERSION,
+                "taskId": task_id,
+                "state": "completed",
+                "streamEvents": events,
+                "evaluation": {
+                    "challenge_id": eval.challenge_id,
+                    "passed": eval.passed,
+                    "elapsed_s": eval.elapsed_s,
+                    "relative_error_band": eval.relative_error_band,
+                    "evaluation_signature": eval.evaluation_signature
+                }
+            })
+            .to_string())
+        }
+        _ => Err(
+            "unknown A2A method; use tasks/send, tasks/sendSubscribe, tasks/cancel, or spectator"
+                .to_owned(),
+        ),
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(bytes);
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}

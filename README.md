@@ -131,15 +131,29 @@ commands leave an existing file unchanged unless `--force` is also given.
 | scenario | yes | no | Go oracle |
 | reservoir | yes | yes | both |
 | restriction | yes | yes | both |
-| walk | yes | no | Go oracle |
+| walk | yes | yes | both |
 | evidence | yes | no | Go oracle |
 | assurance | yes | no | Go oracle |
-| reference | yes | no | Go oracle |
+| reference | yes | yes | both |
 | quickplay | yes | no | Go oracle |
 | completion | yes | no | Go oracle |
 | version | yes | yes | both |
 | help | yes | yes | both |
 | play | no | yes | Rust CLI |
+| ask | no | yes | Rust CLI |
+| model | no | yes | Rust CLI |
+| capability | no | yes | Rust CLI |
+| archive | no | yes | Rust CLI |
+| quick | no | yes | Rust CLI |
+| broadcast | no | yes | Rust CLI |
+| chill | no | yes | Rust CLI |
+| freestyle | no | yes | Rust CLI |
+| ensemble | no | yes | Rust CLI |
+| translate | no | yes | Rust CLI |
+| symphony | no | yes | Rust CLI |
+| radio | no | yes | Rust CLI |
+| mcp | no | yes | Rust CLI |
+| a2a | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -188,11 +202,26 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI includes the reservoir and restriction services, followed
-by bounded local experiments:
+The native Rust CLI includes the reservoir, restriction, blowdown (`walk`),
+Reference Pfft (`reference`), offline proposal compiler (`ask`), versioned
+registry (`model`, `capability`), certified `.fart` case archives (`archive`),
+interactive procedural-acoustics quick run (`quick`), and bounded local
+experiments (`play`):
 
 ```sh
 cargo build --locked --release -p fart-cli
+./target/release/fart quick --preset reference --wav artifacts/rp1.wav
+./target/release/fart quick --preset big-butt --no-joke --format json
+./target/release/fart quick --vacuum --format text
+./target/release/fart broadcast --seed 1001 --locale fr --output artifacts/ep.fartshow
+./target/release/fart chill --seed 4004 --count 3
+./target/release/fart freestyle --challenge wind-tunnel --format json
+./target/release/fart ensemble run --class multi-model --members 4 --format json
+./target/release/fart translate --mode council
+./target/release/fart symphony ident --wav artifacts/pressure-standard.wav
+./target/release/fart radio tune --station drift --seed 937
+./target/release/fart mcp describe
+./target/release/fart a2a card
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

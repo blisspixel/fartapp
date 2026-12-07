@@ -11,11 +11,17 @@ Usage:
 Commands:
   reservoir    Predict an explicit analytical SI endpoint.
   restriction  Predict flow or integrate a prescribed area history.
+  walk         Simulate or refine coupled reservoir-restriction blowdown.
+  reference    Inspect the biology-neutral Reference Pfft (ref:rp1:v1).
+  ask          Compile prose into a dry-run proposal and receipt (--dry-run).
+  model        List or inspect versioned models in the native registry.
+  capability   Inspect law-context capabilities without Earth defaults.
+  archive      Capture, inspect, verify, replay, migrate, or export .fart.
   play         Run, replay, or reconstruct a bounded local experiment.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
 
-Also in the Go oracle CLI (fartapp): law, scenario, walk, evidence,
+Also in the Go oracle CLI (fartapp): law, scenario, evidence,
 assurance, quickplay, and completion. Exit status 2 names that CLI.
 
 Start here:
@@ -206,6 +212,151 @@ Exit status:
   1  Mismatch, refused admission, usage, input, integrity, or output failure.
 ";
 
+pub(super) const WALK: &str = "\
+Coupled blowdown (native Rust)
+
+Usage:
+  fart walk simulate <case.json|-> [--format text|json|jsonl|csv]
+  fart walk refine <case.json|-> [--relative-tolerance <n>] [--max-evaluations <n>] [--format text|json|jsonl|csv]
+
+Simulates or adaptively refines coupled reservoir-restriction blowdown with
+fixed-time inversion and complete dry-flow similarity groups.
+";
+
+pub(super) const REFERENCE: &str = "\
+Reference Pfft (ref:rp1:v1)
+
+Usage:
+  fart reference inspect [--format=text|json]
+
+Inspects the biology-neutral ref:rp1:v1 definition event and exact SI
+defining-constant coordinate chain.
+";
+
+pub(super) const ASK: &str = "\
+Offline natural-language proposal compiler
+
+Usage:
+  fart ask --dry-run <prompt...>
+
+Produces a typed proposal, assumptions, ambiguities, source-span mappings, and
+a SHA-256 interpretation receipt without mutating any session or running a solver.
+";
+
+pub(super) const MODEL: &str = "\
+Versioned model registry
+
+Usage:
+  fart model list
+  fart model inspect <model-id>
+  fart model compare <model-a> <model-b>
+";
+
+pub(super) const CAPABILITY: &str = "\
+Unified capability service
+
+Usage:
+  fart capability inspect <id@version>
+";
+
+pub(super) const ARCHIVE: &str = "\
+Certified .fart case archive (fart.archive/v1)
+
+Usage:
+  fart archive capture <case.json|-> --output <out.fart> [--policy witness-only|full-reconstruction] [--force]
+  fart archive inspect <file.fart|->
+  fart archive verify <file.fart|->
+  fart archive replay <file.fart|->
+  fart archive migrate <legacy.fartevidence|-> --output <out.fart>
+  fart archive export <in.fart|-> --output <privacy-safe.fart>
+";
+
+pub(super) const QUICK: &str = "\
+Quick Reference Pfft and procedural acoustics (ref:rp1:v1)
+
+Usage:
+  fart quick [--preset reference|big-butt|small-butt|1..5]
+             [--mode physical|diagnostic] [--sample-rate hz]
+             [--distance m] [--wav out.wav] [--force]
+             [--no-joke] [--vacuum] [--format text|json]
+
+Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
+independent physics checks, coupled two-mass valve monopole audio, ITU-T H.872
+safe-listening limiting, and read-only humor cue isolation.
+";
+
+pub(super) const BROADCAST: &str = "\
+Seeded world broadcast and .fartshow archives
+
+Usage:
+  fart broadcast [--seed <hex|u64>] [--enactment <n>] [--locale en|fr|ar|ja|ko]
+                 [--output <ep.fartshow>] [--force] [--format text|json]
+";
+
+pub(super) const CHILL: &str = "\
+Scoreless offline Chill Lab stream
+
+Usage:
+  fart chill [--seed <hex|u64>] [--count 1..32] [--locale code] [--format text|json]
+";
+
+pub(super) const FREESTYLE: &str = "\
+Freestyle parameter sweeps and challenges
+
+Usage:
+  fart freestyle [--sweep overpressure|area|cd | --challenge everyday|wind-tunnel]
+                 [--steps 2..16] [--format text|json]
+";
+
+pub(super) const ENSEMBLE: &str = "\
+Typed 7-class ensembles and Forecast Desk
+
+Usage:
+  fart ensemble <plan|run|inspect> [--class <class>] [--members 2..32]
+                [--seed <hex|u64>] [--disjoint] [--format text|json]
+";
+
+pub(super) const TRANSLATE: &str = "\
+Semantic Pi-group verifier and Pareto interpretation council
+
+Usage:
+  fart translate [--mode strict|pareto|council]
+";
+
+pub(super) const SYMPHONY: &str = "\
+Sound ident (pressure-standard.v1) and Symphony scores
+
+Usage:
+  fart symphony ident [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+  fart symphony score [--mode evidence|concert|split] [--piece etude|canon|fugue]
+                      [--tuning hz] [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+";
+
+pub(super) const RADIO: &str = "\
+Offline deterministic procedural radio stations (zero external APIs)
+
+Usage:
+  fart radio list
+  fart radio tune [--station drift|night-side|local-medium] [--seed <u64|hex>]
+";
+
+pub(super) const MCP: &str = "\
+MCP 2026-07-28 stdio JSON-RPC adapter
+
+Usage:
+  fart mcp describe
+  fart mcp stdio
+";
+
+pub(super) const A2A: &str = "\
+A2A 1.0 Agent Card, tasks, and read-only spectator adapter
+
+Usage:
+  fart a2a card
+  fart a2a task [--method tasks/send|tasks/sendSubscribe|tasks/cancel|spectator]
+                [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence] [--overpressure pa]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -214,6 +365,26 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("restriction")] => Some(RESTRICTION),
         [Some("restriction"), Some("predict")] => Some(RESTRICTION_PREDICT),
         [Some("restriction"), Some("history")] => Some(RESTRICTION_HISTORY),
+        [Some("walk")] | [Some("walk"), Some("simulate")] | [Some("walk"), Some("refine")] => {
+            Some(WALK)
+        }
+        [Some("reference")] | [Some("reference"), Some("inspect")] => Some(REFERENCE),
+        [Some("ask")] => Some(ASK),
+        [Some("model")] | [Some("model"), Some("list")] | [Some("model"), Some("inspect")] => {
+            Some(MODEL)
+        }
+        [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
+        [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
+        [Some("quick")] => Some(QUICK),
+        [Some("broadcast")] => Some(BROADCAST),
+        [Some("chill")] => Some(CHILL),
+        [Some("freestyle")] => Some(FREESTYLE),
+        [Some("ensemble")] | [Some("ensemble"), _] => Some(ENSEMBLE),
+        [Some("translate")] => Some(TRANSLATE),
+        [Some("symphony")] | [Some("symphony"), _] => Some(SYMPHONY),
+        [Some("radio")] | [Some("radio"), _] => Some(RADIO),
+        [Some("mcp")] | [Some("mcp"), _] => Some(MCP),
+        [Some("a2a")] | [Some("a2a"), _] => Some(A2A),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

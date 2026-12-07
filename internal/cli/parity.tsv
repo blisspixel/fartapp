@@ -3,12 +3,26 @@ law	go	fartapp law list
 scenario	go	fartapp scenario validate testdata/scenarios/earth-subsonic-probe.json
 reservoir	both	fartapp reservoir predict testdata/reservoir/synthetic-mixture-adiabatic.json
 restriction	both	fartapp restriction predict testdata/restriction/gamma15-choked.json
-walk	go	fartapp walk simulate testdata/walk/ordinary-low-pressure.json
+walk	both	fartapp walk simulate testdata/walk/ordinary-low-pressure.json
 evidence	go	fartapp evidence verify testdata/walk/ordinary-low-pressure.json
 assurance	go	fartapp assurance list
-reference	go	fartapp reference inspect
+reference	both	fartapp reference inspect
 quickplay	go	fartapp quickplay 3
 completion	go	fartapp completion bash
 version	both	fartapp version
 help	both	fartapp help
 play	rust	fart play run testdata/play/reservoir-session.jsonl
+ask	rust	fart ask --dry-run inspect the Reference Pfft
+model	rust	fart model list
+capability	rust	fart capability inspect earth.continuum.si@v0alpha1
+archive	rust	fart archive inspect case.fart
+quick	rust	fart quick --preset reference --format json
+broadcast	rust	fart broadcast --seed 1001 --locale en --format json
+chill	rust	fart chill --seed 4004 --count 3
+freestyle	rust	fart freestyle --challenge wind-tunnel --format json
+ensemble	rust	fart ensemble run --class parameter --members 4 --format json
+translate	rust	fart translate --mode council
+symphony	rust	fart symphony ident --format json
+radio	rust	fart radio list
+mcp	rust	fart mcp describe
+a2a	rust	fart a2a card

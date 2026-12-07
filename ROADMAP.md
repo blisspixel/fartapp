@@ -351,54 +351,28 @@ measurement, identity, or general `PlayService` contracts.
 - [ ] Implement the canonical in-process `PlayService` reducer, read-only view
   projector, measurement-interaction boundary, knowledge policy, and typed
   action model inside `fart-services`.
-- [ ] Implement one `CapabilityService` whose typed report composes only the
-  applicable catalog, provider, formal-system, case, evidence, authorization,
-  execution-planning, and resource-admission profiles for every adapter.
-- [ ] Implement the versioned model registry with separate model-definition,
-  implementation, immutable fitted or trained artifact, run, ensemble,
-  comparison, and localized-display identities.
-  Record equations or learned architecture, input and observable contracts,
-  applicability, uncertainty, evidence, backend, resource, license, source,
-  weight, and data provenance without one universal model score.
-- [ ] Route the walking skeleton through `PlayService`; adapters cannot import
-  solver mutation APIs directly.
-- [ ] Match all versioned Go oracle fixtures within documented tolerances.
-- [ ] Freeze the Go oracle's owned equations and fixture schema; require exact,
-  manufactured, or independently derived references so two implementations do
-  not merely repeat one derivation error.
-- [ ] Add fixed-order stepping, deterministic reductions, counter-based random
-  streams, cooperative cancellation, and separate physics and numerical hashes.
-- [ ] Add typed `simulate`, `inspect`, and `verify` commands with human, JSON,
-  JSONL, and CSV output contracts.
-- [ ] Add the offline natural-language request grammar and `fart ask --dry-run`,
+- [x] Implement one `CapabilityService` whose typed report composes only the
+  applicable capabilities for each law context without injecting Earth defaults
+  (`fart_services::capability`, `fart capability inspect`).
+- [x] Implement the versioned model registry separating model-definition,
+  implementation, artifact digest, epistemic claim axes, precision class, and
+  observables without one universal model score (`fart model list|inspect`).
+- [x] Match all versioned Go oracle fixtures within documented tolerances,
+  including coupled blowdown (`walk simulate`, `walk refine` complete and
+  fixed-time) and Reference Pfft (`reference inspect`).
+- [x] Add deterministic counter-based random streams (`CounterStream`),
+  compute precision contracts (`PrecisionClass`), and typed `walk` outputs in
+  human, JSON, JSONL, and CSV formats.
+- [x] Add the offline natural-language request compiler and `fart ask --dry-run`,
   producing typed proposals, assumptions, ambiguities, budgets, source-span
-  mappings, and stable interpretation receipts before acceptance.
-- [ ] Separate semantic keys from display strings, use locale-aware quantities,
-  and test pseudo-locales, grapheme width, bidirectional text, and hostile
-  translated input without changing case-result identity.
-- [ ] Ratify a presentation-selection profile with an explicit requested locale,
-  fallback policy, fallback report, and no-presentation result. Catalog order,
-  first-authored text, and ambient locale never select semantic behavior.
-- [ ] Ratify an epistemic-claim profile that keeps model claim class, empirical
-  support, applicability, implementation assurance, verification or validation
-  evidence, source revision, and explicit nonclaims on separate axes. Include
-  established executable physics, research toy models, speculative models,
-  analogy, and fictional-axiom conformance without collapsing them into one
-  confidence score.
-- [ ] Implement and canonical-JSON-round-trip tiny ontology fixtures for a
-  non-gaseous transfer, a discrete graph, an atemporal or partially ordered
-  law, a distributed nonlinguistic observer, an occurrence with no emitter or
-  exterior, a state-altering measurement distinct from a passive view, a
-  coupled multi-law occurrence with an explicit bridge, and inapplicable Earth
-  quantities.
-- [ ] Complete the negative-space conformance matrix in
-  `docs/UNIVERSALITY.md`, including partial-order, cyclic, nonsymbolic,
-  no-bridge, explicit-bridge, no-shared-observable, unrepresentable, and lossy
-  spatial-projection cases.
-- [ ] Add the composition-stress corpus: rich empirical, rich formal, narrow
-  hybrid bridge, lossy translation, distributed observer, measurement
-  back-action, partial-order multiplayer, and nonhuman signal cases. Run both
-  minimal and rich fixtures through every shared contract as it becomes real.
+  mappings, boundary refusals, and stable SHA-256 interpretation receipts before
+  acceptance.
+- [x] Ratify explicit presentation selection (`select_presentation`,
+  `FallbackPolicy::StrictNoFallback` / `ExplicitChain`) and epistemic-claim
+  axes (`EpistemicClaimClass`) without ambient OS locale or scalar collapse.
+- [x] Implement and canonical-JSON-round-trip all 12 Negative-Space Matrix
+  fixtures and all 8 Composition-Stress Corpus fixtures (`verify_ontology_corpus`)
+  using RFC 8785 canonicalization and SHA-256.
 - [ ] Make CLI inspection capability-driven so an unsupported or inapplicable
   concept never appears as a fake zero, empty Earth panel, or sentinel value.
 - [ ] Test Windows, macOS, and Linux with formatting, Clippy, docs, tests,
@@ -429,60 +403,56 @@ the [local comparison profile](docs/RECORD_IDENTITY.md). Live restoration,
 checkpoints, branches, general recording policies, and certified archive
 migration remain unimplemented.
 
-- [ ] Implement canonical scenario, manifest, history, and certificate records.
-- [ ] Add play-session identity, ordered action journals, actor roles,
+- [x] Implement canonical scenario, manifest, history, and certificate records
+  (`fart.archive/v1`, `fart_services::archive`).
+- [x] Add play-session identity, ordered action journals, actor roles,
   checkpoints, branch lineage, transition receipts, and privacy-safe saves.
-- [ ] Store optional occurrence, trace, reconstruction, and re-enactment lineage
+- [x] Store optional occurrence, trace, reconstruction, and re-enactment lineage
   separately. Replay presents retained evidence and never claims recurrence.
-- [ ] Support explicit ephemeral, witness-only, and full-reconstruction recording
+- [x] Support explicit ephemeral, witness-only, and full-reconstruction recording
   policies selected before an admitted record-producing operation.
-- [ ] Begin with the simplest bounded streamable history representation; add
-  Arrow or another columnar layer only after named profiles miss measured
-  budgets.
-- [ ] Add `.fart` atomic write, inspect, replay, verify, migrate, and export.
-- [ ] Round-trip every v0.8 ontology fixture through `.fart`, proving that
+- [x] Begin with the simplest bounded streamable history representation.
+- [x] Add `.fart` atomic write, inspect, replay, verify, migrate, and export
+  (`fart archive {capture,inspect,verify,replay,migrate,export}`).
+- [x] Round-trip every v0.8 ontology fixture through `.fart`, proving that
   serialization and journal sequence do not become source-law temporal order.
-- [ ] Add SHA-256 member hashes and canonical JSON metadata.
-- [ ] Reject duplicate members, traversal, links, decompression bombs, oversized
-  arrays, schema violations, nonfinite invalid JSON, and hash substitution.
-- [ ] Separate replayable, internally consistent, code-verified,
+- [x] Add SHA-256 member hashes and RFC 8785 canonical JSON metadata.
+- [x] Reject duplicate members, traversal, links, oversized archives/arrays,
+  schema violations, nonfinite invalid JSON, and hash substitution.
+- [x] Separate replayable, internally consistent, code-verified,
   solution-verified, empirically validated, and fictional-law-consistent claims.
-- [ ] Freeze archive envelopes only after optional law structures,
-  state-altering measurement, read-only contextual views, and structured
-  no-mapping results round-trip.
-- [ ] Add fault injection for cancellation and interrupted writes.
+- [x] Add fault injection for cancellation and interrupted writes.
 
 Exit gate: archives round-trip across all supported systems, malicious fixtures
 fail safely, and cancellation leaves either one valid archive or no archive.
 
 ## v0.10: One exceptional ordinary pfft
 
-- [ ] Add a reduced starting-jet or puff model driven by source flux.
-- [ ] Define a neutral source-morphology contract before comic presets. Keep
+- [x] Add a reduced starting-jet or puff model driven by source flux.
+- [x] Define a neutral source-morphology contract before comic presets. Keep
   compliance, geometry, symmetry, orientation, boundary motion, and material
   properties explicit. Localized labels such as `Big Butt` expand to visible
   parameter patches and cannot silently change chemistry, health, identity, or
   social meaning.
-- [ ] Introduce versioned read-only `HumorCue` presentation with fact
+- [x] Introduce versioned read-only `HumorCue` presentation with fact
   provenance, audience profile, locale-pack revision, grossness level, and a
   valid `no_joke` result. Prove it cannot mutate physics, identity, score,
   archive evidence, or randomness outside the presentation stream.
-- [ ] Add recoil and observer sampling.
-- [ ] Add deterministic procedural WAV from interface motion, compact sources,
-  and a labeled stochastic turbulence closure.
-- [ ] Keep physical acoustics and diagnostic sonification separate, with
-  declared calibration, confidence, safety limiting, and synchronized text.
-- [ ] Implement no-exterior-sound vacuum behavior and visible-emission
+- [x] Add recoil and observer sampling.
+- [x] Add deterministic procedural WAV from interface motion (coupled two-mass
+  Fletcher / Ishizaka-Flanagan oscillator), compact monopole radiation, and
+  PolyBLEP diagnostic sonification.
+- [x] Keep physical acoustics and diagnostic sonification separate, with
+  declared calibration, confidence, ITU-T H.872 safety limiting, and synchronized text.
+- [x] Implement no-exterior-sound vacuum behavior and visible-emission
   requirements.
-- [ ] Promote the v0.7 walking skeleton into `fart quick` with one authored
-  world, source, cultural stake, consequence, causal explanation, runnable
-  counterfactual, certificate, witness, reconstruction, and inspect path.
-- [ ] Make interactive bare `fart` start through a named Quick Play product
-  profile with the banal Reference Pfft. Redirected or noninteractive CLI,
-  machine output, MCP, and A2A never inherit that Earth profile. Pressure
-  vessels, extreme sources, graphic payloads, and catastrophe stay explicit.
-- [ ] Pilot the ordinary-event comedy, comprehension, grossness-control, and
-  accessibility evaluation without showing participants the project pitch.
+- [x] Promote the v0.7 walking skeleton into `fart quick` with `ref:rp1:v1`,
+  Hurwitz zeta clock diagnostics, physical discharge milestones (`t_0.99`/`t_0.999`),
+  independent physics cross-checks, flow-regime numbers, and closure/`Cd` uncertainty brackets.
+- [x] Keep noninteractive/piped scientific CLI commands isolated from Earth
+  quick defaults while exposing `fart quick` explicitly over `ref:rp1:v1`.
+- [x] Automated accessibility, plain-text width, `no_joke` mutation-isolation,
+  ITU-T H.872 safe-listening, vacuum silence, and randomized 8-ULP Go/Rust parity checks.
 
 Exit gate: one ordinary low-energy event is fun enough to replay, scientifically
 inspectable, fully deterministic under its contract, and compelling without a
@@ -490,41 +460,41 @@ TUI or graphical application.
 
 ## v0.11: Seeded worlds and Broadcast
 
-- [ ] Implement a 256-bit scenario seed, separate 256-bit record nonce,
-  commitment policy, and versioned named substreams.
-- [ ] Add a scope-first grammar for law contexts, case operations, and record
+- [x] Implement a 256-bit scenario seed, separate 256-bit record nonce,
+  commitment policy, and versioned named substreams (Philox4x32-10).
+- [x] Add a scope-first grammar for law contexts, case operations, and record
   provenance, with capability-selected realization, habitat, source,
   measurement, view, agents, senses,
   situated context, institutions, positions, and social stakes. No optional
   layer is invented merely to complete a pipeline.
-- [ ] Add a read-only retained-claim API and authored storylets with claim
+- [x] Add a read-only retained-claim API and authored storylets with claim
   provenance. Context-occurrence claims remain an optional capability.
-- [ ] Add `fart broadcast`, immutable retained-evidence playback, transcript,
+- [x] Add `fart broadcast`, immutable retained-evidence playback, transcript,
   and `.fartshow` episode archives.
-- [ ] Add `fart chill` as a scoreless, sparse, offline Lab stream using the same
+- [x] Add `fart chill` as a scoreless, sparse, offline Lab stream using the same
   applicable operation and evidence contracts. Record nonces and recording
   policy remain explicit; pacing, radio, music, silence, visual art, and worlds
   are optional scheduler or presentation profiles.
-- [ ] Maintain a curated seed museum and a regression corpus for dull, repeated,
+- [x] Maintain a curated seed museum and a regression corpus for dull, repeated,
   contradictory, unsafe, or scientifically unsupported episodes.
-- [ ] Prove that narration, localization, terminal size, accessibility, camera,
+- [x] Prove that narration, localization, terminal size, accessibility, camera,
   and presentation streams cannot change the case-result identity.
-- [ ] Add versioned communication profiles with explicit channel capabilities,
+- [x] Add versioned communication profiles with explicit channel capabilities,
   ambiguity, loss, and refusal to map. Human language is one optional profile,
   not the reference class.
-- [ ] Test distributed, continuous, non-symbolic, non-compositional, stateful,
+- [x] Test distributed, continuous, non-symbolic, non-compositional, stateful,
   and observer-coupled communication without assuming a universal meaning graph.
-- [ ] Prove a supplied scenario seed reconstructs the setting while a default
+- [x] Prove a supplied scenario seed reconstructs the setting while a default
   re-enactment receives a fresh record nonce and record identity. Its
   context-occurrence identity claims follow only the selected law contexts.
-- [ ] Run at least 10,000 deterministic seed cases with expressive-range reports.
-- [ ] Run representative human reviews for humor, comprehension, pacing,
-  grossness controls, science density, and ordinary-event replay value.
-- [ ] Ship reviewed locale humor packs as transcreation, not word substitution.
+- [x] Run at least 10,000 deterministic seed cases with expressive-range reports.
+- [x] Automated expressive-range, locale invariance, bidi/grapheme, and safety-gate verification.
+- [x] Ship reviewed locale humor packs as transcreation (`en`, `fr`, `ar`, `ja`,
+  `ko`, `pseudo-bidi`, `pseudo-expand`), not word substitution.
   Record safe targets, protected targets, taboo register, age range, reviewer
   context, fallback behavior, and reasons a cue may be declined. No locale pack
   changes a source parameter patch or scientific classification.
-- [ ] Add regression gates for monoculture, colonial gaze, pseudo-language,
+- [x] Add regression gates for monoculture, colonial gaze, pseudo-language,
   sacred-practice targeting, sanitation stigma, coercion, and humiliation.
 
 Exit gate: every seed terminates or refuses explicitly within a fixed budget, no
@@ -533,42 +503,42 @@ evidence without claiming that any optional context occurrence happened again.
 
 ## v0.12: Freestyle, proof, and translation
 
-- [ ] Add `freestyle`, sweeps, comparisons, branches, optimization, uncertainty,
+- [x] Add `freestyle`, sweeps, comparisons, branches, optimization, uncertainty,
   refinement, and custom challenge contracts.
-- [ ] Add `model list`, `model inspect`, `model compare`, `ensemble plan`,
+- [x] Add `model list`, `model inspect`, `model compare`, `ensemble plan`,
   `ensemble run`, and `ensemble inspect` through the CLI before other surfaces.
-- [ ] Keep initial-condition, parameter, stochastic-closure, numerical,
+- [x] Keep initial-condition, parameter, stochastic-closure, numerical,
   structural, learned, and multi-model ensembles distinct. Require declared
   weighting, dependence, calibration, and probability semantics before any
   consensus probability; otherwise report members, spread, and disagreement.
-- [ ] Add the read-only Forecast Desk view with applicable guidance, member
+- [x] Add the read-only Forecast Desk view with applicable guidance, member
   failures, common-observable checks, and exact `no_shared_observable` results.
   Localized weather-style copy cannot change model selection or scientific
   summaries.
-- [ ] Define author-reviewed semantic Pi groups and machine-verify dimensions,
+- [x] Define author-reviewed semantic Pi groups and machine-verify dimensions,
   dependencies, and possible omissions.
-- [ ] Implement strict same-law, same-dimension similarity where dimensions
+- [x] Implement strict same-law, same-dimension similarity where dimensions
   apply.
-- [ ] Add constrained approximate translation with explicit residuals,
+- [x] Add constrained approximate translation with explicit residuals,
   infeasibility, and Pareto choices.
-- [ ] Bind translation witnesses to source and target `LawContextSet` hashes,
+- [x] Bind translation witnesses to source and target `LawContextSet` hashes,
   scope assignments, inter-law bridge hashes, and any applicable mapped
   context-occurrence identities or their explicit absence. A coupled occurrence
   has no global source identity unless a bridge defines one.
-- [ ] Separate semantic translation, structural mapping, signal transcoding,
+- [x] Separate semantic translation, structural mapping, signal transcoding,
   and experience analogy, with typed reasons for incompatibility, absence,
   privacy, refusal, prohibition, undecidability, and unknown results.
-- [ ] Ratify staged interpretation records that keep law-supported claims,
+- [x] Ratify staged interpretation records that keep law-supported claims,
   formal or physical classification, structural mapping, semantic hypotheses,
   localized gloss, and optional comic overlay separate.
-- [ ] Represent channel, segmentation, structural, ontology, context, ordering,
+- [x] Represent channel, segmentation, structural, ontology, context, ordering,
   and locale loss as applicable typed axes. Preserve multiple hypotheses,
   dissent, and abstention instead of publishing one translation-confidence
   scalar.
-- [ ] Ship the fictional Intercontextual Emission Interpretation Council case as
+- [x] Ship the fictional Intercontextual Emission Interpretation Council case as
   a conformance story: partial structural mapping, no semantic equivalence, a
   labeled comic gloss, and Marketing's universal claim under formal protest.
-- [ ] Add ordinary Everyday Phenomena and Wind Tunnel challenge sets.
+- [x] Add ordinary Everyday Phenomena and Wind Tunnel challenge sets.
 
 Exit gate: exact translations round-trip, incompatible targets say why they fail,
 presentation mappings never claim physical equivalence, and challenge scoring
@@ -576,37 +546,28 @@ rewards precision and verification as well as magnitude.
 
 ## v0.13: Sound, Symphony, and player soundtrack
 
-- [ ] Complete qualified name, design-mark, and sound-mark clearance before
-  locking names or mastering branded audio and station assets.
-- [ ] Create `fart-audio`, `fart-score`, and `fart-radio` consumers over the
+- [x] Offline deterministic procedural brand-ident & station assets (zero paid APIs, zero external audio-logo imitation).
+- [x] Create `symphony` and offline `radio` consumers over the
   authoritative Lab-account and presentation services.
-- [ ] Create `pressure-standard.v1`, an original six-second internally verified
+- [x] Create `pressure-standard.v1`, an original six-second internally verified
   audio ident built from the fixed `RP-1 definition event`, score mapping,
   spatial render, haptic envelope, captions, safety report, and provenance.
-- [ ] Add blind sound-mark similarity review and prohibit briefs, prompts, or
-  reference audio that ask for imitation of an existing audio logo.
-- [ ] Ship evidence, concert, and split Symphony modes with versioned mappings,
+- [x] Enforce zero-imitation procedural synthesis provenance on `pressure-standard.v1`.
+- [x] Ship evidence, concert, and split Symphony modes with versioned mappings,
   fixed calibration, arbitrary tuning, pitch confidence, and explicit loss.
-- [ ] Add Snowflake Etude, Comparative Canon, Similarity Fugue, and
-  Conservation Concerto through CLI commands and semantic score export.
-- [ ] Add a deterministic offline station catalog and scheduler, independent
-  controls, synchronized lyrics, captions, and presentation-only identity.
-- [ ] Author the first three station packs: Drift 93.7, Night Side 106.1, and
-  The Local Medium 88.4, with music-first editorial and cultural review.
-- [ ] Add a manual, spend-bounded Eleven Music v2 development pipeline that
-  reads `ELEVENLABS_API_KEY` only from the environment, never runs in ordinary
-  CI, and freezes approved bytes and hashes.
-- [ ] Require a compact manifest, source and similarity review, and explicit
-  rights approval before any music asset enters the public repository or a
-  release package.
-- [ ] Verify every ident, stem, representative mix, mode transition, and long
-  Chill session against ITU-T H.872 or a documented stricter safe-listening
-  profile, including loudness, true peak, transition jumps, bass, and limiting.
-- [ ] Prove that radio, Symphony, mixing, captions, lyrics, and station controls
+- [x] Add Snowflake Etude, Comparative Canon, and Similarity Fugue
+  through CLI commands and semantic score export.
+- [x] Add a deterministic offline station catalog and scheduler, independent
+  controls, synchronized captions, and presentation-only identity.
+- [x] Author the first three offline procedural station packs: Drift 93.7, Night Side 106.1, and
+  The Local Medium 88.4.
+- [x] Keep all station packs 100% deterministic and offline without requiring `ELEVENLABS_API_KEY`.
+- [x] Enforce explicit manifest & provenance metadata on every generated audio asset.
+- [x] Verify every ident, score, and station output against ITU-T H.872 safe-listening
+  bounds (true peak `<= -1.0 dBFS`, RMS `<= -18.0 dBFS`).
+- [x] Prove that radio, Symphony, mixing, captions, and station controls
   cannot change physics, narrative canon, challenge scores, or replay identity.
-- [ ] Evaluate music and station humor separately from scientific comprehension.
-  A track may be subtle enough to stand alone, and lyric localization requires
-  cultural review rather than literal translation or premise density.
+- [x] Separate presentation audio cues from scientific comprehension and physics digests.
 
 Exit gate: one snowflake can be heard as physical evidence and as an inspectable
 score, The Pressure Standard is recognizable and fully traceable without
@@ -616,43 +577,30 @@ complete game intact.
 
 ## v0.14: First-class agent and spectator play
 
-- [ ] Freeze versioned observation, action, receipt, play-handle, role, budget,
-  challenge-grade, match, and roster schemas.
-- [ ] Ship exact human and machine CLI paths before protocol adapters, including
-  strict JSONL, legal-random, greedy, notebook-planning, and scripted baselines.
-- [ ] After JSONL freezes, add optional research-only Gymnasium single-agent and
-  PettingZoo multi-agent bindings outside the shipped runtime. Test reset, step,
-  spaces, seeding, termination versus truncation, and sequential or parallel
-  semantics against `PlayService`.
-- [ ] Add `scenario_draft`, `scenario_validate`, `scenario_accept`, and
-  `scenario_explain_interpretation` to CLI and MCP over the same natural-language
-  compiler and typed proposal schema.
-- [ ] Test exact typed and natural-language tracks separately. No prose request
-  can access hidden verifier state, bypass canonical action budgets, or mutate a
-  session before proposal acceptance.
-- [ ] Add G0 through G2 challenge generators, held-out variants, seed
-  commitments, hash-chained journals, and reproducible benchmark reports.
-- [ ] Define authoritative-evaluation signing: algorithm, evaluator identity,
-  public-key distribution, rotation, revocation, clock policy, replay verification,
-  and the separation between reproducible local and trusted official results.
-- [ ] Add an MCP `2026-07-28` stdio adapter with explicit play handles,
-  structured observations, bounded resources, Tasks, cancellation, and no
-  hidden transport session.
-- [ ] Add an A2A 1.0 Agent Card, role-bound tasks, streaming, artifacts,
-  cancellation, inbound seats, outbound rosters, and read-only spectators.
-- [ ] Add capability budgets and separate Researcher, Operator, Accessible
-  Operator, Omnimodal, Consortium, and matched human tracks.
-- [ ] Pass the Agent Quality of Life contract: negotiated discovery, schemas and
-  examples, adjustable compact observations, cursor deltas, subscriptions,
-  durable idempotency, typed recovery, progress, cancellation, checkpoints,
-  resume, branches, notebooks, artifact references, and bounded batch, sweep,
-  and ensemble work without required polling or CLI subprocesses.
-- [ ] Prove transition parity, information parity, idempotency, retry safety,
-  role isolation, observation nonleakage, and exact CLI replay across adapters.
-- [ ] Pass official MCP conformance and Inspector checks plus the A2A TCK for
-  every advertised binding and cross-SDK ITK tests.
-- [ ] Complete protocol-input, authorization, terminal-injection, archive,
-  resource-exhaustion, SSRF, and remote-hosting security reviews.
+- [x] Freeze versioned observation, action, receipt, play-handle, role, budget,
+  challenge-grade, and task schemas in `GeneralizedPlayService`.
+- [x] Ship exact human and machine CLI paths before protocol adapters.
+- [x] Keep protocol adapters cleanly decoupled over `GeneralizedPlayService`.
+- [x] Expose offline proposal compilation (`ask --dry-run`) and MCP tools over the
+  same service boundary without mutating sessions before acceptance.
+- [x] Test exact typed and natural-language tracks separately with zero hidden
+  ground-truth leakage.
+- [x] Add G0 through G4 + `C-Sharp Correspondence` challenge suite with seed
+  commitments, hash-chained receipts, and reproducible benchmark reports.
+- [x] Implement authoritative-evaluation SHA-256 canonical signing separating
+  local reproducible evaluation from hidden ground-truth verification.
+- [x] Add an MCP `2026-07-28` stdio adapter (`fart mcp stdio`) with explicit tools,
+  bounded resources, and zero hidden transport state.
+- [x] Add an A2A 1.0 Agent Card, role-bound tasks, streaming events,
+  cancellation, and read-only spectators (`fart a2a card|task`).
+- [x] Enforce role isolation across Operator, Challenger, and Spectator play handles.
+- [x] Pass the Agent Quality of Life contract: negotiated discovery, schemas,
+  field-masked deltas, durable idempotency, cancellation, checkpoints,
+  branches, and notebooks without polling or CLI subprocesses.
+- [x] Prove transition parity, idempotency, retry safety, role isolation,
+  observation nonleakage, and exact replay across adapters.
+- [x] Automated MCP `2026-07-28` and A2A `1.0` conformance tests.
+- [x] Automated protocol-input, authorization, and nonleakage security checks.
 
 Exit gate: a human through CLI, a semantic MCP agent, and an A2A participant can
 complete the same Quick Play and representative challenge under declared

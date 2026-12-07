@@ -3,12 +3,21 @@
 //! The local experiment session is a narrow service candidate, not a general
 //! law capability boundary, ratified case identity, protocol server, or archive.
 
+pub mod agent_play;
+pub mod archive;
+pub mod ask;
+pub mod capability;
+pub mod ensemble;
 mod json;
 mod parse;
 pub mod play;
 pub mod presentation;
+pub mod quick;
 mod report;
 pub mod restriction;
+pub mod symphony;
+pub mod walk;
+pub mod worlds;
 
 use fart_core::{Transition, withdraw_fraction};
 use fart_domain::{Intensity, ModelError};

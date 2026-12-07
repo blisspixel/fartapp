@@ -1,0 +1,261 @@
+//! Native CLI adapters for Wave 7:
+//! `fart symphony`, `fart radio`, `fart mcp`, and `fart a2a`.
+
+use std::ffi::{OsStr, OsString};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::Path;
+
+use fart_services::agent_play::{
+    MCP_PROTOCOL_VERSION, a2a_agent_card_json, handle_mcp_jsonrpc, run_a2a_task_json,
+};
+use fart_services::quick::write_wav_atomic;
+use fart_services::symphony::{
+    SymphonyMode, SymphonyPiece, offline_radio_stations, render_symphony_piece,
+    synthesize_pressure_standard_ident, tune_offline_radio_json,
+};
+use fart_services::worlds::Seed256;
+
+use crate::{diagnostic, help, output};
+
+pub(super) fn run_symphony_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+        return output(help::SYMPHONY.as_bytes(), stdout, stderr);
+    }
+    let op = args[0].to_str().unwrap_or("");
+    let mut mode = SymphonyMode::Evidence;
+    let mut piece = SymphonyPiece::SnowflakeEtude;
+    let mut tuning = 440.0_f64;
+    let mut sample_rate = 16_000_u32;
+    let mut wav_path: Option<&OsStr> = None;
+    let mut force = false;
+    let mut as_json = false;
+    let mut i = 1;
+    while i < args.len() {
+        let a = args[i].to_str().unwrap_or("");
+        if a == "-h" || a == "--help" {
+            return output(help::SYMPHONY.as_bytes(), stdout, stderr);
+        } else if a == "--mode" {
+            i += 1;
+            match args
+                .get(i)
+                .and_then(|v| v.to_str())
+                .and_then(SymphonyMode::parse)
+            {
+                Some(m) => mode = m,
+                None => {
+                    return diagnostic(stderr, "invalid --mode; use evidence, concert, or split\n");
+                }
+            }
+        } else if a == "--piece" {
+            i += 1;
+            match args
+                .get(i)
+                .and_then(|v| v.to_str())
+                .and_then(SymphonyPiece::parse)
+            {
+                Some(p) => piece = p,
+                None => return diagnostic(stderr, "invalid --piece; use etude, canon, or fugue\n"),
+            }
+        } else if a == "--tuning" {
+            i += 1;
+            tuning = args
+                .get(i)
+                .and_then(|v| v.to_str())
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(-1.0);
+        } else if a == "--sample-rate" {
+            i += 1;
+            sample_rate = args
+                .get(i)
+                .and_then(|v| v.to_str())
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(16_000);
+        } else if a == "--wav" {
+            i += 1;
+            wav_path = args.get(i).map(OsString::as_os_str);
+        } else if a == "--force" {
+            force = true;
+        } else if a == "--format" {
+            i += 1;
+            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+        } else if a == "--format=json" {
+            as_json = true;
+        } else {
+            return diagnostic(stderr, "unexpected argument for fart symphony\n");
+        }
+        i += 1;
+    }
+
+    let bundle = match op {
+        "ident" => synthesize_pressure_standard_ident(sample_rate),
+        "score" => render_symphony_piece(mode, piece, tuning, sample_rate),
+        _ => return diagnostic(stderr, "usage: fart symphony <ident|score> ...\n"),
+    };
+    let bundle = match bundle {
+        Ok(b) => b,
+        Err(e) => return diagnostic(stderr, &format!("symphony failed: {e}\n")),
+    };
+    if let Some(p) = wav_path
+        && let Err(e) = write_wav_atomic(Path::new(p), &bundle.wav_bytes, force)
+    {
+        return diagnostic(stderr, &format!("symphony wav write failed: {e}\n"));
+    }
+    let body = if as_json {
+        format!("{}\n", bundle.to_json())
+    } else {
+        bundle.to_text()
+    };
+    output(body.as_bytes(), stdout, stderr)
+}
+
+pub(super) fn run_radio_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+        return output(help::RADIO.as_bytes(), stdout, stderr);
+    }
+    match args[0].to_str() {
+        Some("list") => {
+            let mut text =
+                String::from("Offline procedural radio stations (zero external APIs):\n");
+            for st in offline_radio_stations() {
+                text.push_str(&format!(
+                    "  {} ({}) — {} ({} BPM)\n",
+                    st.id, st.display_name, st.mood, st.bpm
+                ));
+            }
+            output(text.as_bytes(), stdout, stderr)
+        }
+        Some("tune") => {
+            let mut station = "drift".to_owned();
+            let mut seed = Seed256::from_u64(937);
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--station" {
+                    i += 1;
+                    station = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .unwrap_or("")
+                        .to_owned();
+                } else if a == "--seed" {
+                    i += 1;
+                    let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+                    if let Ok(n) = raw.parse::<u64>() {
+                        seed = Seed256::from_u64(n);
+                    } else if let Ok(s) = Seed256::from_hex(raw) {
+                        seed = s;
+                    } else {
+                        return diagnostic(stderr, "invalid --seed for radio tune\n");
+                    }
+                } else {
+                    return diagnostic(
+                        stderr,
+                        "usage: fart radio tune [--station drift|night-side|local-medium] [--seed <n|hex>]\n",
+                    );
+                }
+                i += 1;
+            }
+            match tune_offline_radio_json(&station, seed) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("radio tune failed: {e}\n")),
+            }
+        }
+        _ => diagnostic(stderr, "usage: fart radio <list|tune> ...\n"),
+    }
+}
+
+pub(super) fn run_mcp_cmd(
+    args: &[OsString],
+    stdin: &mut dyn Read,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+        return output(help::MCP.as_bytes(), stdout, stderr);
+    }
+    match args[0].to_str() {
+        Some("describe") => {
+            let line = format!(
+                "{{\"protocolVersion\":\"{MCP_PROTOCOL_VERSION}\",\"transport\":\"stdio\",\"offline\":true}}\n"
+            );
+            output(line.as_bytes(), stdout, stderr)
+        }
+        Some("stdio") => {
+            let reader = BufReader::new(stdin);
+            for line_res in reader.lines() {
+                let Ok(line) = line_res else {
+                    return diagnostic(stderr, "mcp stdio read failed\n");
+                };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let reply = handle_mcp_jsonrpc(&line);
+                if output(format!("{reply}\n").as_bytes(), stdout, stderr) != 0 {
+                    return 1;
+                }
+            }
+            0
+        }
+        _ => diagnostic(stderr, "usage: fart mcp <describe|stdio>\n"),
+    }
+}
+
+pub(super) fn run_a2a_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+        return output(help::A2A.as_bytes(), stdout, stderr);
+    }
+    match args[0].to_str() {
+        Some("card") => output(
+            format!("{}\n", a2a_agent_card_json()).as_bytes(),
+            stdout,
+            stderr,
+        ),
+        Some("task") => {
+            let mut method = "tasks/send".to_owned();
+            let mut challenge = "G0".to_owned();
+            let mut overpressure = 930.0_f64;
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--method" {
+                    i += 1;
+                    method = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .unwrap_or("")
+                        .to_owned();
+                } else if a == "--challenge" {
+                    i += 1;
+                    challenge = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .unwrap_or("")
+                        .to_owned();
+                } else if a == "--overpressure" {
+                    i += 1;
+                    overpressure = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .unwrap_or(-1.0);
+                } else {
+                    return diagnostic(stderr, "unexpected argument for fart a2a task\n");
+                }
+                i += 1;
+            }
+            match run_a2a_task_json(&method, &challenge, overpressure) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("a2a task failed: {e}\n")),
+            }
+        }
+        _ => diagnostic(stderr, "usage: fart a2a <card|task> ...\n"),
+    }
+}

@@ -689,3 +689,156 @@ fn hostile_requests(fixture: &Value) -> Vec<Vec<u8>> {
     }
     requests
 }
+
+#[test]
+fn walk_and_reference_go_rust_parity_when_explicitly_enabled() {
+    let Ok(go_path) = env::var("FARTAPP_GO_ORACLE") else {
+        return;
+    };
+    let go = Path::new(&go_path);
+    assert!(go.is_file(), "FARTAPP_GO_ORACLE missing: {}", go.display());
+    for fixture in [
+        "../../testdata/walk/ordinary-low-pressure.json",
+        "../../testdata/walk/isothermal-choked.json",
+    ] {
+        let input = fs::read(fixture).unwrap();
+        for args in [
+            vec!["walk", "simulate", "-", "--format", "json"],
+            vec![
+                "walk",
+                "refine",
+                "-",
+                "--relative-tolerance",
+                "1e-8",
+                "--max-evaluations",
+                "100000",
+                "--format",
+                "json",
+            ],
+        ] {
+            let native = execute(Path::new(env!("CARGO_BIN_EXE_fart")), &args, &input);
+            let oracle = execute(go, &args, &input);
+            assert_eq!(native.status.code(), Some(0), "{fixture} Rust failed");
+            assert_eq!(oracle.status.code(), Some(0), "{fixture} Go failed");
+            let r: Value = serde_json::from_slice(&native.stdout).unwrap();
+            let g: Value = serde_json::from_slice(&oracle.stdout).unwrap();
+            assert_eq!(r["stop"], g["stop"], "{fixture} stop mismatch");
+            for key in ["elapsed_s", "mass_out_kg", "enthalpy_out_j", "impulse_n_s"] {
+                let rv = r[key].as_f64().unwrap();
+                let gv = g[key].as_f64().unwrap();
+                let tol = 1e-10 * rv.abs().max(gv.abs()) + 1e-15;
+                assert!((rv - gv).abs() <= tol, "{fixture} {key}: rust={rv} go={gv}");
+            }
+        }
+    }
+    let native_rp1 = execute(
+        Path::new(env!("CARGO_BIN_EXE_fart")),
+        &["reference", "inspect", "--format=json"],
+        b"",
+    );
+    let oracle_rp1 = execute(go, &["reference", "inspect", "--format", "json"], b"");
+    assert_eq!(native_rp1.status.code(), Some(0));
+    assert_eq!(oracle_rp1.status.code(), Some(0));
+    let r: Value = serde_json::from_slice(&native_rp1.stdout).unwrap();
+    let g: Value = serde_json::from_slice(&oracle_rp1.stdout).unwrap();
+    assert_eq!(r["profile_id"], g["profile_id"]);
+    let r_elapsed = r["definition_account"]["elapsed_s"].as_f64().unwrap();
+    let g_elapsed = g["definition_comparison_vector"]["components"][2]["value"]
+        .as_f64()
+        .unwrap();
+    assert!((r_elapsed - g_elapsed).abs() < 1e-12 * g_elapsed);
+}
+
+fn ulp_distance(a: f64, b: f64) -> u64 {
+    if a == b {
+        return 0;
+    }
+    let to_ordered = |x: f64| -> i64 {
+        let bits = x.to_bits() as i64;
+        if bits < 0 { i64::MIN - bits } else { bits }
+    };
+    to_ordered(a).abs_diff(to_ordered(b))
+}
+
+#[test]
+fn randomized_go_rust_parity_within_tight_ulp_bound() {
+    let Ok(go_path) = env::var("FARTAPP_GO_ORACLE") else {
+        return;
+    };
+    let go = Path::new(&go_path);
+    assert!(go.is_file(), "FARTAPP_GO_ORACLE missing: {}", go.display());
+
+    // Deterministic xorshift64 stream covering adiabatic/isothermal mixtures and
+    // subsonic/choked restrictions, asserting <= 8 ULP agreement across languages.
+    let mut state = 0xF4A7_5EED_C0DE_2026_u64;
+    let mut next_unit = || -> f64 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / ((1u64 << 53) as f64)
+    };
+
+    for idx in 0..24 {
+        let closure = if idx % 2 == 0 {
+            "rigid-adiabatic"
+        } else {
+            "rigid-isothermal"
+        };
+        let m1 = 0.05 + 1.5 * next_unit();
+        let m2 = 0.05 + 1.5 * next_unit();
+        let r1 = 150.0 + 300.0 * next_unit();
+        let r2 = 150.0 + 300.0 * next_unit();
+        let cv1 = 350.0 + 700.0 * next_unit();
+        let cv2 = 350.0 + 700.0 * next_unit();
+        let temp = 220.0 + 380.0 * next_unit();
+        let vol = 0.05 + 1.5 * next_unit();
+        let frac = 0.01 + 0.55 * next_unit();
+        let req = json!({
+            "schema": "fart.reservoir-prediction-request/v0alpha1",
+            "model": {
+                "id": "continuum.rigid-calorically-perfect-ideal-mixture",
+                "version": "v0alpha1"
+            },
+            "quantity_system": "si",
+            "closure": closure,
+            "withdrawal_fraction": frac,
+            "initial": {
+                "components": [
+                    {"id": "component.a", "mass_kg": m1, "specific_gas_constant_j_per_kg_k": r1, "isochoric_heat_capacity_j_per_kg_k": cv1},
+                    {"id": "component.b", "mass_kg": m2, "specific_gas_constant_j_per_kg_k": r2, "isochoric_heat_capacity_j_per_kg_k": cv2}
+                ],
+                "volume_m3": vol,
+                "temperature_k": temp
+            }
+        });
+        let bytes = serde_json::to_vec(&req).unwrap();
+        let native = execute(
+            Path::new(env!("CARGO_BIN_EXE_fart")),
+            &["reservoir", "predict", "-", "--format", "json"],
+            &bytes,
+        );
+        let oracle = execute(
+            go,
+            &["reservoir", "predict", "-", "--format", "json"],
+            &bytes,
+        );
+        assert_eq!(native.status.code(), Some(0));
+        assert_eq!(oracle.status.code(), Some(0));
+        let rv: Value = serde_json::from_slice(&native.stdout).unwrap();
+        let gv: Value = serde_json::from_slice(&oracle.stdout).unwrap();
+        for ptr in [
+            "/final/pressure_pa",
+            "/final/temperature_k",
+            "/final/internal_energy_j",
+            "/transfers/integrated_enthalpy_out_j",
+        ] {
+            let a = rv.pointer(ptr).unwrap().as_f64().unwrap();
+            let b = gv.pointer(ptr).unwrap().as_f64().unwrap();
+            let dist = ulp_distance(a, b);
+            assert!(
+                dist <= 8,
+                "reservoir case {idx} {ptr} exceeded 8 ULP bound: rust={a} go={b} ({dist} ULPs)"
+            );
+        }
+    }
+}
