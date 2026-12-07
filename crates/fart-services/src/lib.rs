@@ -9,6 +9,7 @@ pub mod artifact;
 pub mod ask;
 pub mod capability;
 pub mod ensemble;
+pub mod expansions;
 mod json;
 pub mod lab10;
 mod parse;

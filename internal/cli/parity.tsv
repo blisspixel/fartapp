@@ -34,3 +34,5 @@ doctor	rust	fart doctor
 config	rust	fart config show
 update	rust	fart update check
 tui	rust	fart tui --scene rp1 --width 100 --height 24
+enclosure	rust	fart enclosure inspect --mode reference
+expand	rust	fart expand pack cosmological --scale 1.0

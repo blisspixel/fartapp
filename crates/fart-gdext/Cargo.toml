@@ -1,0 +1,18 @@
+[package]
+name = "fart-gdext"
+description = "Thin native Godot 4 GDExtension bridge over fart-services for the 3.0 Reference Enclosure."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+fart-services.workspace = true
+
+[lints]
+workspace = true

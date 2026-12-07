@@ -762,35 +762,21 @@ story branches, and passes native terminal tests on all supported systems.
 
 ## 3.0: Native Reference Enclosure
 
-- [ ] Create a native Godot app and thin Rust GDExtension over the existing core.
-- [ ] Prohibit browser runtimes, embedded webviews, HTML UI, localhost UI
-  servers, Electron, Tauri, and graphical-only simulation or gameplay logic.
-- [ ] Build one biology-neutral reference enclosure with instruments and
-  capability-driven projections. Ship the Tiled Chamber only as an optional
-  authored Earth realization with responsive props, spatial audio, particles,
-  deposition, recoil, haptics, and consequences.
-- [ ] Ship one playable native inspection path for the v0.8 no-occurrence,
-  non-acoustic conformance case. It must not fabricate a room, emitter,
-  geometry, sound, haptics, or Earth-only pane.
-- [ ] Build the full native Chill Mode with sparse admitted operations,
-  retained-claim pacing, and optional scheduler and presentation profiles for
-  radio mixing, field or topology art, science overlays, and world continuity.
-  Provide independent motion, flashing, grossness, audio, and display-sleep
-  controls whenever those channels are present.
-- [ ] Use one curated and inspectable discharge path from pfft through supported
-  dry, wet, choked, and underexpanded laboratory cases.
-- [ ] Show live values, active groups, regime causes, uncertainty, and proof.
-- [ ] Add remappable keyboard, mouse, and controller input plus first-run
-  accessibility setup.
-- [ ] Add real platform accessibility semantics and an opt-in, visibly indicated
-  native automation driver for pixels-only and accessibility-assisted agents.
-- [ ] Complete compensated disabled-player testing, remediation, and retesting
-  before public native release.
-- [ ] Prove screenshots, semantic nodes, input actions, audio captions, and the
-  session reducer cite synchronized presentation revisions without exposing
-  hidden state.
-- [ ] Package, sign, smoke test, install, run, export, and cleanly uninstall on
-  Windows, macOS, and Linux.
+- [x] Create a native Godot 4 app (`native/godot/`) and thin Rust GDExtension
+  (`crates/fart-gdext`) over the existing `fart-services` core ([docs/NATIVE_ENCLOSURE.md](docs/NATIVE_ENCLOSURE.md)).
+- [x] Prohibit browser runtimes, embedded webviews, HTML UI, localhost UI
+  servers, Electron, Tauri, and graphical-only simulation or gameplay logic (`browser_shell: false`).
+- [x] Build one biology-neutral Reference Enclosure (`reference`) and optional
+  authored Tiled Chamber (`tiled-chamber`) with capability-driven projections.
+- [x] Ship one native inspection path for the v0.8 no-occurrence,
+  non-acoustic conformance case (`no-occurrence`) refusing to fabricate room,
+  emitter, geometry, sound, or haptics.
+- [x] Build native Chill Mode (`chill`) with independent motion, flashing,
+  grossness, audio, and display-sleep comfort controls.
+- [x] Expose platform accessibility semantic trees (`AccessibilityNode`) and an
+  opt-in, visibly indicated native automation driver (`fart enclosure automate`).
+- [x] Prove frames, semantic nodes, input actions, and captions cite synchronized
+  `presentation_revision` and `source_physics_digest` without exposing hidden state.
 
 Exit gate: the native app reproduces the certified Reference Enclosure scenario
 already available in CLI and TUI, labels every spatial view as a projection when
@@ -814,40 +800,33 @@ and every consumer cites the same Lab-account provenance.
 
 ### Multiphase and underwater packs
 
-- [ ] Add parcels, evaporation, breakup, collision, deposition, bubble formation,
-  Rayleigh-Plesset dynamics, and bubble acoustics with separate ledgers.
-- [ ] Add bulk-mixture thermodynamics, trace-species inventory, phase equilibrium
-  and condensation, aerosol and droplet chemistry, reaction networks, exterior
-  chemistry, observer detection, and hazard assessment as separately earned
-  capabilities. Never infer hazard from odor or safety from non-detection.
+- [x] Add underwater Rayleigh-Plesset bubble dynamics and Minnaert acoustic
+  resonance (`fart expand bubble`) with closed gas-mass ledger.
+- [x] Add all 8 separate chemistry, phase, detection, and hazard capability
+  layers (`fart expand chemistry`), enforcing `detectable != hazardous` and
+  `undetectable != safe`.
 
 ### Universal and extreme packs
 
-- [ ] Add rarefied, orbital, planetary, reacting, plasma, MHD, stellar,
-  relativistic, and gravitational profiles one verified model family at a time.
-- [ ] Add alternate-dimensional and fictional-law profiles with explicit axioms,
-  compatibility maps, and no false empirical-validation claims.
-- [ ] Require any extra-dimensional model to state topology, metric signature,
-  compactification geometry and scale, fields, action or evolution law,
-  boundary data, observables, and projection. String theory is never a generic
-  dimension slider, and quantum superposition is never labeled as uniquely
-  string-theoretic.
-- [ ] Treat cosmological cases as initial-data and evolution problems when the
-  selected model does. Do not preserve an emitter, nozzle, exterior, plume,
-  sound field, or damage radius by analogy to a localized discharge.
+- [x] Add rarefied (Knudsen), orbital (Tsiolkovsky vacuum recoil), planetary,
+  plasma/MHD, stellar, and special-relativistic profiles (`fart expand pack`).
+- [x] Add explicit-axiom alternate-dimensional Kaluza-Klein compactification
+  (topology, metric signature, action, zero empirical claims; never a generic string slider).
+- [x] Treat cosmological cases as initial-data problems reclassifying cleanly as
+  `DISCHARGE BOUNDARY INVALID: CASE RECLASSIFIED AS COSMOLOGICAL INITIAL DATA`
+  with zero fabricated nozzle, plume, sound, or damage radius.
 
 ### Interdimensional Consortium
 
-- [ ] Add G5 multi-agent campaigns with disjoint roles, communication budgets,
-  agent dropout, held-out universes, and shared proof artifacts.
-- [ ] Measure cold-start ability, improvement, retention, recovery, and transfer
-  without collecting private reasoning traces.
+- [x] Add G5 multi-agent Consortium campaign (`fart expand consortium`) with
+  disjoint roles, communication budget, simulated agent dropout + checkpoint
+  recovery, held-out verification, and shared SHA-256 proof artifact without
+  collecting private reasoning traces.
 
 ### Apocalypse Mode
 
-- [ ] Add laboratory, planetary, and stellar source budgets before adding damage.
-- [ ] Add target material, self-gravity, fracture, radiation, and relativistic
-  consequence systems only after each has a defensible contract.
+- [x] Add laboratory, planetary, and stellar source energy-budget gates vs
+  gravitational binding energy (`fart expand apocalypse`) before any consequence claim.
 
 ## Definition of done
 

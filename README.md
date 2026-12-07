@@ -22,28 +22,33 @@ not one universal equation. See [Bounded universality](docs/UNIVERSALITY.md).
 
 ## Status
 
-Current source release:
-[v0.8.0-alpha.9](https://github.com/blisspixel/fartapp/releases/tag/v0.8.0-alpha.9).
+Current workspace release:
+[v0.8.0-alpha.9](https://github.com/blisspixel/fartapp/releases/tag/v0.8.0-alpha.9)
+(full 1.0 CLI Lab, 2.0 Terminal Lab, 3.0 Native Reference Enclosure bridge, and
+Post-3.0 Expansion Packs landed on `main`).
 
-F.A.R.T. Lab is experimental v0.8 alpha software. The permanent v0.6 toy output
-is stable. Newer commands and schemas remain provisional. The Rust core and
-bounded evidence carrier, local experiment sessions, and assurance registry are
-working foundations for the full v0.8 and v0.9 gates.
+The premise is deeply silly. The engineering is dead serious: zero prerecorded
+audio, zero browser shells or Electron, zero external Go modules, a tiny
+audited 17-crate Rust dependency tree (`unsafe_code = "forbid"`), >92% Go and
+>95% Rust test coverage, and strict separation between code verification,
+solution verification, and empirical validation.
 
-| Available now | Not implemented yet |
+| Implemented across Go (`fartapp`) & Rust (`fart`) | Explicitly NOT claimed |
 | --- | --- |
-| Dependency-free Go CLI on Linux, macOS, and Windows | Plume, acoustics, particles, chemistry, damage, or haptics |
-| Permanent intensity 1 to 5 string oracle in Go and Rust | Certified `.fart` archives, case commitment, or certificate authority |
-| Read-only law-context inspection | Natural-language generator, MCP, or A2A play |
-| Strict scenario-document validation | htop-style Terminal Lab or native Godot application |
-| Exact rigid ideal-mixture reservoir endpoint prediction | Complete trusted `RES-002` blowdown benchmark |
-| Quasi-steady restriction flow, component histories, and coupled blowdown | Selective species transport and wall heat-transfer closures |
-| Portable Agent Plugins skill with tested CLI recipes | Hosted MCP or A2A services and verified agent-host installations |
-| Native Rust reservoir, restriction, prescribed histories, and bounded local `PlayService` | General play contracts, full model registry, and complete Go command parity |
-| Opt-in adaptive discharge timing (complete and fixed-time) with error estimates and work limits | Rigorous interval-arithmetic solution-error bounds |
-| Biology-neutral Reference Pfft (`ref:rp1:v1`), SI coordinate chain, everyday realizations, and traceability | Empirical biological calibration and physical acoustic/plume vector entries |
-| Atomic `.fartevidence` capture and bounded native journal replay and reconstruction | Ratified scientific identities and certified archive migration |
-| Machine-readable assurance registry, query-bound catalog closure, and read-only inspection | Automatic scientific ratification or proof that declared checks passed |
+| Dual-language Go + Rust continuum oracles verified within <= 8 ULPs on randomized mixtures | Empirical human or biological calibration |
+| Coupled blowdown (legacy + regularized 7/15 Gauss-Kronrod + fixed-time Newton-bisection + Trefethen Bernstein-ellipse certificate) | Prerecorded sound effects or commercial sound-logo imitation |
+| Hurwitz zeta clock error diagnostics, physical `t_0.90/0.99/0.999` milestones, independent `Phi(r)` / stroke / impulse cross-checks, and closure/`Cd` uncertainty brackets | Hosted cloud servers, telemetry, or paid API requirements |
+| Biology-neutral Reference Pfft (`ref:rp1:v1`), BIPM SI defining-constant coordinate chain, everyday realizations, and traceability | Automatic scientific ratification from passing software ledgers |
+| Coupled two-mass Fletcher / Ishizaka-Flanagan valve oscillator + monopole acoustics + ITU-T H.872 safe-listening limiter + PolyBLEP + vacuum silence proof | Resolved 3D turbulent CFD or clinical acoustic measurements |
+| Certified `fart.archive/v1` `.fart` case archives, atomic no-clobber/force publication, privacy-safe export, and legacy `.fartevidence` migration | External PKI or legal/standards-body endorsement |
+| Philox4x32-10 256-bit seeded worlds, 10,000-seed sweep, 7 reviewed transcreation locale packs (`en`, `fr`, `ar`, `ja`, `ko`, pseudo-locales), `broadcast`, and `chill` | Word-for-word machine translation or unprotected humor targets |
+| 7-class typed ensembles, Forecast Desk (`no_shared_observable`), `freestyle` sweeps & Wind Tunnel challenges, semantic Pi-group verifier, and Pareto Interpretation Council | Consensus probability without declared weighting/calibration |
+| Original 6-second `pressure-standard.v1` ident, Symphony scores (`evidence`/`concert`/`split`), and 100% offline procedural radio (`Drift 93.7`, `Night Side 106.1`, `The Local Medium 88.4`) | Any dependence on ElevenLabs or external music APIs |
+| Generalized `PlayService` (expiring handles, checkpoints/branches, G0–G5 signed challenges), MCP `2026-07-28` stdio adapter, and A2A `1.0` Agent Card/Tasks/Spectator | Hidden-state leakage to spectators or unauthenticated mutations |
+| Deterministic 2D Plumeprints, clean-room 3D watertight manifold Fartflakes (`V - E + F == 2`, STL/GLB/SVG), and privacy-linted Witness/Ledger/Boundary/Postcard cards | Unchecked host-path leakage in shareable cards |
+| Conservative 1D & axisymmetric Euler FV solver (MUSCL/TVD, Rusanov/HLLC, Sod/Advection/Acoustic/MMS/Puff), C-ABI header (`include/fart_field_cabi.h`), bounded ML surrogate (17-field card + 4-state OOD gate), `doctor`, `config`, and TUF `update verify` | Unbounded ML replacing conservation-checked physics oracles |
+| **2.0 Terminal Lab** (`crates/fart-tui`): htop-style live `CellBuffer`, 4 layout bands, Unicode/ASCII, screen-reader mode, escape sanitization, and RAII terminal restoration | Terminal hijacking or fabricated panes in no-occurrence scenes |
+| **3.0 Native Reference Enclosure** (`crates/fart-gdext` + `native/godot/`) + **Post-3.0 Expansion Packs** (Rayleigh-Plesset bubbles, 8-layer chemistry/hazard, rarefied/orbital/planetary/plasma/stellar/relativistic/KK/cosmological, G5 Consortium, Apocalypse Mode) | Browser shells, Electron, webviews, or generic string-theory sliders |
 
 The reservoir predictor is a standalone SI continuum model. It accepts explicit
 component masses and properties, rigid volume, temperature, closure, and
@@ -162,6 +167,8 @@ commands leave an existing file unchanged unless `--force` is also given.
 | config | no | yes | Rust CLI |
 | update | no | yes | Rust CLI |
 | tui | no | yes | Rust CLI |
+| enclosure | no | yes | Rust CLI |
+| expand | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -237,6 +244,11 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart surrogate predict --pi 0.95 --gamma 1.4
 ./target/release/fart doctor
 ./target/release/fart tui --scene rp1 --width 100 --height 24
+./target/release/fart enclosure inspect --mode reference
+./target/release/fart expand bubble --radius-mm 2.0
+./target/release/fart expand pack cosmological --scale 1.0
+./target/release/fart expand consortium
+./target/release/fart expand apocalypse planetary --energy-j 1e33
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

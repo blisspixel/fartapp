@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/fart-domain", "crates/fart-core", "crates/fart-services", "crates/fart-tui", "crates/fart-cli"]
+members = ["crates/fart-domain", "crates/fart-core", "crates/fart-services", "crates/fart-tui", "crates/fart-gdext", "crates/fart-cli"]
 resolver = "3"
 
 [workspace.package]
@@ -15,6 +15,7 @@ fart-domain = { path = "crates/fart-domain" }
 fart-core = { path = "crates/fart-core" }
 fart-services = { path = "crates/fart-services" }
 fart-tui = { path = "crates/fart-tui" }
+fart-gdext = { path = "crates/fart-gdext" }
 serde = { version = "=1.0.229", default-features = false, features = ["std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std", "float_roundtrip"] }
 serde_json_canonicalizer = { version = "=0.4.1", default-features = false }

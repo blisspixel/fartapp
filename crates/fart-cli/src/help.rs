@@ -423,6 +423,24 @@ Usage:
            [--height 8..120] [--ascii] [--screen-reader]
 ";
 
+pub(super) const ENCLOSURE: &str = "\
+3.0 Native Reference Enclosure bridge (Godot 4 + fart-gdext)
+
+Usage:
+  fart enclosure <inspect|automate> [--mode reference|tiled-chamber|no-occurrence|chill]
+";
+
+pub(super) const EXPAND: &str = "\
+Post-3.0 expansion packs (multiphase, extreme regimes, G5 consortium, Apocalypse)
+
+Usage:
+  fart expand bubble [--radius-mm 2.0]
+  fart expand chemistry [--odor-ppm 0.05] [--hazard-ppm 0.0]
+  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|relativistic|alternate-dimensional|cosmological> [--scale 1.0]
+  fart expand consortium
+  fart expand apocalypse <laboratory|planetary|stellar> [--energy-j 1.0]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -459,6 +477,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("config")] | [Some("config"), _] => Some(CONFIG),
         [Some("update")] | [Some("update"), _] => Some(UPDATE),
         [Some("tui")] => Some(TUI),
+        [Some("enclosure")] | [Some("enclosure"), _] => Some(ENCLOSURE),
+        [Some("expand")] | [Some("expand"), _] => Some(EXPAND),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),
