@@ -11,11 +11,16 @@ Usage:
 Commands:
   reservoir    Predict an explicit analytical SI endpoint.
   restriction  Predict flow or integrate a prescribed area history.
+  walk         Simulate or refine coupled reservoir-restriction blowdown.
+  reference    Inspect the biology-neutral Reference Pfft (ref:rp1:v1).
+  ask          Compile prose into a dry-run proposal and receipt (--dry-run).
+  model        List or inspect versioned models in the native registry.
+  capability   Inspect law-context capabilities without Earth defaults.
   play         Run, replay, or reconstruct a bounded local experiment.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
 
-Also in the Go oracle CLI (fartapp): law, scenario, walk, evidence,
+Also in the Go oracle CLI (fartapp): law, scenario, evidence,
 assurance, quickplay, and completion. Exit status 2 names that CLI.
 
 Start here:
@@ -206,6 +211,52 @@ Exit status:
   1  Mismatch, refused admission, usage, input, integrity, or output failure.
 ";
 
+pub(super) const WALK: &str = "\
+Coupled blowdown (native Rust)
+
+Usage:
+  fart walk simulate <case.json|-> [--format text|json|jsonl|csv]
+  fart walk refine <case.json|-> [--relative-tolerance <n>] [--max-evaluations <n>] [--format text|json|jsonl|csv]
+
+Simulates or adaptively refines coupled reservoir-restriction blowdown with
+fixed-time inversion and complete dry-flow similarity groups.
+";
+
+pub(super) const REFERENCE: &str = "\
+Reference Pfft (ref:rp1:v1)
+
+Usage:
+  fart reference inspect [--format=text|json]
+
+Inspects the biology-neutral ref:rp1:v1 definition event and exact SI
+defining-constant coordinate chain.
+";
+
+pub(super) const ASK: &str = "\
+Offline natural-language proposal compiler
+
+Usage:
+  fart ask --dry-run <prompt...>
+
+Produces a typed proposal, assumptions, ambiguities, source-span mappings, and
+a SHA-256 interpretation receipt without mutating any session or running a solver.
+";
+
+pub(super) const MODEL: &str = "\
+Versioned model registry
+
+Usage:
+  fart model list
+  fart model inspect <model-id>
+";
+
+pub(super) const CAPABILITY: &str = "\
+Unified capability service
+
+Usage:
+  fart capability inspect <id@version>
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -214,6 +265,15 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("restriction")] => Some(RESTRICTION),
         [Some("restriction"), Some("predict")] => Some(RESTRICTION_PREDICT),
         [Some("restriction"), Some("history")] => Some(RESTRICTION_HISTORY),
+        [Some("walk")] | [Some("walk"), Some("simulate")] | [Some("walk"), Some("refine")] => {
+            Some(WALK)
+        }
+        [Some("reference")] | [Some("reference"), Some("inspect")] => Some(REFERENCE),
+        [Some("ask")] => Some(ASK),
+        [Some("model")] | [Some("model"), Some("list")] | [Some("model"), Some("inspect")] => {
+            Some(MODEL)
+        }
+        [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

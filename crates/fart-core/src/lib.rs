@@ -12,7 +12,9 @@ use fart_domain::{
 mod numeric;
 use numeric::{product_over, sum_products_over};
 
+pub mod blowdown;
 pub mod restriction;
+pub mod rp1;
 
 /// Derived SI state quantities, checked for finite positive representability.
 #[derive(Clone, Copy, Debug, PartialEq)]

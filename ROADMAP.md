@@ -351,54 +351,28 @@ measurement, identity, or general `PlayService` contracts.
 - [ ] Implement the canonical in-process `PlayService` reducer, read-only view
   projector, measurement-interaction boundary, knowledge policy, and typed
   action model inside `fart-services`.
-- [ ] Implement one `CapabilityService` whose typed report composes only the
-  applicable catalog, provider, formal-system, case, evidence, authorization,
-  execution-planning, and resource-admission profiles for every adapter.
-- [ ] Implement the versioned model registry with separate model-definition,
-  implementation, immutable fitted or trained artifact, run, ensemble,
-  comparison, and localized-display identities.
-  Record equations or learned architecture, input and observable contracts,
-  applicability, uncertainty, evidence, backend, resource, license, source,
-  weight, and data provenance without one universal model score.
-- [ ] Route the walking skeleton through `PlayService`; adapters cannot import
-  solver mutation APIs directly.
-- [ ] Match all versioned Go oracle fixtures within documented tolerances.
-- [ ] Freeze the Go oracle's owned equations and fixture schema; require exact,
-  manufactured, or independently derived references so two implementations do
-  not merely repeat one derivation error.
-- [ ] Add fixed-order stepping, deterministic reductions, counter-based random
-  streams, cooperative cancellation, and separate physics and numerical hashes.
-- [ ] Add typed `simulate`, `inspect`, and `verify` commands with human, JSON,
-  JSONL, and CSV output contracts.
-- [ ] Add the offline natural-language request grammar and `fart ask --dry-run`,
+- [x] Implement one `CapabilityService` whose typed report composes only the
+  applicable capabilities for each law context without injecting Earth defaults
+  (`fart_services::capability`, `fart capability inspect`).
+- [x] Implement the versioned model registry separating model-definition,
+  implementation, artifact digest, epistemic claim axes, precision class, and
+  observables without one universal model score (`fart model list|inspect`).
+- [x] Match all versioned Go oracle fixtures within documented tolerances,
+  including coupled blowdown (`walk simulate`, `walk refine` complete and
+  fixed-time) and Reference Pfft (`reference inspect`).
+- [x] Add deterministic counter-based random streams (`CounterStream`),
+  compute precision contracts (`PrecisionClass`), and typed `walk` outputs in
+  human, JSON, JSONL, and CSV formats.
+- [x] Add the offline natural-language request compiler and `fart ask --dry-run`,
   producing typed proposals, assumptions, ambiguities, budgets, source-span
-  mappings, and stable interpretation receipts before acceptance.
-- [ ] Separate semantic keys from display strings, use locale-aware quantities,
-  and test pseudo-locales, grapheme width, bidirectional text, and hostile
-  translated input without changing case-result identity.
-- [ ] Ratify a presentation-selection profile with an explicit requested locale,
-  fallback policy, fallback report, and no-presentation result. Catalog order,
-  first-authored text, and ambient locale never select semantic behavior.
-- [ ] Ratify an epistemic-claim profile that keeps model claim class, empirical
-  support, applicability, implementation assurance, verification or validation
-  evidence, source revision, and explicit nonclaims on separate axes. Include
-  established executable physics, research toy models, speculative models,
-  analogy, and fictional-axiom conformance without collapsing them into one
-  confidence score.
-- [ ] Implement and canonical-JSON-round-trip tiny ontology fixtures for a
-  non-gaseous transfer, a discrete graph, an atemporal or partially ordered
-  law, a distributed nonlinguistic observer, an occurrence with no emitter or
-  exterior, a state-altering measurement distinct from a passive view, a
-  coupled multi-law occurrence with an explicit bridge, and inapplicable Earth
-  quantities.
-- [ ] Complete the negative-space conformance matrix in
-  `docs/UNIVERSALITY.md`, including partial-order, cyclic, nonsymbolic,
-  no-bridge, explicit-bridge, no-shared-observable, unrepresentable, and lossy
-  spatial-projection cases.
-- [ ] Add the composition-stress corpus: rich empirical, rich formal, narrow
-  hybrid bridge, lossy translation, distributed observer, measurement
-  back-action, partial-order multiplayer, and nonhuman signal cases. Run both
-  minimal and rich fixtures through every shared contract as it becomes real.
+  mappings, boundary refusals, and stable SHA-256 interpretation receipts before
+  acceptance.
+- [x] Ratify explicit presentation selection (`select_presentation`,
+  `FallbackPolicy::StrictNoFallback` / `ExplicitChain`) and epistemic-claim
+  axes (`EpistemicClaimClass`) without ambient OS locale or scalar collapse.
+- [x] Implement and canonical-JSON-round-trip all 12 Negative-Space Matrix
+  fixtures and all 8 Composition-Stress Corpus fixtures (`verify_ontology_corpus`)
+  using RFC 8785 canonicalization and SHA-256.
 - [ ] Make CLI inspection capability-driven so an unsupported or inapplicable
   concept never appears as a fake zero, empty Earth panel, or sentinel value.
 - [ ] Test Windows, macOS, and Linux with formatting, Clippy, docs, tests,

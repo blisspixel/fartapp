@@ -89,12 +89,12 @@ fn bare_invocation_version_and_foreign_commands_are_explicit() {
         "{text}"
     );
 
-    let (code, stdout, stderr) = run(&["walk"], b"");
+    let (code, stdout, stderr) = run(&["law"], b"");
     assert_eq!(code, 2);
     assert!(stdout.is_empty());
     assert_eq!(
         String::from_utf8(stderr).unwrap(),
-        "'walk' is available in the Go oracle CLI: fartapp walk simulate testdata/walk/ordinary-low-pressure.json\n"
+        "'law' is available in the Go oracle CLI: fartapp law list\n"
     );
 
     let (code, stdout, stderr) = run(&["nope"], b"");

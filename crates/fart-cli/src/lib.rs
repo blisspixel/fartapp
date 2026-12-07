@@ -4,6 +4,7 @@ mod catalog;
 mod help;
 mod play;
 mod restriction;
+mod wave3;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -54,6 +55,21 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "restriction") {
         return restriction::run(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "walk") {
+        return wave3::run_walk(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "reference") {
+        return wave3::run_reference(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "ask") {
+        return wave3::run_ask(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "model") {
+        return wave3::run_model(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "capability") {
+        return wave3::run_capability(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {
@@ -221,6 +237,35 @@ fn read_bounded(reader: &mut dyn Read) -> PredictionReport {
         return reservoir_input_failure(InputFailure::TooLarge, true);
     }
     predict_reservoir(&bytes)
+}
+
+fn read_bounded_bytes(
+    source: &OsStr,
+    stdin: &mut dyn Read,
+    limit: usize,
+) -> Result<Vec<u8>, InputFailure> {
+    let mut bytes = Vec::new();
+    let read_result = if source == "-" {
+        stdin.take((limit + 1) as u64).read_to_end(&mut bytes)
+    } else {
+        match File::open(source) {
+            Ok(file) => file.take((limit + 1) as u64).read_to_end(&mut bytes),
+            Err(error) => {
+                return Err(match error.kind() {
+                    io::ErrorKind::NotFound => InputFailure::NotFound,
+                    io::ErrorKind::PermissionDenied => InputFailure::PermissionDenied,
+                    _ => InputFailure::Unavailable,
+                });
+            }
+        }
+    };
+    if read_result.is_err() {
+        return Err(InputFailure::Unavailable);
+    }
+    if bytes.len() > limit {
+        return Err(InputFailure::TooLarge);
+    }
+    Ok(bytes)
 }
 
 fn output(bytes: &[u8], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {

@@ -131,15 +131,18 @@ commands leave an existing file unchanged unless `--force` is also given.
 | scenario | yes | no | Go oracle |
 | reservoir | yes | yes | both |
 | restriction | yes | yes | both |
-| walk | yes | no | Go oracle |
+| walk | yes | yes | both |
 | evidence | yes | no | Go oracle |
 | assurance | yes | no | Go oracle |
-| reference | yes | no | Go oracle |
+| reference | yes | yes | both |
 | quickplay | yes | no | Go oracle |
 | completion | yes | no | Go oracle |
 | version | yes | yes | both |
 | help | yes | yes | both |
 | play | no | yes | Rust CLI |
+| ask | no | yes | Rust CLI |
+| model | no | yes | Rust CLI |
+| capability | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 

@@ -689,3 +689,62 @@ fn hostile_requests(fixture: &Value) -> Vec<Vec<u8>> {
     }
     requests
 }
+
+#[test]
+fn walk_and_reference_go_rust_parity_when_explicitly_enabled() {
+    let Ok(go_path) = env::var("FARTAPP_GO_ORACLE") else {
+        return;
+    };
+    let go = Path::new(&go_path);
+    assert!(go.is_file(), "FARTAPP_GO_ORACLE missing: {}", go.display());
+    for fixture in [
+        "../../testdata/walk/ordinary-low-pressure.json",
+        "../../testdata/walk/isothermal-choked.json",
+    ] {
+        let input = fs::read(fixture).unwrap();
+        for args in [
+            vec!["walk", "simulate", "-", "--format", "json"],
+            vec![
+                "walk",
+                "refine",
+                "-",
+                "--relative-tolerance",
+                "1e-8",
+                "--max-evaluations",
+                "100000",
+                "--format",
+                "json",
+            ],
+        ] {
+            let native = execute(Path::new(env!("CARGO_BIN_EXE_fart")), &args, &input);
+            let oracle = execute(go, &args, &input);
+            assert_eq!(native.status.code(), Some(0), "{fixture} Rust failed");
+            assert_eq!(oracle.status.code(), Some(0), "{fixture} Go failed");
+            let r: Value = serde_json::from_slice(&native.stdout).unwrap();
+            let g: Value = serde_json::from_slice(&oracle.stdout).unwrap();
+            assert_eq!(r["stop"], g["stop"], "{fixture} stop mismatch");
+            for key in ["elapsed_s", "mass_out_kg", "enthalpy_out_j", "impulse_n_s"] {
+                let rv = r[key].as_f64().unwrap();
+                let gv = g[key].as_f64().unwrap();
+                let tol = 1e-10 * rv.abs().max(gv.abs()) + 1e-15;
+                assert!((rv - gv).abs() <= tol, "{fixture} {key}: rust={rv} go={gv}");
+            }
+        }
+    }
+    let native_rp1 = execute(
+        Path::new(env!("CARGO_BIN_EXE_fart")),
+        &["reference", "inspect", "--format=json"],
+        b"",
+    );
+    let oracle_rp1 = execute(go, &["reference", "inspect", "--format", "json"], b"");
+    assert_eq!(native_rp1.status.code(), Some(0));
+    assert_eq!(oracle_rp1.status.code(), Some(0));
+    let r: Value = serde_json::from_slice(&native_rp1.stdout).unwrap();
+    let g: Value = serde_json::from_slice(&oracle_rp1.stdout).unwrap();
+    assert_eq!(r["profile_id"], g["profile_id"]);
+    let r_elapsed = r["definition_account"]["elapsed_s"].as_f64().unwrap();
+    let g_elapsed = g["definition_comparison_vector"]["components"][2]["value"]
+        .as_f64()
+        .unwrap();
+    assert!((r_elapsed - g_elapsed).abs() < 1e-12 * g_elapsed);
+}
