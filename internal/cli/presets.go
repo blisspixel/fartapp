@@ -60,6 +60,10 @@ func runWalkNew(args []string, stdout, stderr io.Writer) int {
 	if options.help {
 		return writeText(stdout, stderr, walkNewHelp)
 	}
+	if options.formatSpecified {
+		writeDiagnostic(stderr, "invalid walk new: --format is not supported\n")
+		return 1
+	}
 	if len(options.positional) != 0 {
 		writeDiagnostic(stderr, "usage: fartapp walk new --preset gentle|ordinary|choked\n")
 		return 1

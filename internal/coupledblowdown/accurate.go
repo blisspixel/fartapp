@@ -144,7 +144,7 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 				return Result{}, ErrAccuracyNotAchieved
 			}
 		}
-		nextState, err := path.state(nextX, nextZ == 0)
+		nextState, realizedX, err := path.state(nextX, nextZ == 0)
 		if err != nil {
 			return Result{}, err
 		}
@@ -169,7 +169,7 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 		result.samples = append(result.samples, last)
 		result.final, result.elapsed = nextState, totals[0].value()
 		result.steps++
-		x, z = nextX, nextZ
+		x, z = realizedX, nextZ
 		if z == 0 {
 			result.stop = StopEqualized
 			break

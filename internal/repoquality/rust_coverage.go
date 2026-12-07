@@ -157,7 +157,7 @@ func CheckRustCoverage(root string, options coverageOptions) (CheckResult, error
 				// Dependency and integration-test evidence does not contribute.
 				// Unknown files in an owned source directory cannot stand in for
 				// real source files or disappear through an exclusion rule.
-				relative, err := filepath.Rel(root, local)
+				relative, err := filepath.Rel(rustPathKey(root), key)
 				if err == nil && rustOwnedSource(relative) {
 					return CheckResult{}, fmt.Errorf("covered Rust source is absent from the source tree: %s", quote(file.Filename))
 				}
@@ -179,7 +179,7 @@ func CheckRustCoverage(root string, options coverageOptions) (CheckResult, error
 	var missing []string
 	for source := range sources {
 		if !accounted[source] {
-			relative, err := filepath.Rel(root, source)
+			relative, err := filepath.Rel(rustPathKey(root), source)
 			if err != nil {
 				return CheckResult{}, err
 			}
@@ -290,7 +290,7 @@ func rustCoveragePath(root, name string) (string, error) {
 		return "", fmt.Errorf("invalid absolute coverage filename %s", quote(name))
 	}
 	local := filepath.Clean(name)
-	if inside, err := filepath.Rel(root, local); err == nil && inside != ".." && !strings.HasPrefix(inside, ".."+string(os.PathSeparator)) {
+	if inside, err := filepath.Rel(rustPathKey(root), rustPathKey(local)); err == nil && inside != ".." && !strings.HasPrefix(inside, ".."+string(os.PathSeparator)) {
 		if _, err := containedPath(root, local); err != nil {
 			return "", fmt.Errorf("coverage source path escapes repository: %s", quote(name))
 		}

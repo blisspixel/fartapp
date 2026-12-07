@@ -58,7 +58,7 @@ func Simulate(config Config) (Result, error) {
 				stop = StopMaxTime
 				break
 			}
-			limit := flow.MassFlow().KilogramsPerSecond() * remaining / state.TotalMass().Kilograms()
+			limit := floatmath.ProductOver(state.TotalMass().Kilograms(), flow.MassFlow().KilogramsPerSecond(), remaining)
 			if limit <= fraction {
 				fraction = limit
 				timeLimited = true

@@ -56,7 +56,7 @@ func writePredictionDiagnostic(stderr io.Writer, command, code, reason, path str
 	default:
 		operation, isWalk := strings.CutPrefix(command, "walk ")
 		_, supported := walkOperations[operation]
-		if !isWalk || (!supported && operation != "refine") {
+		if !isWalk || (!supported && operation != "refine" && operation != "sonify") {
 			label, command = "prediction", ""
 		}
 	}

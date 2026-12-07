@@ -230,6 +230,11 @@ func TestPublicationCancellationAndExistingSymlink(t *testing.T) {
 	if err := WriteNew(context.Background(), destination, Record{}); !errors.Is(err, ErrInvalidArchive) {
 		t.Fatal(err)
 	}
+	for _, invalid := range []string{"", ".", "..", directory + "/", filepath.Join(directory, "out") + string(os.PathSeparator)} {
+		if err := WriteNew(context.Background(), invalid, record); !errors.Is(err, ErrInvalidArchive) {
+			t.Fatalf("expected ErrInvalidArchive for %q, got %v", invalid, err)
+		}
+	}
 	if err := WriteNew(context.Background(), filepath.Join(directory, "missing", "record"), record); err == nil {
 		t.Fatal("missing parent created")
 	}

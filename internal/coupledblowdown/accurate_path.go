@@ -135,39 +135,39 @@ func (p accuratePath) integrand(z float64) ([3]float64, error) {
 	return value, nil
 }
 
-func (p accuratePath) state(x float64, endpoint bool) (idealmixturereservoir.State, error) {
+func (p accuratePath) state(x float64, endpoint bool) (idealmixturereservoir.State, float64, error) {
 	for attempt := 0; attempt < 16; attempt++ {
 		components := p.config.reservoir.Components()
 		for index, component := range components {
 			mass, err := idealmixturereservoir.NewMass(floatmath.Product(component.Mass().Kilograms(), x))
 			if err != nil {
-				return idealmixturereservoir.State{}, ErrAccuracyNotAchieved
+				return idealmixturereservoir.State{}, 0, ErrAccuracyNotAchieved
 			}
 			components[index], err = idealmixturereservoir.NewComponent(mass, component.SpecificGasConstant(), component.IsochoricHeatCapacity())
 			if err != nil {
-				return idealmixturereservoir.State{}, err
+				return idealmixturereservoir.State{}, 0, err
 			}
 		}
 		temperature, err := idealmixturereservoir.NewTemperature(p.temperature * math.Exp((p.n-1)*math.Log(x)))
 		if err != nil {
-			return idealmixturereservoir.State{}, ErrAccuracyNotAchieved
+			return idealmixturereservoir.State{}, 0, ErrAccuracyNotAchieved
 		}
 		state, err := idealmixturereservoir.NewState(components, p.config.reservoir.Volume(), temperature)
 		if err != nil {
-			return idealmixturereservoir.State{}, err
+			return idealmixturereservoir.State{}, 0, err
 		}
 		if state.Pressure().Pascals() >= p.back {
 			if endpoint && state.Pressure().Pascals()-p.back > pressureTolerance(p.back) {
-				return idealmixturereservoir.State{}, ErrAccuracyNotAchieved
+				return idealmixturereservoir.State{}, 0, ErrAccuracyNotAchieved
 			}
-			return state, nil
+			return state, x, nil
 		}
 		if !endpoint {
-			return idealmixturereservoir.State{}, ErrAccuracyNotAchieved
+			return idealmixturereservoir.State{}, 0, ErrAccuracyNotAchieved
 		}
 		x = math.Nextafter(x, 1)
 	}
-	return idealmixturereservoir.State{}, ErrAccuracyNotAchieved
+	return idealmixturereservoir.State{}, 0, ErrAccuracyNotAchieved
 }
 
 // Factoring both products avoids intermediate reciprocal overflow, including
