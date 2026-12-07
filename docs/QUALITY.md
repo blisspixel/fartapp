@@ -52,7 +52,7 @@ the repository.
 | Staticcheck | 2026.2.2 (v0.8.2) | Stable analyzer with Go 1.27 export support |
 | Govulncheck | v1.7.0 | Pinned vulnerability analysis |
 | Actionlint | v1.7.12 | Pinned workflow lint |
-| Rust | 1.99.1, edition 2024 | Native workspace; [toolchain pin](../rust-toolchain.toml) and [official release](https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/) |
+| Rust | 1.100.1, edition 2024 | Native workspace; [toolchain pin](../rust-toolchain.toml) and [official release](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/) |
 | cargo-deny | 0.20.2 | Pinned Rust advisory, license, source, version, feature, and build-script policy |
 | cargo-llvm-cov | 0.9.0 | Pinned source-coverage collection with the matching compiler's LLVM tools |
 
