@@ -323,6 +323,40 @@ Usage:
   fart translate [--mode strict|pareto|council]
 ";
 
+pub(super) const SYMPHONY: &str = "\
+Sound ident (pressure-standard.v1) and Symphony scores
+
+Usage:
+  fart symphony ident [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+  fart symphony score [--mode evidence|concert|split] [--piece etude|canon|fugue]
+                      [--tuning hz] [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+";
+
+pub(super) const RADIO: &str = "\
+Offline deterministic procedural radio stations (zero external APIs)
+
+Usage:
+  fart radio list
+  fart radio tune [--station drift|night-side|local-medium] [--seed <u64|hex>]
+";
+
+pub(super) const MCP: &str = "\
+MCP 2026-07-28 stdio JSON-RPC adapter
+
+Usage:
+  fart mcp describe
+  fart mcp stdio
+";
+
+pub(super) const A2A: &str = "\
+A2A 1.0 Agent Card, tasks, and read-only spectator adapter
+
+Usage:
+  fart a2a card
+  fart a2a task [--method tasks/send|tasks/sendSubscribe|tasks/cancel|spectator]
+                [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence] [--overpressure pa]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -347,6 +381,10 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("freestyle")] => Some(FREESTYLE),
         [Some("ensemble")] | [Some("ensemble"), _] => Some(ENSEMBLE),
         [Some("translate")] => Some(TRANSLATE),
+        [Some("symphony")] | [Some("symphony"), _] => Some(SYMPHONY),
+        [Some("radio")] | [Some("radio"), _] => Some(RADIO),
+        [Some("mcp")] | [Some("mcp"), _] => Some(MCP),
+        [Some("a2a")] | [Some("a2a"), _] => Some(A2A),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

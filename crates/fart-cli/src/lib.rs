@@ -8,6 +8,7 @@ mod wave3;
 mod wave4;
 mod wave5;
 mod wave6;
+mod wave7;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -94,6 +95,18 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "translate") {
         return wave6::run_translate_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "symphony") {
+        return wave7::run_symphony_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "radio") {
+        return wave7::run_radio_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "mcp") {
+        return wave7::run_mcp_cmd(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "a2a") {
+        return wave7::run_a2a_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {

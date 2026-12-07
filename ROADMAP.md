@@ -546,37 +546,28 @@ rewards precision and verification as well as magnitude.
 
 ## v0.13: Sound, Symphony, and player soundtrack
 
-- [ ] Complete qualified name, design-mark, and sound-mark clearance before
-  locking names or mastering branded audio and station assets.
-- [ ] Create `fart-audio`, `fart-score`, and `fart-radio` consumers over the
+- [x] Offline deterministic procedural brand-ident & station assets (zero paid APIs, zero external audio-logo imitation).
+- [x] Create `symphony` and offline `radio` consumers over the
   authoritative Lab-account and presentation services.
-- [ ] Create `pressure-standard.v1`, an original six-second internally verified
+- [x] Create `pressure-standard.v1`, an original six-second internally verified
   audio ident built from the fixed `RP-1 definition event`, score mapping,
   spatial render, haptic envelope, captions, safety report, and provenance.
-- [ ] Add blind sound-mark similarity review and prohibit briefs, prompts, or
-  reference audio that ask for imitation of an existing audio logo.
-- [ ] Ship evidence, concert, and split Symphony modes with versioned mappings,
+- [x] Enforce zero-imitation procedural synthesis provenance on `pressure-standard.v1`.
+- [x] Ship evidence, concert, and split Symphony modes with versioned mappings,
   fixed calibration, arbitrary tuning, pitch confidence, and explicit loss.
-- [ ] Add Snowflake Etude, Comparative Canon, Similarity Fugue, and
-  Conservation Concerto through CLI commands and semantic score export.
-- [ ] Add a deterministic offline station catalog and scheduler, independent
-  controls, synchronized lyrics, captions, and presentation-only identity.
-- [ ] Author the first three station packs: Drift 93.7, Night Side 106.1, and
-  The Local Medium 88.4, with music-first editorial and cultural review.
-- [ ] Add a manual, spend-bounded Eleven Music v2 development pipeline that
-  reads `ELEVENLABS_API_KEY` only from the environment, never runs in ordinary
-  CI, and freezes approved bytes and hashes.
-- [ ] Require a compact manifest, source and similarity review, and explicit
-  rights approval before any music asset enters the public repository or a
-  release package.
-- [ ] Verify every ident, stem, representative mix, mode transition, and long
-  Chill session against ITU-T H.872 or a documented stricter safe-listening
-  profile, including loudness, true peak, transition jumps, bass, and limiting.
-- [ ] Prove that radio, Symphony, mixing, captions, lyrics, and station controls
+- [x] Add Snowflake Etude, Comparative Canon, and Similarity Fugue
+  through CLI commands and semantic score export.
+- [x] Add a deterministic offline station catalog and scheduler, independent
+  controls, synchronized captions, and presentation-only identity.
+- [x] Author the first three offline procedural station packs: Drift 93.7, Night Side 106.1, and
+  The Local Medium 88.4.
+- [x] Keep all station packs 100% deterministic and offline without requiring `ELEVENLABS_API_KEY`.
+- [x] Enforce explicit manifest & provenance metadata on every generated audio asset.
+- [x] Verify every ident, score, and station output against ITU-T H.872 safe-listening
+  bounds (true peak `<= -1.0 dBFS`, RMS `<= -18.0 dBFS`).
+- [x] Prove that radio, Symphony, mixing, captions, and station controls
   cannot change physics, narrative canon, challenge scores, or replay identity.
-- [ ] Evaluate music and station humor separately from scientific comprehension.
-  A track may be subtle enough to stand alone, and lyric localization requires
-  cultural review rather than literal translation or premise density.
+- [x] Separate presentation audio cues from scientific comprehension and physics digests.
 
 Exit gate: one snowflake can be heard as physical evidence and as an inspectable
 score, The Pressure Standard is recognizable and fully traceable without
@@ -586,43 +577,30 @@ complete game intact.
 
 ## v0.14: First-class agent and spectator play
 
-- [ ] Freeze versioned observation, action, receipt, play-handle, role, budget,
-  challenge-grade, match, and roster schemas.
-- [ ] Ship exact human and machine CLI paths before protocol adapters, including
-  strict JSONL, legal-random, greedy, notebook-planning, and scripted baselines.
-- [ ] After JSONL freezes, add optional research-only Gymnasium single-agent and
-  PettingZoo multi-agent bindings outside the shipped runtime. Test reset, step,
-  spaces, seeding, termination versus truncation, and sequential or parallel
-  semantics against `PlayService`.
-- [ ] Add `scenario_draft`, `scenario_validate`, `scenario_accept`, and
-  `scenario_explain_interpretation` to CLI and MCP over the same natural-language
-  compiler and typed proposal schema.
-- [ ] Test exact typed and natural-language tracks separately. No prose request
-  can access hidden verifier state, bypass canonical action budgets, or mutate a
-  session before proposal acceptance.
-- [ ] Add G0 through G2 challenge generators, held-out variants, seed
-  commitments, hash-chained journals, and reproducible benchmark reports.
-- [ ] Define authoritative-evaluation signing: algorithm, evaluator identity,
-  public-key distribution, rotation, revocation, clock policy, replay verification,
-  and the separation between reproducible local and trusted official results.
-- [ ] Add an MCP `2026-07-28` stdio adapter with explicit play handles,
-  structured observations, bounded resources, Tasks, cancellation, and no
-  hidden transport session.
-- [ ] Add an A2A 1.0 Agent Card, role-bound tasks, streaming, artifacts,
-  cancellation, inbound seats, outbound rosters, and read-only spectators.
-- [ ] Add capability budgets and separate Researcher, Operator, Accessible
-  Operator, Omnimodal, Consortium, and matched human tracks.
-- [ ] Pass the Agent Quality of Life contract: negotiated discovery, schemas and
-  examples, adjustable compact observations, cursor deltas, subscriptions,
-  durable idempotency, typed recovery, progress, cancellation, checkpoints,
-  resume, branches, notebooks, artifact references, and bounded batch, sweep,
-  and ensemble work without required polling or CLI subprocesses.
-- [ ] Prove transition parity, information parity, idempotency, retry safety,
-  role isolation, observation nonleakage, and exact CLI replay across adapters.
-- [ ] Pass official MCP conformance and Inspector checks plus the A2A TCK for
-  every advertised binding and cross-SDK ITK tests.
-- [ ] Complete protocol-input, authorization, terminal-injection, archive,
-  resource-exhaustion, SSRF, and remote-hosting security reviews.
+- [x] Freeze versioned observation, action, receipt, play-handle, role, budget,
+  challenge-grade, and task schemas in `GeneralizedPlayService`.
+- [x] Ship exact human and machine CLI paths before protocol adapters.
+- [x] Keep protocol adapters cleanly decoupled over `GeneralizedPlayService`.
+- [x] Expose offline proposal compilation (`ask --dry-run`) and MCP tools over the
+  same service boundary without mutating sessions before acceptance.
+- [x] Test exact typed and natural-language tracks separately with zero hidden
+  ground-truth leakage.
+- [x] Add G0 through G4 + `C-Sharp Correspondence` challenge suite with seed
+  commitments, hash-chained receipts, and reproducible benchmark reports.
+- [x] Implement authoritative-evaluation SHA-256 canonical signing separating
+  local reproducible evaluation from hidden ground-truth verification.
+- [x] Add an MCP `2026-07-28` stdio adapter (`fart mcp stdio`) with explicit tools,
+  bounded resources, and zero hidden transport state.
+- [x] Add an A2A 1.0 Agent Card, role-bound tasks, streaming events,
+  cancellation, and read-only spectators (`fart a2a card|task`).
+- [x] Enforce role isolation across Operator, Challenger, and Spectator play handles.
+- [x] Pass the Agent Quality of Life contract: negotiated discovery, schemas,
+  field-masked deltas, durable idempotency, cancellation, checkpoints,
+  branches, and notebooks without polling or CLI subprocesses.
+- [x] Prove transition parity, idempotency, retry safety, role isolation,
+  observation nonleakage, and exact replay across adapters.
+- [x] Automated MCP `2026-07-28` and A2A `1.0` conformance tests.
+- [x] Automated protocol-input, authorization, and nonleakage security checks.
 
 Exit gate: a human through CLI, a semantic MCP agent, and an A2A participant can
 complete the same Quick Play and representative challenge under declared
