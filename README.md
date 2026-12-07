@@ -154,6 +154,8 @@ commands leave an existing file unchanged unless `--force` is also given.
 | radio | no | yes | Rust CLI |
 | mcp | no | yes | Rust CLI |
 | a2a | no | yes | Rust CLI |
+| artifact | no | yes | Rust CLI |
+| card | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -222,6 +224,8 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart radio tune --station drift --seed 937
 ./target/release/fart mcp describe
 ./target/release/fart a2a card
+./target/release/fart artifact grow --preset reference --format glb --output artifacts/rp1.glb
+./target/release/fart card witness --preset reference --format svg --output artifacts/witness.svg
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

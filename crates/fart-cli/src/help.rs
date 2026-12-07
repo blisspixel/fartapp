@@ -357,6 +357,24 @@ Usage:
                 [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence] [--overpressure pa]
 ";
 
+pub(super) const ARTIFACT: &str = "\
+Plumeprint 2D and clean-room 3D manifold Fartflake artifacts
+
+Usage:
+  fart artifact plumeprint [--preset name] [--format text|json|svg] [--output path] [--force]
+  fart artifact grow [--preset name] [--flat] [--format json|svg|stl|glb] [--output path] [--force]
+  fart artifact verify [--preset name] [--flat] [--format json|svg|stl|glb]
+  fart artifact compare [--preset a] [--other b]
+";
+
+pub(super) const CARD: &str = "\
+Privacy-linted local export cards (Witness, Ledger, Boundary, Postcard)
+
+Usage:
+  fart card <witness|ledger|boundary|postcard> [--preset name]
+            [--format text|json|svg] [--output path] [--force]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -385,6 +403,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("radio")] | [Some("radio"), _] => Some(RADIO),
         [Some("mcp")] | [Some("mcp"), _] => Some(MCP),
         [Some("a2a")] | [Some("a2a"), _] => Some(A2A),
+        [Some("artifact")] | [Some("artifact"), _] => Some(ARTIFACT),
+        [Some("card")] | [Some("card"), _] => Some(CARD),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

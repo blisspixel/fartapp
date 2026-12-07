@@ -9,6 +9,7 @@ mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
+mod wave8;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -107,6 +108,12 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "a2a") {
         return wave7::run_a2a_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "artifact") {
+        return wave8::run_artifact_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "card") {
+        return wave8::run_card_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {

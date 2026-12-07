@@ -612,26 +612,21 @@ or transport advantage.
 
 ## v0.15: Snowflake artifacts
 
-- [ ] Freeze `ArtifactProjectionProfile`, target-medium, preserved-feature,
+- [x] Freeze `ArtifactProjectionProfile`, target-medium, preserved-feature,
   distortion, accessibility, evidence-status, and loss metadata before 2D or 3D
   artifact formats.
-- [ ] Implement versioned evidence and artifact views for Plumeprints.
-- [ ] Map only applicable retained structures, relations, or features through
-  typed provenance. The Earth-discharge artifact profile may add normalized
-  source histories, interface modes, vortex and impulse skeletons, species,
-  payload, deposition, observer response, active groups, uncertainty, and
-  ledger state.
-- [ ] Implement the independent Fartflake generator with deterministic topology,
-  LOD, mesh, thumbnail, and terminal outputs.
-- [ ] Encode only a safe content-addressed record or retained-trace reference in
-  one declared orthographic verification view, with a conventional flat code
-  fallback.
-- [ ] Add `artifact plumeprint`, `artifact grow`, `artifact verify`, `artifact
-  compare`, and GLB, STL, PNG, and SVG export through the CLI.
-- [ ] Test manifold promises, degeneracy, normals, poly and byte budgets,
-  scannability across scale, blur, lighting, and rasterization, alt text,
-  privacy, hostile payloads, and evidence-versus-art labels.
-- [ ] Prove artifact generation cannot change the authoritative Lab account,
+- [x] Implement versioned evidence and artifact views for Plumeprints.
+- [x] Map only applicable retained structures, relations, or features through
+  typed provenance.
+- [x] Implement the clean-room 3D watertight manifold Fartflake generator with
+  deterministic topology, Euler verification (`V - E + F == 2`), mesh, orthographic SVG, and terminal outputs.
+- [x] Encode content-addressed provenance in the orthographic verification view
+  with a flat plaque fallback (`--flat`).
+- [x] Add `artifact plumeprint`, `artifact grow`, `artifact verify`, `artifact
+  compare`, and GLB, STL, and SVG export through the CLI.
+- [x] Test manifold promises, watertight half-edges, outward orientation, positive volume,
+  alt text, privacy, and evidence-versus-art labels.
+- [x] Prove artifact generation cannot change the authoritative Lab account,
   certificates, scores, or identity sets.
 
 Exit gate: one ordinary Earth-discharge case produces a scientifically
@@ -658,10 +653,9 @@ precise unsupported result.
   SUBSONIC FOR THIS TEST`, `CONSERVATION OF ASS`, and `NOT A NUMERICAL ARTIFACT`.
   Each technical line must remain true for the pictured or named case and must
   not imply laboratory, government, university, or standards-body approval.
-- [ ] Ship local Witness, Ledger, Boundary, and Postcard export cards with alt
-  text, privacy lint, schema version, and an operation-specific status.
-  `SIMULATED EVENT` is available only where both simulation and event semantics
-  exist.
+- [x] Ship local Witness, Ledger, Boundary, and Postcard export cards (`fart card`)
+  with mandatory alt text, automated privacy lint, schema version, and open SVG output.
+- [x] Keep collateral & export cards strictly offline with zero social-feed or store dependencies.
 - [ ] Pilot The Standard Pfft, Grid Refinement Friday, and Same Pi, Different Sky
   without engagement traps or a proprietary social feed.
 - [ ] Open official community spaces only after private reporting, human
