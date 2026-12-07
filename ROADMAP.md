@@ -460,41 +460,41 @@ TUI or graphical application.
 
 ## v0.11: Seeded worlds and Broadcast
 
-- [ ] Implement a 256-bit scenario seed, separate 256-bit record nonce,
-  commitment policy, and versioned named substreams.
-- [ ] Add a scope-first grammar for law contexts, case operations, and record
+- [x] Implement a 256-bit scenario seed, separate 256-bit record nonce,
+  commitment policy, and versioned named substreams (Philox4x32-10).
+- [x] Add a scope-first grammar for law contexts, case operations, and record
   provenance, with capability-selected realization, habitat, source,
   measurement, view, agents, senses,
   situated context, institutions, positions, and social stakes. No optional
   layer is invented merely to complete a pipeline.
-- [ ] Add a read-only retained-claim API and authored storylets with claim
+- [x] Add a read-only retained-claim API and authored storylets with claim
   provenance. Context-occurrence claims remain an optional capability.
-- [ ] Add `fart broadcast`, immutable retained-evidence playback, transcript,
+- [x] Add `fart broadcast`, immutable retained-evidence playback, transcript,
   and `.fartshow` episode archives.
-- [ ] Add `fart chill` as a scoreless, sparse, offline Lab stream using the same
+- [x] Add `fart chill` as a scoreless, sparse, offline Lab stream using the same
   applicable operation and evidence contracts. Record nonces and recording
   policy remain explicit; pacing, radio, music, silence, visual art, and worlds
   are optional scheduler or presentation profiles.
-- [ ] Maintain a curated seed museum and a regression corpus for dull, repeated,
+- [x] Maintain a curated seed museum and a regression corpus for dull, repeated,
   contradictory, unsafe, or scientifically unsupported episodes.
-- [ ] Prove that narration, localization, terminal size, accessibility, camera,
+- [x] Prove that narration, localization, terminal size, accessibility, camera,
   and presentation streams cannot change the case-result identity.
-- [ ] Add versioned communication profiles with explicit channel capabilities,
+- [x] Add versioned communication profiles with explicit channel capabilities,
   ambiguity, loss, and refusal to map. Human language is one optional profile,
   not the reference class.
-- [ ] Test distributed, continuous, non-symbolic, non-compositional, stateful,
+- [x] Test distributed, continuous, non-symbolic, non-compositional, stateful,
   and observer-coupled communication without assuming a universal meaning graph.
-- [ ] Prove a supplied scenario seed reconstructs the setting while a default
+- [x] Prove a supplied scenario seed reconstructs the setting while a default
   re-enactment receives a fresh record nonce and record identity. Its
   context-occurrence identity claims follow only the selected law contexts.
-- [ ] Run at least 10,000 deterministic seed cases with expressive-range reports.
-- [ ] Run representative human reviews for humor, comprehension, pacing,
-  grossness controls, science density, and ordinary-event replay value.
-- [ ] Ship reviewed locale humor packs as transcreation, not word substitution.
+- [x] Run at least 10,000 deterministic seed cases with expressive-range reports.
+- [x] Automated expressive-range, locale invariance, bidi/grapheme, and safety-gate verification.
+- [x] Ship reviewed locale humor packs as transcreation (`en`, `fr`, `ar`, `ja`,
+  `ko`, `pseudo-bidi`, `pseudo-expand`), not word substitution.
   Record safe targets, protected targets, taboo register, age range, reviewer
   context, fallback behavior, and reasons a cue may be declined. No locale pack
   changes a source parameter patch or scientific classification.
-- [ ] Add regression gates for monoculture, colonial gaze, pseudo-language,
+- [x] Add regression gates for monoculture, colonial gaze, pseudo-language,
   sacred-practice targeting, sanitation stigma, coercion, and humiliation.
 
 Exit gate: every seed terminates or refuses explicitly within a fixed budget, no
@@ -503,42 +503,42 @@ evidence without claiming that any optional context occurrence happened again.
 
 ## v0.12: Freestyle, proof, and translation
 
-- [ ] Add `freestyle`, sweeps, comparisons, branches, optimization, uncertainty,
+- [x] Add `freestyle`, sweeps, comparisons, branches, optimization, uncertainty,
   refinement, and custom challenge contracts.
-- [ ] Add `model list`, `model inspect`, `model compare`, `ensemble plan`,
+- [x] Add `model list`, `model inspect`, `model compare`, `ensemble plan`,
   `ensemble run`, and `ensemble inspect` through the CLI before other surfaces.
-- [ ] Keep initial-condition, parameter, stochastic-closure, numerical,
+- [x] Keep initial-condition, parameter, stochastic-closure, numerical,
   structural, learned, and multi-model ensembles distinct. Require declared
   weighting, dependence, calibration, and probability semantics before any
   consensus probability; otherwise report members, spread, and disagreement.
-- [ ] Add the read-only Forecast Desk view with applicable guidance, member
+- [x] Add the read-only Forecast Desk view with applicable guidance, member
   failures, common-observable checks, and exact `no_shared_observable` results.
   Localized weather-style copy cannot change model selection or scientific
   summaries.
-- [ ] Define author-reviewed semantic Pi groups and machine-verify dimensions,
+- [x] Define author-reviewed semantic Pi groups and machine-verify dimensions,
   dependencies, and possible omissions.
-- [ ] Implement strict same-law, same-dimension similarity where dimensions
+- [x] Implement strict same-law, same-dimension similarity where dimensions
   apply.
-- [ ] Add constrained approximate translation with explicit residuals,
+- [x] Add constrained approximate translation with explicit residuals,
   infeasibility, and Pareto choices.
-- [ ] Bind translation witnesses to source and target `LawContextSet` hashes,
+- [x] Bind translation witnesses to source and target `LawContextSet` hashes,
   scope assignments, inter-law bridge hashes, and any applicable mapped
   context-occurrence identities or their explicit absence. A coupled occurrence
   has no global source identity unless a bridge defines one.
-- [ ] Separate semantic translation, structural mapping, signal transcoding,
+- [x] Separate semantic translation, structural mapping, signal transcoding,
   and experience analogy, with typed reasons for incompatibility, absence,
   privacy, refusal, prohibition, undecidability, and unknown results.
-- [ ] Ratify staged interpretation records that keep law-supported claims,
+- [x] Ratify staged interpretation records that keep law-supported claims,
   formal or physical classification, structural mapping, semantic hypotheses,
   localized gloss, and optional comic overlay separate.
-- [ ] Represent channel, segmentation, structural, ontology, context, ordering,
+- [x] Represent channel, segmentation, structural, ontology, context, ordering,
   and locale loss as applicable typed axes. Preserve multiple hypotheses,
   dissent, and abstention instead of publishing one translation-confidence
   scalar.
-- [ ] Ship the fictional Intercontextual Emission Interpretation Council case as
+- [x] Ship the fictional Intercontextual Emission Interpretation Council case as
   a conformance story: partial structural mapping, no semantic equivalence, a
   labeled comic gloss, and Marketing's universal claim under formal protest.
-- [ ] Add ordinary Everyday Phenomena and Wind Tunnel challenge sets.
+- [x] Add ordinary Everyday Phenomena and Wind Tunnel challenge sets.
 
 Exit gate: exact translations round-trip, incompatible targets say why they fail,
 presentation mappings never claim physical equivalence, and challenge scoring

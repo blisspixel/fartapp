@@ -249,6 +249,7 @@ Versioned model registry
 Usage:
   fart model list
   fart model inspect <model-id>
+  fart model compare <model-a> <model-b>
 ";
 
 pub(super) const CAPABILITY: &str = "\
@@ -284,6 +285,44 @@ independent physics checks, coupled two-mass valve monopole audio, ITU-T H.872
 safe-listening limiting, and read-only humor cue isolation.
 ";
 
+pub(super) const BROADCAST: &str = "\
+Seeded world broadcast and .fartshow archives
+
+Usage:
+  fart broadcast [--seed <hex|u64>] [--enactment <n>] [--locale en|fr|ar|ja|ko]
+                 [--output <ep.fartshow>] [--force] [--format text|json]
+";
+
+pub(super) const CHILL: &str = "\
+Scoreless offline Chill Lab stream
+
+Usage:
+  fart chill [--seed <hex|u64>] [--count 1..32] [--locale code] [--format text|json]
+";
+
+pub(super) const FREESTYLE: &str = "\
+Freestyle parameter sweeps and challenges
+
+Usage:
+  fart freestyle [--sweep overpressure|area|cd | --challenge everyday|wind-tunnel]
+                 [--steps 2..16] [--format text|json]
+";
+
+pub(super) const ENSEMBLE: &str = "\
+Typed 7-class ensembles and Forecast Desk
+
+Usage:
+  fart ensemble <plan|run|inspect> [--class <class>] [--members 2..32]
+                [--seed <hex|u64>] [--disjoint] [--format text|json]
+";
+
+pub(super) const TRANSLATE: &str = "\
+Semantic Pi-group verifier and Pareto interpretation council
+
+Usage:
+  fart translate [--mode strict|pareto|council]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -303,6 +342,11 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("quick")] => Some(QUICK),
+        [Some("broadcast")] => Some(BROADCAST),
+        [Some("chill")] => Some(CHILL),
+        [Some("freestyle")] => Some(FREESTYLE),
+        [Some("ensemble")] | [Some("ensemble"), _] => Some(ENSEMBLE),
+        [Some("translate")] => Some(TRANSLATE),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

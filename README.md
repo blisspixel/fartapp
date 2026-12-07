@@ -145,6 +145,11 @@ commands leave an existing file unchanged unless `--force` is also given.
 | capability | no | yes | Rust CLI |
 | archive | no | yes | Rust CLI |
 | quick | no | yes | Rust CLI |
+| broadcast | no | yes | Rust CLI |
+| chill | no | yes | Rust CLI |
+| freestyle | no | yes | Rust CLI |
+| ensemble | no | yes | Rust CLI |
+| translate | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -204,6 +209,11 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart quick --preset reference --wav artifacts/rp1.wav
 ./target/release/fart quick --preset big-butt --no-joke --format json
 ./target/release/fart quick --vacuum --format text
+./target/release/fart broadcast --seed 1001 --locale fr --output artifacts/ep.fartshow
+./target/release/fart chill --seed 4004 --count 3
+./target/release/fart freestyle --challenge wind-tunnel --format json
+./target/release/fart ensemble run --class multi-model --members 4 --format json
+./target/release/fart translate --mode council
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

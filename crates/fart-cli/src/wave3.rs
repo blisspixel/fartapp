@@ -7,6 +7,7 @@ use fart_services::ask::compile_dry_run;
 use fart_services::capability::{
     LawContextRef, inspect_capabilities, inspect_model_json, model_registry_json,
 };
+use fart_services::ensemble::compare_models_json;
 use fart_services::walk::{
     AccuracyOptions, inspect_reference_pfft_json, refine_walk, simulate_walk,
 };
@@ -237,7 +238,18 @@ pub(super) fn run_model(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             Some(val) => output(format!("{val}\n").as_bytes(), stdout, stderr),
             None => diagnostic(stderr, "model not found\n"),
         },
-        _ => diagnostic(stderr, "usage: fart model <list|inspect <model-id>>\n"),
+        Some("compare") if args.len() == 3 => {
+            let a = args[1].to_str().unwrap_or("");
+            let b = args[2].to_str().unwrap_or("");
+            match compare_models_json(a, b) {
+                Ok(json) => output(format!("{json}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("model compare failed: {e}\n")),
+            }
+        }
+        _ => diagnostic(
+            stderr,
+            "usage: fart model <list|inspect <model-id>|compare <model-a> <model-b>>\n",
+        ),
     }
 }
 

@@ -17,3 +17,8 @@ model	rust	fart model list
 capability	rust	fart capability inspect earth.continuum.si@v0alpha1
 archive	rust	fart archive inspect case.fart
 quick	rust	fart quick --preset reference --format json
+broadcast	rust	fart broadcast --seed 1001 --locale en --format json
+chill	rust	fart chill --seed 4004 --count 3
+freestyle	rust	fart freestyle --challenge wind-tunnel --format json
+ensemble	rust	fart ensemble run --class parameter --members 4 --format json
+translate	rust	fart translate --mode council
