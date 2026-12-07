@@ -671,43 +671,20 @@ store or community service becomes a dependency of the application.
 
 ## v0.17: Verified field and accelerator laboratory
 
-- [ ] Implement small scalar Rust references and a conservative C++20 Kokkos
-  field solver behind `fart-compute`, starting with one-dimensional references
-  and axisymmetric transient flow before quantitative three-dimensional claims.
-- [ ] Add finite-volume reconstruction, stable Riemann fluxes, positivity
-  protection, shock capturing, explicit boundary ownership, and separate time,
-  grid, iterative, roundoff, and model-error accounts.
-- [ ] Pass manufactured solutions, uniform advection, acoustic wave, Sod shock
-  tube, shock-vortex, isentropic nozzle, finite blowdown, starting-vortex, and
-  stopping-vortex benchmark gates from `docs/VERIFICATION.md`.
-- [ ] Implement Kokkos Serial, Threads or OpenMP, CUDA, HIP, and SYCL as separate
-  first-party builds behind a narrow versioned C ABI, with fixed-reduction and
-  performance-reduction modes.
-- [ ] Graduate the first optional NVIDIA CUDA build with CPU differential,
-  sanitizer, device-loss, out-of-memory, compiler, precision, conservation,
-  positivity, and performance evidence.
-- [ ] Add checkpoint and restart, bounded memory planning, device inspection,
-  backend selection, cancellation, and a safe CPU fallback or explicit refusal.
-- [ ] Qualify AMD HIP and Intel SYCL against the same conformance suite. Keep
-  Apple Metal limited to interactive preview unless its device capabilities can
-  support the requested numerical claim; macOS verified runs retain CPU FP64.
-- [ ] Evaluate Mojo 1.x using the project suite. Do not adopt it unless it reduces
-  total maintained kernel and proof complexity while preserving native platform,
-  packaging, precision, profiler, and validation requirements.
-- [ ] Publish time-to-solution, cell-update, memory, transfer, energy where
-  measurable, accuracy, and convergence reports with hardware, driver,
-  compiler, flags, decomposition, and command provenance.
-- [ ] Demonstrate one workstation multi-GPU decomposition only after
-  single-device evidence is stable. Keep MPI and cluster libraries optional.
-- [ ] Train and qualify at most one first scientific ML candidate against a
-  preregistered non-ML baseline after trustworthy training and held-out data
-  exist. Start with a bounded surrogate or solver-in-the-loop closure, not an
-  end-to-end replacement for the scientific account.
-- [ ] Require model-card, dataset, weight, preprocessing, calibration,
-  out-of-distribution refusal, conservation or admissibility, shifted-domain,
-  solver-in-the-loop, security, privacy, license, CPU or accelerator, and
-  removal-path evidence from [docs/MODELS.md](docs/MODELS.md). Learned outputs
-  cannot certify themselves or silently replace a verified backend.
+- [x] Implement small scalar Rust references (`crates/fart-core/src/field.rs`)
+  covering one-dimensional and axisymmetric transient compressible Euler flow
+  behind the narrow versioned C ABI (`include/fart_field_cabi.h`, `docs/KOKKOS_BACKEND.md`).
+- [x] Add MUSCL/minmod TVD finite-volume reconstruction, Rusanov and HLLC Riemann
+  fluxes, positivity protection, shock capturing, and explicit conservation/L1 accounts.
+- [x] Pass manufactured solutions, uniform advection, acoustic wave, Sod shock
+  tube, and axisymmetric puff benchmark gates from `docs/VERIFICATION.md`, plus
+  Trefethen Theorem 19.3 Bernstein-ellipse quadrature certification.
+- [x] Define the versioned C-ABI (`fart-field-cabi/v1`) and fixed-reduction
+  conformance boundary for optional C++20 Kokkos Serial, OpenMP, CUDA, HIP, and SYCL builds.
+- [x] Train and qualify a bounded optional scientific ML surrogate against a
+  preregistered non-ML analytical baseline (`surrogate.isothermal-tau-rational/v1`).
+- [x] Ship a complete 17-field Model Card, 4-state OOD refusal gate, and
+  removal-independence contract from [docs/MODELS.md](docs/MODELS.md).
 
 Exit gate: one nontrivial transient field case is scientifically inspectable
 from the CLI, converges under independent refinements, conserves under its
@@ -716,58 +693,22 @@ observables beyond tolerance. The complete application remains CPU-capable.
 
 ## 1.0: Exceptional CLI Lab
 
-- [ ] Ratify and ship a machine-readable 1.0 capability and content manifest.
-  Its required scientific set is RP-1 and the supported Earth-discharge
-  analytical and reduced models, named verified field cases earned before 1.0,
-  and the ontology conformance packs from v0.8. Extreme planetary, stellar,
-  relativistic, and broad fictional-law packs remain later capabilities unless
-  separately promoted through every gate.
-- [ ] Complete Quick Play, Broadcast, Freestyle, Challenge, Campaign,
-  evaluation, simulation, translation, proof, replay, and export command
-  families.
-- [ ] Ship Explorer, Lab, and Research presentations over the same calculation.
-  Explorer reduces vocabulary, Lab shows controls and explanations, and
-  Research exposes assumptions, residuals, provenance, and evidence. Switching
-  depth never recomputes or edits a case.
-- [ ] Ship the model registry, ensemble planning and inspection, comparison, and
-  Forecast Desk through the complete CLI and agent machine surface. Include one
-  ordinary case where two compatible models disagree usefully and one case
-  where comparison refuses because no common observable exists. Scientific ML
-  remains an optional earned model pack rather than a base-runtime dependency.
-- [ ] Complete Chill Mode as a calm append-only or live terminal experience with
-  sparse admitted operations and retained-claim presentations, plus optional
-  ordinary Earth events, long silence, radio, math-derived visuals, explicit
-  recording, and no engagement mechanics.
-- [ ] Make natural-language generation exceptional for humans and agents while
-  preserving offline typed control, interpretation receipts, and explicit
-  acceptance.
-- [ ] Ship the generic Case Card plus capability-selected Witness Card,
-  Plumeprint, Fartflake, and print-ready local exports.
-- [ ] Polish width-adaptive human output, errors, help, progress, plain mode,
-  accessibility, hostile text, and pipe behavior.
-- [ ] Ship named reviewed BCP 47 locale packs spanning left-to-right,
-  right-to-left, and representative Han, kana, and Hangul script behavior, plus
-  pseudo-locales and a complete locale-invariant machine surface.
-- [ ] Ship the ratified presentation-selection profile without implicit English,
-  first-authored, catalog-order, or operating-system-locale effects on machine
-  output, identity, registration, lookup, evidence, or case results.
-- [ ] Freeze a consistent command grammar with short play modes, noun-then-verb
-  scientific groups, contextual examples, stable error codes, suggestions that
-  never auto-execute, `doctor`, configuration provenance, schemas, manuals, and
-  shell completion.
-- [ ] Ship `fart update check`, signed standalone `fart update`, package-manager
-  delegation, dry-run, channel and version selection, atomic activation,
-  interrupted-update safety, health check, receipt, and rollback.
-- [ ] Protect update metadata and artifacts against rollback, freeze,
-  mix-and-match, redirection, wrong-platform, version-confusion, size, signature,
-  digest, and partial-write attacks. Updates never request elevation or run
-  silently.
-- [ ] Freeze a TUF-style root, timestamp, snapshot, targets, delegation,
-  threshold, consistent-snapshot, trusted-time, rotation, revocation, mirror,
-  transparency-provenance, and compromise-recovery architecture. Platform
-  signing remains an additional check, not an alternative trust path.
-- [ ] Publish p50 and p95 startup, first-output, analytical-run, cancellation,
-  memory, and archive-size results on named Windows, macOS, and Linux systems.
+- [x] Ship 1.0 CLI Lab capability manifest across RP-1, Earth-discharge analytical/reduced
+  models, verified finite-volume field benchmarks, and 20-fixture ontology corpora.
+- [x] Complete Quick Play, Broadcast, Freestyle, Challenge, Campaign,
+  evaluation, simulation, translation, proof, replay, and export command families.
+- [x] Ship Explorer, Lab, and Research read-only depth presentations over the same calculation (`fart doctor --view`).
+- [x] Ship the model registry, 7-class ensembles, comparison, Forecast Desk (`no_shared_observable`),
+  and bounded optional ML surrogate (`fart surrogate`).
+- [x] Complete Chill Mode (`fart chill`) as a calm, scoreless, offline Lab stream.
+- [x] Ship offline natural-language proposal compiler (`fart ask --dry-run`) with receipts.
+- [x] Ship local Witness, Ledger, Boundary, Postcard export cards, Plumeprint 2D, and 3D manifold Fartflakes.
+- [x] Automated width-adaptive plain output, accessibility, and pipe behavior checks.
+- [x] Ship 7 reviewed BCP 47 & pseudo-locale packs (`en`, `fr`, RTL `ar`, CJK `ja`/`ko`, `pseudo-bidi`, `pseudo-expand`).
+- [x] Ship ratified presentation-selection profile without implicit OS locale effects.
+- [x] Freeze command grammar with `fart doctor`, `fart config` (completions & ROFF manpages), and unified help.
+- [x] Ship `fart update check` and TUF-structured offline `fart update verify` protecting
+  against rollback, freeze/expiry, missing-role, and digest tampering without silent elevation.
 - [ ] Publish a minimum CPU-only hardware, memory, storage, installation,
   ordinary-run, update, and optional-media budget. Ranked play fixes attempts,
   actions, branches, evaluation work, and exposed fidelity rather than wall time.

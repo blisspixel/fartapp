@@ -375,6 +375,46 @@ Usage:
             [--format text|json|svg] [--output path] [--force]
 ";
 
+pub(super) const FIELD: &str = "\
+Verified conservative finite-volume field solver and quadrature certificates
+
+Usage:
+  fart field benchmark [--name sod-shock-tube|uniform-advection|acoustic-wave|manufactured-solution|axisymmetric-puff] [--flux hllc|rusanov]
+  fart field certify [--rho 15] [--points 7]
+  fart field abi
+";
+
+pub(super) const SURROGATE: &str = "\
+Bounded optional scientific ML surrogate (17-field card + 4-state OOD gate)
+
+Usage:
+  fart surrogate card
+  fart surrogate predict [--pi 0.95] [--gamma 1.4]
+";
+
+pub(super) const DOCTOR: &str = "\
+Offline Lab self-diagnosis and Explorer/Lab/Research depth views
+
+Usage:
+  fart doctor
+  fart doctor --view explorer|lab|research
+";
+
+pub(super) const CONFIG: &str = "\
+Configuration provenance, shell completions, and ROFF manpage
+
+Usage:
+  fart config <show|bash|zsh|fish|powershell|manpage>
+";
+
+pub(super) const UPDATE: &str = "\
+TUF-structured offline update check and anti-rollback verifier
+
+Usage:
+  fart update check
+  fart update verify [--meta <tuf.json>]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -405,6 +445,11 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("a2a")] | [Some("a2a"), _] => Some(A2A),
         [Some("artifact")] | [Some("artifact"), _] => Some(ARTIFACT),
         [Some("card")] | [Some("card"), _] => Some(CARD),
+        [Some("field")] | [Some("field"), _] => Some(FIELD),
+        [Some("surrogate")] | [Some("surrogate"), _] => Some(SURROGATE),
+        [Some("doctor")] => Some(DOCTOR),
+        [Some("config")] | [Some("config"), _] => Some(CONFIG),
+        [Some("update")] | [Some("update"), _] => Some(UPDATE),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

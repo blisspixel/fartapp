@@ -28,3 +28,8 @@ mcp	rust	fart mcp describe
 a2a	rust	fart a2a card
 artifact	rust	fart artifact grow --preset reference --format json
 card	rust	fart card witness --preset reference --format json
+field	rust	fart field benchmark --name sod-shock-tube --flux hllc
+surrogate	rust	fart surrogate card
+doctor	rust	fart doctor
+config	rust	fart config show
+update	rust	fart update check

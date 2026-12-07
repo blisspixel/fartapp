@@ -10,6 +10,7 @@ pub mod ask;
 pub mod capability;
 pub mod ensemble;
 mod json;
+pub mod lab10;
 mod parse;
 pub mod play;
 pub mod presentation;

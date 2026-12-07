@@ -1,0 +1,110 @@
+//! CLI integration tests for Wave 9: `field`, `surrogate`, `doctor`, `config`,
+//! and `update`.
+
+use std::ffi::OsString;
+use std::io::Cursor;
+
+fn run_cli(args: &[&str]) -> (u8, String, String) {
+    let os: Vec<OsString> = args.iter().map(OsString::from).collect();
+    let mut stdin = Cursor::new(Vec::<u8>::new());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = fart_cli::run(&os, &mut stdin, &mut stdout, &mut stderr);
+    (
+        code,
+        String::from_utf8_lossy(&stdout).into_owned(),
+        String::from_utf8_lossy(&stderr).into_owned(),
+    )
+}
+
+#[test]
+fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
+    for topic in ["field", "surrogate", "doctor", "config", "update"] {
+        assert_eq!(run_cli(&["help", topic]).0, 0);
+        assert_eq!(run_cli(&[topic, "--help"]).0, 0);
+    }
+
+    let (cf, of, _) = run_cli(&[
+        "field",
+        "benchmark",
+        "--name",
+        "sod-shock-tube",
+        "--flux",
+        "hllc",
+    ]);
+    assert_eq!(cf, 0);
+    assert!(of.contains("\"passed\":true"));
+    assert_eq!(
+        run_cli(&[
+            "field",
+            "benchmark",
+            "--name",
+            "acoustic-wave",
+            "--flux",
+            "rusanov"
+        ])
+        .0,
+        0
+    );
+    assert_eq!(
+        run_cli(&["field", "certify", "--rho", "15", "--points", "7"]).0,
+        0
+    );
+    assert!(run_cli(&["field", "abi"]).1.contains("fart_field_cabi.h"));
+
+    assert!(
+        run_cli(&["surrogate", "card"])
+            .1
+            .contains("preregistered_baseline")
+    );
+    assert!(
+        run_cli(&["surrogate", "predict", "--pi", "0.95", "--gamma", "1.4"])
+            .1
+            .contains("in_domain")
+    );
+    assert!(
+        run_cli(&["surrogate", "predict", "--pi", "0.10", "--gamma", "1.4"])
+            .1
+            .contains("out_of_distribution_refused")
+    );
+
+    assert!(run_cli(&["doctor"]).1.contains("\"healthy\":true"));
+    assert!(
+        run_cli(&["doctor", "--view", "explorer"])
+            .1
+            .contains("Explorer View")
+    );
+    assert!(
+        run_cli(&["doctor", "--view", "lab"])
+            .1
+            .contains("F.A.R.T. Lab Quick Run")
+    );
+    assert!(
+        run_cli(&["doctor", "--view", "research"])
+            .1
+            .contains("fart.quick-pfft/v1")
+    );
+
+    for asset in ["show", "bash", "zsh", "fish", "powershell", "manpage"] {
+        assert_eq!(run_cli(&["config", asset]).0, 0);
+    }
+
+    assert!(run_cli(&["update", "check"]).1.contains("tuf-hierarchy"));
+    // Verify with matching SHA-256 or explicit refusal on mismatched meta.
+    assert_ne!(run_cli(&["update", "verify", "--meta", "{}"]).0, 0);
+
+    for bad in [
+        vec!["field", "bad"],
+        vec!["field", "benchmark", "--flux", "bad"],
+        vec!["field", "benchmark", "--bad"],
+        vec!["field", "certify", "--rho", "100"],
+        vec!["field", "certify", "--bad"],
+        vec!["surrogate", "bad"],
+        vec!["surrogate", "predict", "--bad"],
+        vec!["doctor", "--view", "bad"],
+        vec!["config", "bad"],
+        vec!["update", "bad"],
+    ] {
+        assert_ne!(run_cli(&bad).0, 0, "expected failure for {bad:?}");
+    }
+}

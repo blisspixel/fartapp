@@ -10,6 +10,7 @@ mod wave5;
 mod wave6;
 mod wave7;
 mod wave8;
+mod wave9;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -114,6 +115,21 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "card") {
         return wave8::run_card_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "field") {
+        return wave9::run_field_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "surrogate") {
+        return wave9::run_surrogate_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "doctor") {
+        return wave9::run_doctor_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "config") {
+        return wave9::run_config_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "update") {
+        return wave9::run_update_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {
