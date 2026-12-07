@@ -10,6 +10,7 @@ mod json;
 mod parse;
 pub mod play;
 pub mod presentation;
+pub mod quick;
 mod report;
 pub mod restriction;
 pub mod walk;

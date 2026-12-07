@@ -6,6 +6,7 @@ mod play;
 mod restriction;
 mod wave3;
 mod wave4;
+mod wave5;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -74,6 +75,9 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "archive") {
         return wave4::run_archive(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "quick") {
+        return wave5::run_quick_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {

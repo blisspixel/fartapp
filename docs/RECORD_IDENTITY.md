@@ -102,7 +102,14 @@ That work is deferred; it is not a prerequisite for this bounded exact profile.
 
 An exact mismatch does not prove that either calculation is physically wrong.
 Rust documents unspecified precision for operations such as
-[`f64::powf`](https://doc.rust-lang.org/std/primitive.f64.html#method.powf).
+[`f64::powf`](https://doc.rust-lang.org/std/primitive.f64.html#method.powf),
+and Go/Rust random-input comparisons can differ by a few ULPs (typically up to
+3–5 ULPs across elementary-function chains) while remaining well within parity
+tolerances. Likewise, compiler fused multiply-add (FMA) contraction (enabled by
+default on `arm64` and on `amd64` with `GOAMD64=v3` or higher) can shift the
+last one or two digits of `walk refine` quadrature sums and therefore change
+exact RFC 8785 SHA-256 fingerprints across build targets even though numerical
+accuracy stays at roundoff.
 The native implementation revision alone does not promise identical floating
 point results across every compiler, platform, optimization setting, or future
 runtime. The comparison reports what this execution obtained and preserves the

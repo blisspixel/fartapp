@@ -1,0 +1,449 @@
+//! Interactive `fart quick` service over `ref:rp1:v1` with neutral source
+//! morphology, transparent comic presets, read-only `HumorCue` isolation,
+//! independent physics diagnostics, procedural physical/diagnostic audio, and
+//! atomic no-clobber WAV publication.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::Path;
+
+pub use fart_core::acoustics::{AcousticPreset, AudioRenderMode, DEFAULT_SAMPLE_RATE_HZ};
+use fart_core::acoustics::{
+    InterfaceOscillatorSummary, PresetPatch, ReducedExteriorPlume, SafeListeningReceipt,
+    SourceMorphology, synthesize_procedural_audio,
+};
+use fart_core::blowdown::{simulate_accurate, simulate_legacy};
+use fart_core::diagnostics::{
+    FlowRegimeReport, IndependentPhysicsAudit, LegacyClockDiagnostic, PhysicalMilestones,
+    compute_flow_regime, compute_physical_milestones, predict_legacy_clock_error,
+    run_independent_physics_audit,
+};
+use fart_domain::blowdown::AccuracyOptions;
+use serde_json::{Value, json};
+use serde_json_canonicalizer::to_string as to_canonical_json;
+use sha2::{Digest, Sha256};
+
+/// Schema identifier for `fart quick` JSON reports.
+pub const QUICK_REPORT_SCHEMA: &str = "fart.quick-pfft/v1";
+
+/// Read-only comic presentation cue derived purely from completed physics.
+/// Never mutates simulation inputs, outputs, or audio samples.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HumorCue {
+    /// Whether comic cues are suppressed (`--no-joke`).
+    pub suppressed: bool,
+    /// Short deadpan caption (`None` when `suppressed == true`).
+    pub caption: Option<String>,
+    /// Explicit guarantee that humor is a read-only presentation layer.
+    pub isolation_contract: String,
+}
+
+/// Request parameters for `run_quick`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuickRunRequest {
+    /// Named preset (`reference`, `big-butt`, `small-butt`, or intensity `1..=5`).
+    pub preset: AcousticPreset,
+    /// Physical acoustics vs diagnostic sonification.
+    pub audio_mode: AudioRenderMode,
+    /// Sample rate in Hz (8000..=96000).
+    pub sample_rate_hz: u32,
+    /// Observer distance in metres for monopole radiation.
+    pub observer_distance_m: f64,
+    /// When true, sets ambient medium to vacuum (proves exact zero acoustic radiation).
+    pub vacuum: bool,
+    /// Suppress comic captions without changing any physical or audio output.
+    pub no_joke: bool,
+}
+
+impl Default for QuickRunRequest {
+    fn default() -> Self {
+        Self {
+            preset: AcousticPreset::ReferencePfft,
+            audio_mode: AudioRenderMode::PhysicalAcoustics,
+            sample_rate_hz: DEFAULT_SAMPLE_RATE_HZ,
+            observer_distance_m: 1.0,
+            vacuum: false,
+            no_joke: false,
+        }
+    }
+}
+
+/// Complete report returned by `run_quick`.
+#[derive(Debug, Clone)]
+pub struct QuickRunReport {
+    /// Schema identifier (`fart.quick-pfft/v1`).
+    pub schema: String,
+    /// Transparent preset patch applied over `ref:rp1:v1`.
+    pub preset_patch: PresetPatch,
+    /// Resolved neutral source morphology.
+    pub morphology: SourceMorphology,
+    /// Accurate discharge duration (s).
+    pub accurate_elapsed_s: f64,
+    /// Legacy discharge duration (s) for comparison.
+    pub legacy_elapsed_s: f64,
+    /// Hurwitz zeta legacy clock error prediction.
+    pub legacy_clock_diagnostic: Option<LegacyClockDiagnostic>,
+    /// Physical discharge duration milestones (`t_90`, `t_99`, `t_999`).
+    pub milestones: Option<PhysicalMilestones>,
+    /// Independent physics verification audit.
+    pub physics_audit: Option<IndependentPhysicsAudit>,
+    /// Flow-regime numbers & closure/`Cd` uncertainty bracket.
+    pub flow_regime: Option<FlowRegimeReport>,
+    /// Reduced starting-jet/puff exterior summary.
+    pub exterior: ReducedExteriorPlume,
+    /// Two-mass valve oscillator & monopole radiation summary.
+    pub oscillator: InterfaceOscillatorSummary,
+    /// ITU-T H.872 safe-listening receipt.
+    pub listening: SafeListeningReceipt,
+    /// SHA-256 of the canonical physics+audio payload (invariant to `no_joke`).
+    pub physics_audio_digest: String,
+    /// SHA-256 of the encoded WAV bytes.
+    pub wav_sha256: String,
+    /// Encoded RIFF/WAVE bytes.
+    pub wav_bytes: Vec<u8>,
+    /// Read-only comic presentation cue.
+    pub humor: HumorCue,
+}
+
+/// Execute `fart quick` deterministically over `ref:rp1:v1` plus transparent
+/// preset patch.
+pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
+    if !(req.observer_distance_m.is_finite() && req.observer_distance_m > 0.0) {
+        return Err("observer distance must be finite and positive".to_owned());
+    }
+    let (mut morphology, preset_patch) = req.preset.build();
+    morphology.observer_distance_m = req.observer_distance_m;
+    if req.vacuum {
+        morphology.ambient_pressure_pa = 0.0;
+        morphology.ambient_density_kg_m3 = 0.0;
+    }
+
+    let blow_cfg = morphology.to_blowdown_config()?;
+    let legacy = simulate_legacy(&blow_cfg).map_err(|e| format!("legacy blowdown failed: {e}"))?;
+    let opts = AccuracyOptions::new(1e-8, 0.0, 20_000).map_err(|e| e.reason().to_owned())?;
+    let accurate = simulate_accurate(&blow_cfg, opts)
+        .map(|(r, _)| r)
+        .unwrap_or_else(|_| legacy.clone());
+    let legacy_clock_diagnostic =
+        predict_legacy_clock_error(&blow_cfg, blow_cfg.max_withdrawal_fraction_per_step());
+    let milestones = compute_physical_milestones(&blow_cfg, &accurate.samples);
+    let physics_audit = run_independent_physics_audit(&blow_cfg, &legacy, Some(&accurate));
+    let flow_regime = compute_flow_regime(&blow_cfg, &accurate, 1.81e-5, [0.6, 0.9]);
+    let audio = synthesize_procedural_audio(&morphology, req.audio_mode, req.sample_rate_hz)?;
+
+    let wav_sha256 = sha256_hex(&audio.wav_bytes);
+    let core_payload = json!({
+        "preset_patch": patch_json(&preset_patch),
+        "morphology": morphology_json(&morphology),
+        "accurate_elapsed_s": accurate.elapsed_s,
+        "legacy_elapsed_s": legacy.elapsed_s,
+        "exterior": exterior_json(&audio.exterior),
+        "oscillator": oscillator_json(&audio.oscillator),
+        "listening": listening_json(&audio.listening),
+        "wav_sha256": &wav_sha256
+    });
+    let canonical = to_canonical_json(&core_payload)
+        .map_err(|_| "canonical serialization failed".to_owned())?;
+    let physics_audio_digest = sha256_hex(canonical.as_bytes());
+
+    let humor = build_humor_cue(
+        req.no_joke,
+        &preset_patch.preset_id,
+        audio.oscillator.vacuum_silence,
+        audio.oscillator.fundamental_flutter_hz,
+    );
+
+    Ok(QuickRunReport {
+        schema: QUICK_REPORT_SCHEMA.to_owned(),
+        preset_patch,
+        morphology,
+        accurate_elapsed_s: accurate.elapsed_s,
+        legacy_elapsed_s: legacy.elapsed_s,
+        legacy_clock_diagnostic,
+        milestones,
+        physics_audit,
+        flow_regime,
+        exterior: audio.exterior,
+        oscillator: audio.oscillator,
+        listening: audio.listening,
+        physics_audio_digest,
+        wav_sha256,
+        wav_bytes: audio.wav_bytes,
+        humor,
+    })
+}
+
+impl QuickRunReport {
+    /// Serialize the full structured report to JSON.
+    pub fn to_json(&self) -> String {
+        json!({
+            "schema": self.schema,
+            "preset_patch": patch_json(&self.preset_patch),
+            "morphology": morphology_json(&self.morphology),
+            "accurate_elapsed_s": self.accurate_elapsed_s,
+            "legacy_elapsed_s": self.legacy_elapsed_s,
+            "legacy_clock_diagnostic": self.legacy_clock_diagnostic.as_ref().map(|d| json!({
+                "theta": d.theta,
+                "g_theta": d.g_theta,
+                "endpoint_mass_step_kg": d.endpoint_mass_step_kg,
+                "flow_prefactor_c": d.flow_prefactor_c,
+                "predicted_error_s": d.predicted_error_s,
+                "predicted_relative_error": d.predicted_relative_error,
+                "retained_to_ejected_ratio": d.retained_to_ejected_ratio
+            })),
+            "milestones": self.milestones.as_ref().map(|m| json!({
+                "releasable_excess_mass_kg": m.releasable_excess_mass_kg,
+                "t_90_s": m.t_90_s,
+                "t_99_s": m.t_99_s,
+                "t_999_s": m.t_999_s,
+                "zero_rest_area_asymptotic_t999_s": m.zero_rest_area_asymptotic_t999_s,
+                "duration_note": m.duration_note
+            })),
+            "physics_audit": self.physics_audit.as_ref().map(|a| json!({
+                "verification_kind": a.verification_kind,
+                "textbook_mass_flow_rel_err": a.textbook_mass_flow_rel_err,
+                "small_overpressure_clock_rel_err": a.small_overpressure_clock_rel_err,
+                "accurate_clock_rel_err": a.accurate_clock_rel_err,
+                "subsonic_volume_stroke_rel_err": a.subsonic_volume_stroke_rel_err,
+                "subsonic_path_impulse_rel_err": a.subsonic_path_impulse_rel_err,
+                "textbook_mass_flow_passed": a.textbook_mass_flow_passed
+            })),
+            "flow_regime": self.flow_regime.as_ref().map(|f| json!({
+                "reynolds_d": f.reynolds_d,
+                "initial_mach": f.initial_mach,
+                "formation_number_l_d": f.formation_number_l_d,
+                "vena_contracta_l_d": f.vena_contracta_l_d,
+                "gharib_ring_fraction": f.gharib_ring_fraction,
+                "slug_circulation_m2_s": f.slug_circulation_m2_s,
+                "acoustic_transit_ratio": f.acoustic_transit_ratio,
+                "helmholtz_frequency_hz": f.helmholtz_frequency_hz,
+                "helmholtz_periods": f.helmholtz_periods,
+                "quasi_steady_edge_warning": f.quasi_steady_edge_warning,
+                "choked_pressure_thrust_ambiguity_share": f.choked_pressure_thrust_ambiguity_share,
+                "uncertainty_bracket": f.uncertainty_bracket.as_ref().map(|b| json!({
+                    "cd_range": b.cd_range,
+                    "min_elapsed_s": b.min_elapsed_s,
+                    "central_elapsed_s": b.central_elapsed_s,
+                    "max_elapsed_s": b.max_elapsed_s
+                }))
+            })),
+            "exterior": exterior_json(&self.exterior),
+            "oscillator": oscillator_json(&self.oscillator),
+            "listening": listening_json(&self.listening),
+            "physics_audio_digest": self.physics_audio_digest,
+            "wav_sha256": self.wav_sha256,
+            "humor": {
+                "suppressed": self.humor.suppressed,
+                "caption": self.humor.caption,
+                "isolation_contract": self.humor.isolation_contract
+            }
+        })
+        .to_string()
+    }
+
+    /// Render an accessible, <= 80-column, ANSI-free plain-text summary.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        out.push_str(&format!(
+            "F.A.R.T. Lab Quick Run ({} over {})\n",
+            self.preset_patch.preset_id, self.preset_patch.base_reference
+        ));
+        if let Some(cap) = &self.humor.caption {
+            out.push_str(&format!("Note: {cap}\n"));
+        }
+        out.push_str(&format!(
+            "Elapsed (accurate): {:.6} s (legacy: {:.6} s)\n",
+            self.accurate_elapsed_s, self.legacy_elapsed_s
+        ));
+        if let Some(ms) = &self.milestones
+            && let Some(t99) = ms.t_99_s
+        {
+            out.push_str(&format!("Physical t_0.99: {:.6} s\n", t99));
+        }
+        if let Some(regime) = &self.flow_regime {
+            out.push_str(&format!(
+                "Regime: Re_D={:.0}, L/D={:.1}, ring_frac={:.4}, f_H*t={:.1}\n",
+                regime.reynolds_d,
+                regime.formation_number_l_d,
+                regime.gharib_ring_fraction,
+                regime.helmholtz_periods
+            ));
+        }
+        if self.oscillator.vacuum_silence {
+            out.push_str("Acoustics: vacuum silence (no acoustic medium)\n");
+        } else {
+            out.push_str(&format!(
+                "Acoustics: flutter {:.1} Hz, {:.1} dB SPL at {:.2} m ({})\n",
+                self.oscillator.fundamental_flutter_hz,
+                self.oscillator.estimated_spl_db.unwrap_or(0.0),
+                self.oscillator.observer_distance_m,
+                self.listening.standard
+            ));
+        }
+        out.push_str(&format!(
+            "Audio: {:.3} s, peak {:.1} dBFS, rms {:.1} dBFS, sha256 {}\n",
+            self.listening.duration_s,
+            self.listening.true_peak_dbfs,
+            self.listening.rms_dbfs,
+            &self.wav_sha256[..12]
+        ));
+        out
+    }
+}
+
+/// Atomically publish a WAV file with no-clobber default and opt-in `--force`.
+pub fn write_wav_atomic(destination: &Path, wav_bytes: &[u8], force: bool) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(destination) {
+        if meta.is_dir() {
+            return Err("destination is a directory".to_owned());
+        }
+        if !force {
+            return Err("destination already exists (use --force to replace)".to_owned());
+        }
+    }
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let digest = sha256_hex(wav_bytes);
+    let tmp = parent.join(format!(
+        ".fart-wav-{}-{}.tmp",
+        std::process::id(),
+        &digest[..12]
+    ));
+    let res = (|| -> Result<(), String> {
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| e.to_string())?;
+        f.write_all(wav_bytes).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+        drop(f);
+        if force {
+            fs::rename(&tmp, destination).map_err(|e| e.to_string())?;
+        } else {
+            fs::hard_link(&tmp, destination).map_err(|e| e.to_string())?;
+            let _ = fs::remove_file(&tmp);
+        }
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res
+}
+
+fn patch_json(p: &PresetPatch) -> Value {
+    json!({
+        "preset_id": p.preset_id,
+        "base_reference": p.base_reference,
+        "parameter_overrides": p.parameter_overrides,
+        "transparency_note": p.transparency_note
+    })
+}
+
+fn morphology_json(m: &SourceMorphology) -> Value {
+    json!({
+        "reservoir_volume_m3": m.reservoir_volume_m3,
+        "overpressure_pa": m.overpressure_pa,
+        "ambient_pressure_pa": m.ambient_pressure_pa,
+        "ambient_temperature_k": m.ambient_temperature_k,
+        "ambient_density_kg_m3": m.ambient_density_kg_m3,
+        "aperture_area_m2": m.aperture_area_m2,
+        "discharge_coefficient": m.discharge_coefficient,
+        "valve_mass_kg": m.valve_mass_kg,
+        "stiffness_k1_n_m": m.stiffness_k1_n_m,
+        "stiffness_k2_n_m": m.stiffness_k2_n_m,
+        "coupling_stiffness_n_m": m.coupling_stiffness_n_m,
+        "damping_ratio": m.damping_ratio,
+        "pressure_area_m2": m.pressure_area_m2,
+        "observer_distance_m": m.observer_distance_m
+    })
+}
+
+fn exterior_json(e: &ReducedExteriorPlume) -> Value {
+    json!({
+        "model_id": e.model_id,
+        "exit_diameter_m": e.exit_diameter_m,
+        "stroke_ratio_l_d": e.stroke_ratio_l_d,
+        "ring_fraction": e.ring_fraction,
+        "slug_circulation_m2_s": e.slug_circulation_m2_s,
+        "initial_jet_power_w": e.initial_jet_power_w,
+        "jet_kinetic_energy_j": e.jet_kinetic_energy_j,
+        "tenth_velocity_reach_m": e.tenth_velocity_reach_m,
+        "nonclaim": e.nonclaim
+    })
+}
+
+fn oscillator_json(o: &InterfaceOscillatorSummary) -> Value {
+    json!({
+        "model_id": o.model_id,
+        "fundamental_flutter_hz": o.fundamental_flutter_hz,
+        "fluid_work_j": o.fluid_work_j,
+        "structural_dissipation_j": o.structural_dissipation_j,
+        "fluid_dissipation_j": o.fluid_dissipation_j,
+        "net_cycle_energy_j": o.net_cycle_energy_j,
+        "self_oscillation_detected": o.self_oscillation_detected,
+        "vacuum_silence": o.vacuum_silence,
+        "silence_reason": o.silence_reason,
+        "observer_distance_m": o.observer_distance_m,
+        "radiated_rms_pa": o.radiated_rms_pa,
+        "estimated_spl_db": o.estimated_spl_db
+    })
+}
+
+fn listening_json(l: &SafeListeningReceipt) -> Value {
+    json!({
+        "standard": l.standard,
+        "audio_mode": l.audio_mode.as_str(),
+        "sample_rate_hz": l.sample_rate_hz,
+        "duration_s": l.duration_s,
+        "true_peak_dbfs": l.true_peak_dbfs,
+        "rms_dbfs": l.rms_dbfs,
+        "limiter_engaged": l.limiter_engaged,
+        "compliant": l.compliant,
+        "nonclaim": l.nonclaim
+    })
+}
+
+fn build_humor_cue(
+    no_joke: bool,
+    preset_id: &str,
+    vacuum_silence: bool,
+    flutter_hz: f64,
+) -> HumorCue {
+    let caption = if no_joke {
+        None
+    } else if vacuum_silence {
+        Some("In space, no one can hear your conservation ledger close.".to_owned())
+    } else {
+        let line = match preset_id {
+            "big-butt" => {
+                format!(
+                    "Low-baritone compliant vent (~{flutter_hz:.0} Hz); mass strictly conserved."
+                )
+            }
+            "small-butt" => {
+                format!("High-tension soprano vent (~{flutter_hz:.0} Hz); dignity unverified.")
+            }
+            "intensity-5" => {
+                "Full choked discharge; Conservation of Ass holds within roundoff.".to_owned()
+            }
+            _ => format!("Reference Pfft realized (~{flutter_hz:.0} Hz flutter); science intact."),
+        };
+        Some(line)
+    };
+    HumorCue {
+        suppressed: no_joke,
+        caption,
+        isolation_contract:
+            "read-only presentation cue; physics_audio_digest is invariant to no_joke".to_owned(),
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(bytes);
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}

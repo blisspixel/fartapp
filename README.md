@@ -144,6 +144,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | model | no | yes | Rust CLI |
 | capability | no | yes | Rust CLI |
 | archive | no | yes | Rust CLI |
+| quick | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -192,11 +193,17 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI includes the reservoir and restriction services, followed
-by bounded local experiments:
+The native Rust CLI includes the reservoir, restriction, blowdown (`walk`),
+Reference Pfft (`reference`), offline proposal compiler (`ask`), versioned
+registry (`model`, `capability`), certified `.fart` case archives (`archive`),
+interactive procedural-acoustics quick run (`quick`), and bounded local
+experiments (`play`):
 
 ```sh
 cargo build --locked --release -p fart-cli
+./target/release/fart quick --preset reference --wav artifacts/rp1.wav
+./target/release/fart quick --preset big-butt --no-joke --format json
+./target/release/fart quick --vacuum --format text
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

@@ -1,0 +1,111 @@
+//! Native CLI adapter for `fart quick`:
+//! One exceptional ordinary pfft over `ref:rp1:v1` with neutral source
+//! morphology, transparent comic presets, read-only `HumorCue` (`--no-joke`),
+//! procedural physical acoustics (two-mass valve + monopole + ITU-T H.872),
+//! vacuum silence proof, and atomic no-clobber WAV output.
+
+use std::ffi::{OsStr, OsString};
+use std::io::Write;
+use std::path::Path;
+
+use fart_services::quick::{
+    AcousticPreset, AudioRenderMode, QuickRunRequest, run_quick, write_wav_atomic,
+};
+
+use crate::{diagnostic, help, output};
+
+pub(super) fn run_quick_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    let mut req = QuickRunRequest::default();
+    let mut wav_path: Option<&OsStr> = None;
+    let mut force = false;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].to_str().unwrap_or("");
+        if a == "-h" || a == "--help" {
+            return output(help::QUICK.as_bytes(), stdout, stderr);
+        } else if a == "--no-joke" {
+            req.no_joke = true;
+        } else if a == "--vacuum" {
+            req.vacuum = true;
+        } else if a == "--force" {
+            force = true;
+        } else if a == "--preset" || a == "--intensity" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match AcousticPreset::parse(raw) {
+                Some(p) => req.preset = p,
+                None => {
+                    return diagnostic(
+                        stderr,
+                        "invalid preset; use reference, big-butt, small-butt, or 1..5\n",
+                    );
+                }
+            }
+        } else if a == "--mode" {
+            i += 1;
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("physical") => req.audio_mode = AudioRenderMode::PhysicalAcoustics,
+                Some("diagnostic") => req.audio_mode = AudioRenderMode::DiagnosticSonification,
+                _ => return diagnostic(stderr, "invalid --mode; use physical or diagnostic\n"),
+            }
+        } else if a == "--sample-rate" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<u32>() {
+                Ok(sr) if (8_000..=96_000).contains(&sr) => req.sample_rate_hz = sr,
+                _ => return diagnostic(stderr, "invalid --sample-rate; use 8000..96000\n"),
+            }
+        } else if a == "--distance" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(d) if d.is_finite() && d > 0.0 => req.observer_distance_m = d,
+                _ => return diagnostic(stderr, "invalid --distance; expected positive metres\n"),
+            }
+        } else if a == "--wav" || a == "--output" {
+            i += 1;
+            wav_path = args.get(i).map(OsString::as_os_str);
+            if wav_path.is_none() {
+                return diagnostic(stderr, "--wav requires an output path\n");
+            }
+        } else if a == "--format" {
+            i += 1;
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
+        } else if a == "--format=json" {
+            as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
+        } else {
+            return diagnostic(
+                stderr,
+                "usage: fart quick [--preset reference|big-butt|small-butt|1..5] [--mode physical|diagnostic] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
+            );
+        }
+        i += 1;
+    }
+
+    let report = match run_quick(&req) {
+        Ok(r) => r,
+        Err(e) => return diagnostic(stderr, &format!("quick run failed: {e}\n")),
+    };
+    if let Some(path) = wav_path
+        && let Err(e) = write_wav_atomic(Path::new(path), &report.wav_bytes, force)
+    {
+        return diagnostic(stderr, &format!("wav write failed: {e}\n"));
+    }
+    let body = if as_json {
+        format!("{}\n", report.to_json())
+    } else {
+        report.to_text()
+    };
+    output(body.as_bytes(), stdout, stderr)
+}

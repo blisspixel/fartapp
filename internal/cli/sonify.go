@@ -307,12 +307,13 @@ func synthesize(report walkcase.Report, settings sonifySettings) ([]byte, sonify
 	var chokeStart, chokeEnd *int
 	var chokeStartS, chokeEndS *float64
 	phase := 0.0
+	cursor := 0
 	for index := 0; index < count; index++ {
 		histT := start
 		if count > 1 && span > 0 {
 			histT = start + float64(index)/float64(count-1)*span
 		}
-		flow, pressure, choked := historyAt(history, histT)
+		flow, pressure, choked := historyAtCursor(history, histT, &cursor)
 		ratio := 0.0
 		if pressure > 0 && back > 0 {
 			ratio = back / pressure
@@ -420,15 +421,18 @@ func synthesize(report walkcase.Report, settings sonifySettings) ([]byte, sonify
 	return wav, meta, nil
 }
 
-func historyAt(history []walkcase.HistorySample, t float64) (flow float64, pressure float64, choked bool) {
-	index := 0
-	for cursor := 1; cursor < len(history); cursor++ {
-		if history[cursor].TimeSeconds <= t {
-			index = cursor
-			continue
-		}
-		break
+func historyAtCursor(history []walkcase.HistorySample, t float64, cursor *int) (flow float64, pressure float64, choked bool) {
+	index := *cursor
+	if index >= len(history) {
+		index = len(history) - 1
 	}
+	if index > 0 && history[index].TimeSeconds > t {
+		index = 0
+	}
+	for index+1 < len(history) && history[index+1].TimeSeconds <= t {
+		index++
+	}
+	*cursor = index
 	left := history[index]
 	flow = left.MassFlowKilogramsPerSecond
 	pressure = left.PressurePascals

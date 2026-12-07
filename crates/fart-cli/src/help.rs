@@ -270,6 +270,20 @@ Usage:
   fart archive export <in.fart|-> --output <privacy-safe.fart>
 ";
 
+pub(super) const QUICK: &str = "\
+Quick Reference Pfft and procedural acoustics (ref:rp1:v1)
+
+Usage:
+  fart quick [--preset reference|big-butt|small-butt|1..5]
+             [--mode physical|diagnostic] [--sample-rate hz]
+             [--distance m] [--wav out.wav] [--force]
+             [--no-joke] [--vacuum] [--format text|json]
+
+Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
+independent physics checks, coupled two-mass valve monopole audio, ITU-T H.872
+safe-listening limiting, and read-only humor cue isolation.
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -288,6 +302,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         }
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
+        [Some("quick")] => Some(QUICK),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

@@ -113,9 +113,11 @@ These digits describe analytical software references, not measured precision.
 
 The source total enthalpy is `cp*T`. At the control section it separates into
 static enthalpy `cp*Te` and kinetic energy `u^2/2`. Frozen-stagnation restriction
-histories report all three integrals. A coupled reservoir exports total
-enthalpy, which must close its internal-energy account with any prescribed
-heat input.
+histories report all three integrals. Because every integrand is linear in area
+at frozen stagnation, the trapezoid rule is exact for piecewise-linear area
+schedules; any discretization error arises solely from non-linear variation
+between samples. A coupled reservoir exports total enthalpy, which must close
+its internal-energy account with any prescribed heat input.
 
 Thrust includes momentum and pressure terms:
 
@@ -123,6 +125,11 @@ Thrust includes momentum and pressure terms:
 F = q u + (Pe-Pb) A
 recoil = -F
 ```
+
+Under this declared convention, `Cd` scales mass flow only while `(Pe-Pb) A`
+acts over the geometric area `A`. An alternative vena-contracta reading would
+also scale the choked pressure term by `Cd`, differing by `(1-Cd)(Pe-Pb) A`
+whenever `Cd < 1` and the exit is choked.
 
 For the choked constant-area reference, with
 `u0=sqrt(2 gamma R T0/(gamma+1))`:
@@ -151,7 +158,14 @@ thermodynamic withdrawal. Their versioned numerical profiles remain unchanged.
 The method has first-order time accuracy away from pressure equalization.
 At equalization, `dt/dm` has an integrable
 `1/sqrt(m-me)` singularity. The complete-discharge time consequently converges
-only as `O(sqrt(max_withdrawal_fraction_per_step))`.
+only as `O(sqrt(max_withdrawal_fraction_per_step))`. More precisely, near
+equalization where `q ~ c*sqrt(m-me)`, the generalized Euler-Maclaurin expansion
+(Navot 1961; Lyness and Ninham 1967) gives the leading error law
+`t_L - t_e = (sqrt(h)/c) * g(theta) + O(h)` with `h = f*me`,
+`theta = frac(log(xe)/log(1-f))`, and `g(theta) = zeta(1/2, theta+1) + sqrt(theta)`
+(oscillating between `-1.4604` and `-1.2566`). The relative error therefore scales
+with `sqrt(f * xe/(1-xe))`, which is non-monotone for unaligned `f` and amplified
+at small overpressure where `xe/(1-xe)` is large.
 
 The executable checks in
 [reference_test.go](../internal/coupledblowdown/reference_test.go) cover:
@@ -306,12 +320,15 @@ the actual time error down to rounding. Separate choked truncation tests check
 the exact time, pressure-force impulse, recoil, and stroke relations.
 
 For the ordinary low-pressure case, the accurate time is
-`0.05839420446440555 s`, compared with the legacy
-`0.05550629534650945 s`. The published initially-subsonic primitive independently
-checks the accurate value. The original sample fraction `0.00005` produces
-183 mass steps and 2745 evaluations; a fraction of `0.01` produces one mass
-step and 15 evaluations with the same computed time. At relative tolerance
-`1e-10`, the reported time-error estimate is about `6.48e-16 s` in both runs.
+`0.05839420446440602 s` (independent 40-digit reference `0.05839420446440566 s`),
+compared with the legacy `0.05550629534650966 s` (`-4.95%`). The published
+initially-subsonic primitive independently checks the accurate value. The
+original sample fraction `0.00005` produces 183 mass steps and 2745 evaluations;
+a fraction of `0.01` produces one mass step and 15 evaluations with the same
+computed time. At relative tolerance `1e-10`, the reported time-error estimate
+is about `6.48e-16 s` in both runs; at roundoff, quadrature error estimates
+exclude binary64 path-evaluation error and can be roughly half the actual
+stroke or impulse error.
 
 A further independently derived reference chooses `A0=C*Pb`, so the uncapped
 area becomes `A=A0*P/Pb`. With `B0=V/(Cd*A0*sqrt(R*T0))`, the subsonic tail

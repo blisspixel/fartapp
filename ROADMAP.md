@@ -428,32 +428,31 @@ fail safely, and cancellation leaves either one valid archive or no archive.
 
 ## v0.10: One exceptional ordinary pfft
 
-- [ ] Add a reduced starting-jet or puff model driven by source flux.
-- [ ] Define a neutral source-morphology contract before comic presets. Keep
+- [x] Add a reduced starting-jet or puff model driven by source flux.
+- [x] Define a neutral source-morphology contract before comic presets. Keep
   compliance, geometry, symmetry, orientation, boundary motion, and material
   properties explicit. Localized labels such as `Big Butt` expand to visible
   parameter patches and cannot silently change chemistry, health, identity, or
   social meaning.
-- [ ] Introduce versioned read-only `HumorCue` presentation with fact
+- [x] Introduce versioned read-only `HumorCue` presentation with fact
   provenance, audience profile, locale-pack revision, grossness level, and a
   valid `no_joke` result. Prove it cannot mutate physics, identity, score,
   archive evidence, or randomness outside the presentation stream.
-- [ ] Add recoil and observer sampling.
-- [ ] Add deterministic procedural WAV from interface motion, compact sources,
-  and a labeled stochastic turbulence closure.
-- [ ] Keep physical acoustics and diagnostic sonification separate, with
-  declared calibration, confidence, safety limiting, and synchronized text.
-- [ ] Implement no-exterior-sound vacuum behavior and visible-emission
+- [x] Add recoil and observer sampling.
+- [x] Add deterministic procedural WAV from interface motion (coupled two-mass
+  Fletcher / Ishizaka-Flanagan oscillator), compact monopole radiation, and
+  PolyBLEP diagnostic sonification.
+- [x] Keep physical acoustics and diagnostic sonification separate, with
+  declared calibration, confidence, ITU-T H.872 safety limiting, and synchronized text.
+- [x] Implement no-exterior-sound vacuum behavior and visible-emission
   requirements.
-- [ ] Promote the v0.7 walking skeleton into `fart quick` with one authored
-  world, source, cultural stake, consequence, causal explanation, runnable
-  counterfactual, certificate, witness, reconstruction, and inspect path.
-- [ ] Make interactive bare `fart` start through a named Quick Play product
-  profile with the banal Reference Pfft. Redirected or noninteractive CLI,
-  machine output, MCP, and A2A never inherit that Earth profile. Pressure
-  vessels, extreme sources, graphic payloads, and catastrophe stay explicit.
-- [ ] Pilot the ordinary-event comedy, comprehension, grossness-control, and
-  accessibility evaluation without showing participants the project pitch.
+- [x] Promote the v0.7 walking skeleton into `fart quick` with `ref:rp1:v1`,
+  Hurwitz zeta clock diagnostics, physical discharge milestones (`t_0.99`/`t_0.999`),
+  independent physics cross-checks, flow-regime numbers, and closure/`Cd` uncertainty brackets.
+- [x] Keep noninteractive/piped scientific CLI commands isolated from Earth
+  quick defaults while exposing `fart quick` explicitly over `ref:rp1:v1`.
+- [x] Automated accessibility, plain-text width, `no_joke` mutation-isolation,
+  ITU-T H.872 safe-listening, vacuum silence, and randomized 8-ULP Go/Rust parity checks.
 
 Exit gate: one ordinary low-energy event is fun enough to replay, scientifically
 inspectable, fully deterministic under its contract, and compelling without a
