@@ -40,9 +40,10 @@ working foundations for the full v0.8 and v0.9 gates.
 | Quasi-steady restriction flow, component histories, and coupled blowdown | Selective species transport and wall heat-transfer closures |
 | Portable Agent Plugins skill with tested CLI recipes | Hosted MCP or A2A services and verified agent-host installations |
 | Native Rust reservoir, restriction, prescribed histories, and bounded local `PlayService` | General play contracts, full model registry, and complete Go command parity |
-| Opt-in adaptive discharge timing with explicit error estimates and work limits | Fixed-time adaptive stepping and rigorous solution-error bounds |
+| Opt-in adaptive discharge timing (complete and fixed-time) with error estimates and work limits | Rigorous interval-arithmetic solution-error bounds |
+| Biology-neutral Reference Pfft (`ref:rp1:v1`), SI coordinate chain, everyday realizations, and traceability | Empirical biological calibration and physical acoustic/plume vector entries |
 | Atomic `.fartevidence` capture and bounded native journal replay and reconstruction | Ratified scientific identities and certified archive migration |
-| Machine-readable assurance registry and read-only inspection | Automatic scientific ratification or proof that declared checks passed |
+| Machine-readable assurance registry, query-bound catalog closure, and read-only inspection | Automatic scientific ratification or proof that declared checks passed |
 
 The reservoir predictor is a standalone SI continuum model. It accepts explicit
 component masses and properties, rigid volume, temperature, closure, and
@@ -133,6 +134,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | walk | yes | no | Go oracle |
 | evidence | yes | no | Go oracle |
 | assurance | yes | no | Go oracle |
+| reference | yes | no | Go oracle |
 | quickplay | yes | no | Go oracle |
 | completion | yes | no | Go oracle |
 | version | yes | yes | both |
@@ -170,6 +172,8 @@ Other current examples:
 ```console
 ./artifacts/bin/fartapp law list
 ./artifacts/bin/fartapp assurance inspect PHY-001 --format json
+./artifacts/bin/fartapp reference inspect --format json
+./artifacts/bin/fartapp reference trace emitted_mass_total
 ./artifacts/bin/fartapp law inspect conformance.relation.atemporal@v0alpha1 --format json
 ./artifacts/bin/fartapp scenario validate testdata/scenarios/atemporal-probe.json
 ./artifacts/bin/fartapp restriction predict testdata/restriction/ordinary-pressure-subsonic.json

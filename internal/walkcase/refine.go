@@ -6,7 +6,7 @@ import (
 	"github.com/blisspixel/fartapp/internal/coupledblowdown"
 )
 
-const RefinementRevision = "go-oracle.walk-refine/v0alpha2"
+const RefinementRevision = "go-oracle.walk-refine/v0alpha3"
 
 // RefinementEvidence records the requested policy and estimates separately from
 // thermodynamic balance claims. Failed runs expose work counters, not estimates.
@@ -83,12 +83,40 @@ func Refine(data []byte, options coupledblowdown.AccuracyOptions) Report {
 	report := simulateReport(parsed, "refine", result)
 	report.ImplementationRevision = RefinementRevision
 	report.NumericalPolicy.Method = "regularized-mass-coordinate-adaptive-gauss-kronrod-15-7"
+	attachExpandedSignature(report.Signature, result.Signature())
 	report.Accuracy = accuracy
 	report.Explanation = []string{
 		"The ideal reservoir path is integrated in a regularized mass coordinate. Choking and compliance-cap transitions are split explicitly.",
+		"Fixed-time limits (step.max_time_s > 0) invert elapsed time along the same regularized coordinate under the declared tolerance and evaluation budget.",
 		"The withdrawal fraction selects retained history samples; the declared tolerances and evaluation budget control quadrature work.",
 		"Estimated quadrature errors exclude input uncertainty, floating-point representation error, and physical model error. They are not rigorous solution bounds or empirical validation.",
-		"Tolerance satisfaction and completed discharge are separate. A maximum-step stop can satisfy the requested accuracy for an incomplete path.",
+		"Tolerance satisfaction and completed discharge are separate. A maximum-step or maximum-time stop can satisfy the requested accuracy for an incomplete path.",
 	}
 	return finish(report, &result)
+}
+
+func attachExpandedSignature(target *Signature, sig coupledblowdown.Signature) {
+	if target == nil {
+		return
+	}
+	if v, ok := sig.InitialPressureRatio(); ok {
+		target.InitialPressureRatio = &v
+	}
+	crit := sig.CriticalPressureRatio()
+	target.CriticalPressureRatio = &crit
+	peakMach := sig.PeakExitMach()
+	target.PeakExitMach = &peakMach
+	gamma := sig.HeatCapacityRatio()
+	target.HeatCapacityRatio = &gamma
+	cd := sig.DischargeCoefficient()
+	target.DischargeCoefficient = &cd
+	if v, ok := sig.ComplianceNumber(); ok {
+		target.ComplianceNumber = &v
+	}
+	if v, ok := sig.AreaExpansionRatio(); ok {
+		target.AreaExpansionRatio = &v
+	}
+	if v, ok := sig.DimensionlessDuration(); ok {
+		target.DimensionlessDuration = &v
+	}
 }

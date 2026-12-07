@@ -110,6 +110,14 @@ type Signature struct {
 	StrokeLengthMetres       float64  `json:"stroke_length_m"`
 	FormationNumber          *float64 `json:"formation_number,omitempty"`
 	ChokedOccurred           bool     `json:"choked_occurred"`
+	InitialPressureRatio     *float64 `json:"initial_pressure_ratio,omitempty"`
+	CriticalPressureRatio    *float64 `json:"critical_pressure_ratio,omitempty"`
+	PeakExitMach             *float64 `json:"peak_exit_mach,omitempty"`
+	HeatCapacityRatio        *float64 `json:"heat_capacity_ratio,omitempty"`
+	DischargeCoefficient     *float64 `json:"discharge_coefficient,omitempty"`
+	ComplianceNumber         *float64 `json:"compliance_number,omitempty"`
+	AreaExpansionRatio       *float64 `json:"area_expansion_ratio,omitempty"`
+	DimensionlessDuration    *float64 `json:"dimensionless_duration,omitempty"`
 }
 
 type BranchComparison struct {

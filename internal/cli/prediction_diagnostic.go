@@ -36,7 +36,7 @@ var predictionRecovery = map[string]string{
 	"exact_law_revision_required":        "Declare the intended law-context revision explicitly in its version field.",
 	"invalid_witness_digest":             "Use the retained witness's exact 64-character lowercase SHA-256 value.",
 	"witness_mismatch":                   "Inspect both digests with --format json and check the retained input/profile.",
-	"unsupported_accuracy_configuration": "Refine requires positive resting area and step.max_time_s = 0 for flowing cases.",
+	"unsupported_accuracy_configuration": "Refine requires positive resting area for flowing cases.",
 	"accuracy_budget_exhausted":          "Review --format json work evidence, then raise --max-evaluations if intended.",
 	"accuracy_not_achieved":              "Review --format json estimates and numerical limits before changing tolerances.",
 	"no_representable_progress":          "The requested change is lost at floating-point precision; review its scale.",

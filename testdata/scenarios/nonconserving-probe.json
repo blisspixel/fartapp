@@ -1,0 +1,20 @@
+{
+  "schema": "fart.scenario-probe/v0alpha1",
+  "law_context_set": {
+    "contexts": [
+      {
+        "id": "conformance.relation.atemporal",
+        "version": "v0alpha1",
+        "scope_id": "nonconserving.scope"
+      }
+    ]
+  },
+  "scope": {
+    "id": "nonconserving.scope"
+  },
+  "capability_requests": [
+    {
+      "id": "conservation.mass"
+    }
+  ]
+}

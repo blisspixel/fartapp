@@ -6,6 +6,7 @@ restriction	both	fartapp restriction predict testdata/restriction/gamma15-choked
 walk	go	fartapp walk simulate testdata/walk/ordinary-low-pressure.json
 evidence	go	fartapp evidence verify testdata/walk/ordinary-low-pressure.json
 assurance	go	fartapp assurance list
+reference	go	fartapp reference inspect
 quickplay	go	fartapp quickplay 3
 completion	go	fartapp completion bash
 version	both	fartapp version

@@ -57,6 +57,20 @@ func TestRefineCompletionBudgetAndRefusals(t *testing.T) {
 	if noFlow.Stop != "no-flow" || *noFlow.ElapsedSeconds != 0 || noFlow.Accuracy.Evaluations != 0 {
 		t.Fatal("closed outlet did not preserve the no-flow identity")
 	}
+	fixedTime := Refine(editJSON(t, input, change{path: "step/max_time_s", value: 0.01}), options)
+	assertPredicted(t, fixedTime)
+	if fixedTime.Stop != "max-time" || !fixedTime.Accuracy.ToleranceSatisfied || fixedTime.Accuracy.DischargeComplete ||
+		math.Abs(*fixedTime.ElapsedSeconds-0.01) > 1e-9 || fixedTime.Signature == nil ||
+		fixedTime.Signature.InitialPressureRatio == nil || fixedTime.Signature.PeakExitMach == nil ||
+		fixedTime.Signature.DimensionlessDuration == nil {
+		t.Fatalf("fixed-time refine = %#v", fixedTime)
+	}
+	zeroRestCompliant := editJSON(t, input, change{path: "restriction/area", value: map[string]any{
+		"law":                  "linear-compliance",
+		"prescribed_m2":        0,
+		"compliance_m2_per_pa": 1e-9,
+		"maximum_m2":           1e-5,
+	}})
 	tests := []struct {
 		name   string
 		data   []byte
@@ -64,7 +78,7 @@ func TestRefineCompletionBudgetAndRefusals(t *testing.T) {
 		reason string
 	}{
 		{"budget", input, coupledblowdown.AccuracyOptions{RelativeTolerance: 1e-8, MaxEvaluations: 15}, "accuracy_budget_exhausted"},
-		{"time", editJSON(t, input, change{path: "step/max_time_s", value: 0.01}), options, "unsupported_accuracy_configuration"},
+		{"zero-rest-compliant", zeroRestCompliant, options, "unsupported_accuracy_configuration"},
 		{"syntax", []byte("{"), options, "malformed_json"},
 		{"size", bytes.Repeat([]byte(" "), MaxInputBytes+1), options, "input_too_large"},
 		{"nan", input, coupledblowdown.AccuracyOptions{RelativeTolerance: math.NaN(), MaxEvaluations: 100}, "invalid_accuracy_options"},

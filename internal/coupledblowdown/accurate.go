@@ -50,8 +50,10 @@ type AccuracyEvidence struct {
 
 // SimulateAccurate is an opt-in regularized mass-coordinate integrator. It
 // leaves Simulate's left-rate method and existing Config semantics unchanged.
-// Flowing cases require positive prescribed area and MaxTimeSeconds()==0.
-// Both reservoir closures and capped linear compliance are supported. A
+// Flowing cases require positive prescribed area and support both complete
+// discharge (MaxTimeSeconds()==0) and controlled fixed-time inversion
+// (MaxTimeSeconds()>0) across choking and compliance-cap transitions. Both
+// reservoir closures and capped linear compliance are supported. A
 // zero-rest-area compliant opening has infinite equalization time and is
 // refused. No-flow identities remain supported for every valid Config.
 //
@@ -79,7 +81,7 @@ func SimulateAccurate(config Config, options AccuracyOptions) (Result, AccuracyE
 		evidence.RequestedTimeToleranceSeconds = options.AbsoluteTimeToleranceSeconds
 		return result, evidence, err
 	}
-	if config.maxTime != 0 || config.area.Prescribed().SquareMetres() == 0 {
+	if config.area.Prescribed().SquareMetres() == 0 {
 		return Result{}, evidence, ErrUnsupportedAccuracyConfig
 	}
 	path, err := newAccuratePath(config)
@@ -122,6 +124,7 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 	}
 	result.samples = append(make([]Sample, 0, min(config.maxSteps+1, 64)), first)
 	choked := initialFlow.Regime() == restrictionflow.RegimeChoked
+	peakMach := initialFlow.ThroatMach().Value()
 	x, z := 1.0, 1.0
 	var totals, estimated [3]accumulator
 	for result.steps < config.maxSteps {
@@ -137,6 +140,25 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 		if err != nil {
 			return Result{}, err
 		}
+		hitMaxTime := false
+		if config.maxTime > 0 && totals[0].value()+integral[0] > config.maxTime {
+			remaining := config.maxTime - totals[0].value()
+			if remaining <= 0 {
+				return Result{}, ErrAccuracyNotAchieved
+			}
+			var inversionResidual float64
+			nextZ, integral, estimate, inversionResidual, err = invertAccurateTime(
+				path, quadrature, nextZ, z, integral[0], remaining, config.maxTime,
+			)
+			if err != nil {
+				return Result{}, err
+			}
+			estimate[0] += inversionResidual
+			nextX = path.equalMassRatio + path.excessMassRatio*nextZ*nextZ
+			hitMaxTime = true
+		} else if config.maxTime > 0 && nextZ > 0 && totals[0].value()+integral[0] == config.maxTime {
+			hitMaxTime = true
+		}
 		for index := range totals {
 			totals[index].add(integral[index])
 			estimated[index].add(estimate[index])
@@ -144,7 +166,7 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 				return Result{}, ErrAccuracyNotAchieved
 			}
 		}
-		nextState, realizedX, err := path.state(nextX, nextZ == 0)
+		nextState, realizedX, err := path.state(nextX, nextZ == 0 && !hitMaxTime)
 		if err != nil {
 			return Result{}, err
 		}
@@ -162,6 +184,12 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 		if err != nil {
 			return Result{}, err
 		}
+		if flow.Regime() == restrictionflow.RegimeChoked {
+			choked = true
+		}
+		if mach := flow.ThroatMach().Value(); mach > peakMach {
+			peakMach = mach
+		}
 		last, err := retainedSample(totals[0].value(), nextState, flow, componentOut)
 		if err != nil {
 			return Result{}, err
@@ -170,13 +198,17 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 		result.final, result.elapsed = nextState, totals[0].value()
 		result.steps++
 		x, z = realizedX, nextZ
+		if hitMaxTime {
+			result.stop = StopMaxTime
+			break
+		}
 		if z == 0 {
 			result.stop = StopEqualized
 			break
 		}
 	}
 	result.impulse, result.recoilImpulse = totals[1].value(), -totals[1].value()
-	result.signature = signature(config.area.Prescribed().SquareMetres(), totals[2].value(), choked)
+	result.signature = buildSignature(config, initialFlow, totals[2].value(), result.elapsed, choked, peakMach)
 	if result.impulse <= 0 || result.signature.strokeLength <= 0 {
 		return Result{}, ErrAccuracyNotAchieved
 	}
@@ -187,6 +219,89 @@ func accurateHistory(config Config, path accuratePath, quadrature *accurateQuadr
 	quadrature.evidence.EstimatedImpulseErrorNewtonSeconds = estimated[1].value()
 	quadrature.evidence.EstimatedStrokeErrorMetres = estimated[2].value()
 	return result, nil
+}
+
+// invertAccurateTime solves integral_{z*}^{upper} Jt(v) dv = remaining on
+// (lower, upper) by safeguarded Newton-bisection. Accepted upper segments are
+// accumulated once so quadrature work stays bounded and monotone.
+func invertAccurateTime(
+	path accuratePath,
+	quadrature *accurateQuadrature,
+	lower, upper, fullTime, remaining, targetTime float64,
+) (float64, [3]float64, [3]float64, float64, error) {
+	eps := math.Nextafter(1, 2) - 1
+	timeTol := 0.25 * (quadrature.options.AbsoluteTimeToleranceSeconds + quadrature.options.RelativeTolerance*targetTime)
+	minTol := 64 * eps * targetTime
+	if timeTol < minTol {
+		timeTol = minTol
+	}
+	lo, hi := lower, upper
+	loTime := fullTime
+	var accVal, accErr [3]accumulator
+	for iter := 0; iter < 64; iter++ {
+		if hi-lo <= 8*eps*math.Max(1, hi) {
+			break
+		}
+		need := remaining - accVal[0].value()
+		if need <= timeTol {
+			break
+		}
+		if quadrature.evidence.Evaluations >= quadrature.options.MaxEvaluations {
+			return 0, [3]float64{}, [3]float64{}, 0, ErrAccuracyBudgetExhausted
+		}
+		quadrature.evidence.Evaluations++
+		deriv, err := path.integrand(hi)
+		if err != nil {
+			return 0, [3]float64{}, [3]float64{}, 0, err
+		}
+		margin := 0.05 * (hi - lo)
+		zTry := lo + (hi-lo)/2
+		if deriv[0] > 0 {
+			newton := hi - need/deriv[0]
+			if finite(newton) && newton >= lo+margin && newton <= hi-margin {
+				zTry = newton
+			}
+		}
+		seg, segErr, err := quadrature.integrate(zTry, hi)
+		if err != nil {
+			return 0, [3]float64{}, [3]float64{}, 0, err
+		}
+		candTime := accVal[0].value() + seg[0]
+		if candTime <= remaining {
+			for index := range seg {
+				accVal[index].add(seg[index])
+				accErr[index].add(segErr[index])
+			}
+			hi = zTry
+			if remaining-accVal[0].value() <= timeTol {
+				break
+			}
+		} else {
+			if candTime-remaining <= timeTol {
+				for index := range seg {
+					accVal[index].add(seg[index])
+					accErr[index].add(segErr[index])
+				}
+				hi = zTry
+				break
+			}
+			lo = zTry
+			loTime = candTime
+		}
+		if loTime-accVal[0].value() <= timeTol {
+			break
+		}
+	}
+	if hi >= upper || hi <= lower {
+		return 0, [3]float64{}, [3]float64{}, 0, ErrAccuracyNotAchieved
+	}
+	val := [3]float64{accVal[0].value(), accVal[1].value(), accVal[2].value()}
+	errEst := [3]float64{accErr[0].value(), accErr[1].value(), accErr[2].value()}
+	residual := math.Abs(remaining - val[0])
+	if !finite(residual) || val[0] <= 0 || val[1] <= 0 || val[2] <= 0 {
+		return 0, [3]float64{}, [3]float64{}, 0, ErrAccuracyNotAchieved
+	}
+	return hi, val, errEst, residual, nil
 }
 
 // Transfers are cumulative differences along the initial constant-composition

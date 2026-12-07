@@ -192,14 +192,11 @@ func TestAccurateNoFlowAndUnsupportedScope(t *testing.T) {
 			t.Fatalf("%s is not an exact no-flow identity: %+v", name, evidence)
 		}
 	}
-	for _, config := range []Config{
-		func() Config { c := base; c.maxTime = 1; return c }(),
-		func() Config { c := base; c.area = accurateCompliance(t, 0, 1e-8, referenceArea); return c }(),
-	} {
-		_, evidence, err := SimulateAccurate(config, accurateTestOptions(1e-8))
-		if !errors.Is(err, ErrUnsupportedAccuracyConfig) || evidence.ToleranceSatisfied || evidence.Evaluations != 0 {
-			t.Fatalf("unsupported scope = %+v, %v", evidence, err)
-		}
+	zeroRest := base
+	zeroRest.area = accurateCompliance(t, 0, 1e-8, referenceArea)
+	_, evidence, err := SimulateAccurate(zeroRest, accurateTestOptions(1e-8))
+	if !errors.Is(err, ErrUnsupportedAccuracyConfig) || evidence.ToleranceSatisfied || evidence.Evaluations != 0 {
+		t.Fatalf("unsupported scope = %+v, %v", evidence, err)
 	}
 	base.back = mustPressure(t, 2*referencePressure)
 	if _, evidence, err := SimulateAccurate(base, accurateTestOptions(1e-8)); !errors.Is(err, restrictionflow.ErrAdversePressure) || evidence.ToleranceSatisfied {
@@ -406,4 +403,117 @@ func accurateCompliance(t *testing.T, rest, compliance, cap float64) restriction
 		t.Fatal(err)
 	}
 	return law
+}
+
+func TestAccurateFixedTimeMatchesIndependentClosedForms(t *testing.T) {
+	for _, closure := range []idealmixturereservoir.Closure{idealmixturereservoir.RigidIsothermal, idealmixturereservoir.RigidAdiabatic} {
+		for _, gamma := range []float64{1.4, 1.5} {
+			n := referenceExponent(closure, gamma)
+			xEqual := math.Pow(referenceBack/referencePressure, 1/n)
+			xCrit := math.Pow((referenceBack/referencePressure)/referenceCriticalRatio(gamma), 1/n)
+			// 1. Fixed time strictly inside the choked regime.
+			xChoked := 0.5 * (1 + xCrit)
+			tChoked := referenceChokedTime(xChoked, n, gamma)
+			t.Run(closure.String()+"/"+referenceGammaName(gamma)+"/choked", func(t *testing.T) {
+				config := referenceConfig(t, closure, gamma, 0.4, tChoked)
+				result, evidence := mustSimulateAccurate(t, config, 1e-10)
+				if result.Stop() != StopMaxTime || !evidence.ToleranceSatisfied || evidence.DischargeComplete {
+					t.Fatalf("choked fixed-time stop/evidence = %s %+v", result.Stop(), evidence)
+				}
+				referenceNear(t, "fixed choked elapsed", result.ElapsedSeconds(), tChoked, 2e-10*tChoked)
+				referenceEndpoint(t, result, xChoked, n, gamma, 2e-9)
+				k := referenceChokedRateConstant(gamma)
+				pressureCoeff := referenceArea * referencePressure * referenceCriticalRatio(gamma) * (gamma + 1)
+				wantImpulse := pressureCoeff*2*(1-math.Pow(xChoked, (n+1)/2))/(k*(n+1)) - referenceArea*referenceBack*tChoked
+				wantStroke := -math.Sqrt(2*gamma*referenceGasConstant*referenceTemperature/(gamma+1)) / k * math.Log(xChoked)
+				referenceNear(t, "fixed choked impulse", result.ImpulseNewtonSeconds(), wantImpulse, 2e-9*wantImpulse)
+				referenceNear(t, "fixed choked stroke", result.Signature().StrokeLengthMetres(), wantStroke, 2e-9*wantStroke)
+			})
+			// 2. Fixed time spanning choking into the subsonic regime.
+			xSub := 0.5 * (xCrit + xEqual)
+			tSub := referenceGamma15Time(xSub, closure)
+			if gamma == 1.4 {
+				tSub = referenceGamma14PublishedTime(xSub, closure, referenceBack/referencePressure)
+			}
+			t.Run(closure.String()+"/"+referenceGammaName(gamma)+"/choked-to-subsonic", func(t *testing.T) {
+				config := referenceConfig(t, closure, gamma, 0.4, tSub)
+				result, evidence := mustSimulateAccurate(t, config, 1e-10)
+				if result.Stop() != StopMaxTime || !evidence.ToleranceSatisfied || evidence.DischargeComplete {
+					t.Fatalf("subsonic fixed-time stop/evidence = %s %+v", result.Stop(), evidence)
+				}
+				referenceNear(t, "fixed subsonic elapsed", result.ElapsedSeconds(), tSub, 2e-10*tSub)
+				referenceEndpoint(t, result, xSub, n, gamma, 2e-9)
+			})
+			// 3. Fixed time beyond complete equalization finishes with StopEqualized.
+			tComplete := referenceGamma15Time(xEqual, closure)
+			if gamma == 1.4 {
+				tComplete = referenceGamma14PublishedTime(xEqual, closure, referenceBack/referencePressure)
+			}
+			t.Run(closure.String()+"/"+referenceGammaName(gamma)+"/beyond-equalization", func(t *testing.T) {
+				config := referenceConfig(t, closure, gamma, 0.4, 2*tComplete)
+				result, evidence := mustSimulateAccurate(t, config, 1e-10)
+				if result.Stop() != StopEqualized || !evidence.ToleranceSatisfied || !evidence.DischargeComplete {
+					t.Fatalf("beyond-equalization stop/evidence = %s %+v", result.Stop(), evidence)
+				}
+				referenceNear(t, "complete elapsed", result.ElapsedSeconds(), tComplete, 2e-11*tComplete)
+			})
+		}
+	}
+	// Linear compliance across cap kink with fixed time.
+	config := referenceConfig(t, idealmixturereservoir.RigidIsothermal, 1.5, 0.6, 0)
+	const restArea = referenceArea / 10
+	config.area = accurateCompliance(t, restArea, restArea/referenceBack, 1.5*restArea)
+	fullTime := accurateComplianceReferenceTime(idealmixturereservoir.RigidIsothermal, restArea, 1.5)
+	config.maxTime = 0.5 * fullTime
+	result, evidence := mustSimulateAccurate(t, config, 1e-9)
+	if result.Stop() != StopMaxTime || !evidence.ToleranceSatisfied || evidence.DischargeComplete {
+		t.Fatalf("compliant fixed-time = %s %+v", result.Stop(), evidence)
+	}
+	referenceNear(t, "compliant fixed-time elapsed", result.ElapsedSeconds(), config.maxTime, 2e-9*config.maxTime)
+
+	// Tight budget during inversion refuses cleanly.
+	tight := referenceConfig(t, idealmixturereservoir.RigidAdiabatic, 1.5, 0.9, 0.05)
+	_, badEvidence, err := SimulateAccurate(tight, AccuracyOptions{RelativeTolerance: 1e-10, MaxEvaluations: 16})
+	if !errors.Is(err, ErrAccuracyBudgetExhausted) || badEvidence.ToleranceSatisfied {
+		t.Fatalf("tight inversion budget = %+v, %v", badEvidence, err)
+	}
+}
+
+func TestSignatureExposesCompleteDryFlowGroups(t *testing.T) {
+	config := referenceConfig(t, idealmixturereservoir.RigidAdiabatic, 1.5, 0.2, 0)
+	const restArea = referenceArea / 10
+	config.area = accurateCompliance(t, restArea, restArea/referenceBack, 2.0*restArea)
+	accurate, _ := mustSimulateAccurate(t, config, 1e-9)
+	legacy, err := Simulate(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, res := range map[string]Result{"accurate": accurate, "legacy": legacy} {
+		sig := res.Signature()
+		pr, prOK := sig.InitialPressureRatio()
+		if !prOK || math.Abs(pr-referencePressure/referenceBack) > 1e-12 {
+			t.Fatalf("%s initial pressure ratio = %g, %t", name, pr, prOK)
+		}
+		referenceNear(t, name+" critical ratio", sig.CriticalPressureRatio(), referenceCriticalRatio(1.5), 1e-14)
+		if !sig.ChokedOccurred() || math.Abs(sig.PeakExitMach()-1.0) > 1e-12 {
+			t.Fatalf("%s peak mach = %g choked=%t", name, sig.PeakExitMach(), sig.ChokedOccurred())
+		}
+		if math.Abs(sig.HeatCapacityRatio()-1.5) > 1e-14 || math.Abs(sig.DischargeCoefficient()-1.0) > 1e-14 {
+			t.Fatalf("%s gamma/cd = %g/%g", name, sig.HeatCapacityRatio(), sig.DischargeCoefficient())
+		}
+		comp, compOK := sig.ComplianceNumber()
+		wantComp := (restArea / referenceBack) * (referencePressure - referenceBack) / restArea
+		if !compOK || math.Abs(comp-wantComp) > 1e-12 {
+			t.Fatalf("%s compliance number = %g (want %g)", name, comp, wantComp)
+		}
+		exp, expOK := sig.AreaExpansionRatio()
+		if !expOK || math.Abs(exp-2.0) > 1e-12 {
+			t.Fatalf("%s area expansion ratio = %g", name, exp)
+		}
+		tau, tauOK := sig.DimensionlessDuration()
+		wantTau := res.ElapsedSeconds() * math.Sqrt(referenceGasConstant*referenceTemperature) / sig.EquivalentDiameterMetres()
+		if !tauOK || math.Abs(tau-wantTau) > 1e-12*wantTau {
+			t.Fatalf("%s dimensionless duration = %g (want %g)", name, tau, wantTau)
+		}
+	}
 }
