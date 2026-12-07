@@ -22,6 +22,8 @@ func Simulate(config Config) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	initialFlow := flow
+	peakMach := flow.ThroatMach().Value()
 	components := state.Components()
 	componentOut := make([]accumulator, len(components))
 	samples := make([]Sample, 0, min(config.maxSteps+1, 64))
@@ -124,6 +126,9 @@ func Simulate(config Config) (Result, error) {
 		}
 		samples = append(samples, last)
 		choked = choked || flow.Regime() == restrictionflow.RegimeChoked
+		if mach := flow.ThroatMach().Value(); mach > peakMach {
+			peakMach = mach
+		}
 		gap := state.Pressure().Pascals() - config.back.Pascals()
 		if asymptotic && gap <= pressureTolerance(config.back.Pascals()) {
 			stop = StopPressureTolerance
@@ -146,7 +151,7 @@ func Simulate(config Config) (Result, error) {
 		componentResiduals[index] = signedSum(final.Mass().Kilograms(),
 			componentMassOut[index], -components[index].Mass().Kilograms())
 	}
-	sig := signature(config.area.Prescribed().SquareMetres(), stroke.value(), choked)
+	sig := buildSignature(config, initialFlow, stroke.value(), elapsed, choked, peakMach)
 	if !finite(sig.equivalentDiameter) || !finite(sig.formationNumber) {
 		return Result{}, ErrNoRepresentableStep
 	}

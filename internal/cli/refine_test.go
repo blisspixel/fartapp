@@ -80,7 +80,19 @@ func TestRefineCLIRefusalsAndHelpNeverRead(t *testing.T) {
 			t.Fatalf("help = %d %q %q", code, stdout.String(), stderr.String())
 		}
 	}
-	for _, source := range []string{"testdata/walk/isothermal-choked.json", "does-not-exist.json", "-"} {
+	{
+		var stdout, stderr bytes.Buffer
+		args := []string{"fartapp", "walk", "refine", "testdata/walk/isothermal-choked.json", "--relative-tolerance=1e-8", "--max-evaluations=100000", "--format=json"}
+		if code := Run(args, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("fixed-time refine = %d %s", code, stderr.String())
+		}
+		var report walkcase.Report
+		if err := json.Unmarshal(stdout.Bytes(), &report); err != nil || !report.Predicted() || report.Stop != "max-time" ||
+			report.Accuracy == nil || !report.Accuracy.ToleranceSatisfied || report.Accuracy.DischargeComplete {
+			t.Fatalf("fixed-time report = %s", stdout.String())
+		}
+	}
+	for _, source := range []string{"does-not-exist.json", "-"} {
 		var stdout, stderr bytes.Buffer
 		args := []string{"fartapp", "walk", "refine", source, "--relative-tolerance=1e-8", "--max-evaluations=100000", "--format=json"}
 		if code := Run(args, nil, &stdout, &stderr); code != 1 {

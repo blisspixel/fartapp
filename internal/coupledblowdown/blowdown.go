@@ -195,11 +195,23 @@ func (ledgers Ledgers) ComponentMassResidualsKilograms() []float64 {
 }
 
 type Signature struct {
-	equivalentDiameter float64
-	strokeLength       float64
-	formationNumber    float64
-	formationDefined   bool
-	chokedOccurred     bool
+	equivalentDiameter           float64
+	strokeLength                 float64
+	formationNumber              float64
+	formationDefined             bool
+	chokedOccurred               bool
+	initialPressureRatio         float64
+	initialPressureRatioDefined  bool
+	criticalPressureRatio        float64
+	peakExitMach                 float64
+	heatCapacityRatio            float64
+	dischargeCoefficient         float64
+	complianceNumber             float64
+	complianceDefined            bool
+	areaExpansionRatio           float64
+	areaExpansionDefined         bool
+	dimensionlessDuration        float64
+	dimensionlessDurationDefined bool
 }
 
 func (signature Signature) EquivalentDiameterMetres() float64 { return signature.equivalentDiameter }
@@ -211,6 +223,30 @@ func (signature Signature) FormationNumber() (float64, bool) {
 }
 
 func (signature Signature) ChokedOccurred() bool { return signature.chokedOccurred }
+
+func (signature Signature) InitialPressureRatio() (float64, bool) {
+	return signature.initialPressureRatio, signature.initialPressureRatioDefined
+}
+
+func (signature Signature) CriticalPressureRatio() float64 { return signature.criticalPressureRatio }
+
+func (signature Signature) PeakExitMach() float64 { return signature.peakExitMach }
+
+func (signature Signature) HeatCapacityRatio() float64 { return signature.heatCapacityRatio }
+
+func (signature Signature) DischargeCoefficient() float64 { return signature.dischargeCoefficient }
+
+func (signature Signature) ComplianceNumber() (float64, bool) {
+	return signature.complianceNumber, signature.complianceDefined
+}
+
+func (signature Signature) AreaExpansionRatio() (float64, bool) {
+	return signature.areaExpansionRatio, signature.areaExpansionDefined
+}
+
+func (signature Signature) DimensionlessDuration() (float64, bool) {
+	return signature.dimensionlessDuration, signature.dimensionlessDurationDefined
+}
 
 type Result struct {
 	config           Config
@@ -373,12 +409,46 @@ func snapshot(time float64, state idealmixturereservoir.State, flow restrictionf
 	return sample
 }
 
-func signature(prescribedArea, stroke float64, choked bool) Signature {
-	result := Signature{strokeLength: stroke, chokedOccurred: choked}
+func buildSignature(config Config, initialFlow restrictionflow.Result, stroke, elapsed float64, choked bool, peakMach float64) Signature {
+	prescribedArea := config.area.Prescribed().SquareMetres()
+	result := Signature{
+		strokeLength:          stroke,
+		chokedOccurred:        choked,
+		criticalPressureRatio: initialFlow.CriticalPressureRatio(),
+		peakExitMach:          peakMach,
+		heatCapacityRatio:     config.reservoir.HeatCapacityRatio(),
+		dischargeCoefficient:  config.cd.Value(),
+	}
+	if choked && result.peakExitMach < 1 {
+		result.peakExitMach = 1
+	}
+	p0 := config.reservoir.Pressure().Pascals()
+	pb := config.back.Pascals()
+	if ratio := p0 / pb; finite(ratio) && ratio > 0 {
+		result.initialPressureRatio = ratio
+		result.initialPressureRatioDefined = true
+	}
 	if prescribedArea > 0 {
 		result.equivalentDiameter = 2 / math.Sqrt(math.Pi) * math.Sqrt(prescribedArea)
 		result.formationNumber = stroke / result.equivalentDiameter
 		result.formationDefined = true
+		comp := config.area.Compliance().SquareMetresPerPascal() * (p0 - pb) / prescribedArea
+		if finite(comp) && comp >= 0 {
+			result.complianceNumber = comp
+			result.complianceDefined = true
+		}
+		expansion := config.area.Maximum().SquareMetres() / prescribedArea
+		if finite(expansion) && expansion >= 1 {
+			result.areaExpansionRatio = expansion
+			result.areaExpansionDefined = true
+		}
+		r := config.reservoir.MixtureGasConstant().JoulesPerKilogramKelvin()
+		t0 := config.reservoir.Temperature().Kelvin()
+		tau := accurateRatio([]float64{elapsed, math.Sqrt(r), math.Sqrt(t0)}, []float64{result.equivalentDiameter})
+		if finite(tau) && tau >= 0 {
+			result.dimensionlessDuration = tau
+			result.dimensionlessDurationDefined = true
+		}
 	}
 	return result
 }

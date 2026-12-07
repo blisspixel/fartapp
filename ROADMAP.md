@@ -136,13 +136,13 @@ planned.
 
 ## v0.7: Law-context Go oracle and first Earth-continuum specialization
 
-- [ ] Freeze biology-neutral `ref:rp1:v1`, its reviewed local SI definition
-  chain pinned to BIPM SI Brochure 9th edition version 4.01 and any adopted SI
-  Reference Point 1.0.0 records, including source revisions and digests, plus
-  its conventional exterior, reference observer, comparison vector,
-  uncertainty budget, traceability graph, and non-normative status.
-- [ ] Define the exact `RP-1 definition event` separately from imperfect,
-  one-time everyday realizations.
+- [x] Freeze biology-neutral `ref:rp1:v1`, its reviewed local SI definition
+  chain pinned to BIPM SI Brochure 9th edition version 4.01, its conventional
+  exterior, reference observer, 10-component comparison vector, uncertainty
+  budget, traceability graph, and non-normative status (`internal/referencepfft`,
+  `fartapp reference`).
+- [x] Define the exact `RP-1 definition event` separately from imperfect,
+  one-time everyday realizations keyed by explicit 256-bit `record_nonce`.
 - [ ] Add record, optional context-occurrence identity claims, law-context,
   scope, provenance, measurement, view, comparison, numerical, scenario,
   history, and certificate schemas, with emitter,
@@ -203,12 +203,11 @@ planned.
   no-match inputs as unavailable positive composition, not attribution, catalog
   closure, external absence, or product registration status. Add no CLI or wire
   contract.
-- [ ] Ratify Declaration Authority Resolution, Declaration Attribution Scope,
-  and Catalog Lookup Closure separately. Require a query-bound closed-lookup
-  witness before product `not_registered`; keep invalid input, unresolved or
-  ambiguous authority, unresolved attribution scope, and open, incomplete, or
-  unavailable content distinct. Require no source-law time, observer,
-  participant, object, physical quantity, localized presentation, or operation.
+- [x] Implement Declaration Authority Resolution, Declaration Attribution Scope,
+  and query-bound Catalog Lookup Closure (`internal/catalogclosure`), requiring
+  a sealed `ClosedLookupWitness` before product `not_registered` and keeping
+  unresolved authority, ambiguous authority, attribution mismatch, and open
+  snapshots strictly distinct.
 - [ ] Ratify the presentation-free Catalog Registration Profile and expose its
   read-only CLI result only after those three gates, product identifier grammar,
   migration semantics, and exact positive, negative, cross-authority, atemporal,
@@ -288,10 +287,13 @@ planned.
   package checks, executable JSON recipes, and a documentation-guided
   investigation and reconstruction exercise. Keep MCP and A2A service gates
   explicit.
-- [ ] Control fixed-time and complete-discharge timing errors across choking
+- [x] Control fixed-time and complete-discharge timing errors across choking
   and compliance-cap transitions, with independently checked refinement and
-  explicit requested tolerance.
-- [ ] Complete the active Earth dry-flow similarity signature beyond `L/D`.
+  explicit requested tolerance (`coupledblowdown.SimulateAccurate`,
+  `go-oracle.walk-refine/v0alpha3`).
+- [x] Complete the active Earth dry-flow similarity signature beyond `L/D`
+  (initial/critical pressure ratios, peak exit Mach, gamma, `Cd`, compliance
+  number, area expansion ratio, and dimensionless duration).
 - [ ] Promote the coupled-oracle walkthrough into the ordinary-pfft walking
   skeleton with the ratified reference, interaction, identity, and proof
   contracts. The current `certify` operation supplies arithmetic checks only.

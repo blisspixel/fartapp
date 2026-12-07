@@ -23,6 +23,7 @@ Available now:
   walk         Explore coupled blowdown, compare an area, or refine its clock.
   evidence     Capture, inspect, verify, replay, and reconstruct an account.
   assurance    Inspect declared invariants and evidence references.
+  reference    Inspect, realize, compare, and trace ref:rp1:v1.
   quickplay    Run one synthetic walk preset for intensity 1 to 5.
   completion   Print a bash, zsh, or fish completion script.
   version      Print the version and any recorded commit.
@@ -37,8 +38,7 @@ use English; stable IDs and JSON fields retain their exact spelling.
 Examples:
   fartapp 3
   fartapp quickplay 3
-  fartapp walk explain testdata/walk/ordinary-low-pressure.json
-  fartapp help walk branch
+  fartapp reference inspect
 
 Exit status:
   0  Help or a successful command.
@@ -89,6 +89,10 @@ func helpOutput(args []string) (string, bool) {
 		return evidenceHelp, true
 	case len(args) == 1 && args[0] == "assurance":
 		return assuranceHelp, true
+	case len(args) == 1 && args[0] == "reference":
+		return referenceHelp, true
+	case len(args) == 2 && args[0] == "reference" && referenceOperation(args[1]):
+		return referenceHelp, true
 	case len(args) == 1 && args[0] == "quickplay":
 		return quickplayHelp, true
 	case len(args) == 1 && args[0] == "completion":

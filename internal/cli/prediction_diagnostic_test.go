@@ -57,7 +57,6 @@ func TestPredictionDiagnosticsGuideApplicableRecovery(t *testing.T) {
 		{[]string{"restriction", "history", "missing-history.json"}, "input_not_found", "use '-' to read standard input"},
 		{[]string{"walk", "simulate", "testdata/walk/atemporal-no-dimension.json"}, "incompatible_law_context", "earth.continuum.si@v0alpha1"},
 		{[]string{"walk", "reconstruct", "testdata/walk/ordinary-low-pressure.json"}, "missing_member", "Retain a 'walk witness' value"},
-		{[]string{"walk", "refine", "testdata/walk/isothermal-choked.json", "--relative-tolerance=1e-8", "--max-evaluations=100000"}, "unsupported_accuracy_configuration", "step.max_time_s = 0"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := Run(append([]string{"fartapp"}, test.args...), tripwireReader{}, &stdout, &stderr)
@@ -65,6 +64,13 @@ func TestPredictionDiagnosticsGuideApplicableRecovery(t *testing.T) {
 			!strings.Contains(stderr.String(), test.hint) || strings.Count(stderr.String(), "\n") != 2 {
 			t.Errorf("%q = %d, %q, %q", test.args, code, stdout.String(), stderr.String())
 		}
+	}
+	zeroRest := `{"schema":"fart.walk-case/v0alpha1","model":{"id":"continuum.quasi-steady-coupled-blowdown","version":"v0alpha1"},"quantity_system":"si","law_context":{"id":"earth.continuum.si","version":"v0alpha1"},"closure":"rigid-isothermal","reservoir":{"volume_m3":0.0001,"temperature_k":293.15,"components":[{"id":"air","mass_kg":0.000121538188165196,"specific_gas_constant_j_per_kg_k":287,"isochoric_heat_capacity_j_per_kg_k":717.5}]},"restriction":{"back_pressure_pa":101325,"discharge_coefficient":0.8,"area":{"law":"linear-compliance","prescribed_m2":0,"compliance_m2_per_pa":1e-9,"maximum_m2":1e-5}},"step":{"max_withdrawal_fraction_per_step":0.01,"max_steps":100,"max_time_s":0}}`
+	var stdout, stderr bytes.Buffer
+	code := Run([]string{"fartapp", "walk", "refine", "-", "--relative-tolerance=1e-8", "--max-evaluations=100000"}, strings.NewReader(zeroRest), &stdout, &stderr)
+	if code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "unsupported_accuracy_configuration") ||
+		!strings.Contains(stderr.String(), "positive resting area") || strings.Count(stderr.String(), "\n") != 2 {
+		t.Errorf("zero-rest refine = %d, %q, %q", code, stdout.String(), stderr.String())
 	}
 }
 

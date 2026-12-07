@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blisspixel.github.io/fartapp/schemas/capability-report.v1.schema.json",
+  "title": "F.A.R.T. Lab Capability Report v1",
+  "type": "object",
+  "required": ["schema", "law_context", "capabilities"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "fart.law-capability-report/v0alpha1" },
+    "law_context": {
+      "type": "object",
+      "required": ["id", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "law_definition",
+          "implementation",
+          "closure",
+          "applicability",
+          "evidence",
+          "trust",
+          "backend_feasibility",
+          "resource_feasibility"
+        ],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      }
+    },
+    "evidence_registry": { "type": "array" }
+  }
+}

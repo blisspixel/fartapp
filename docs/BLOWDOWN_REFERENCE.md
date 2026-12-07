@@ -178,9 +178,10 @@ it cannot claim a finite exact equalization event.
 ## Opt-in accurate integration
 
 `walk refine` uses `SimulateAccurate` and a separate implementation revision,
-`go-oracle.walk-refine/v0alpha2`. Revision 2 includes the corrected restriction
-temperature and small-Mach arithmetic. It reports estimated numerical errors and work
-alongside the thermodynamic evidence. Supply the relative tolerance and
+`go-oracle.walk-refine/v0alpha3`. Revision 3 adds controlled fixed-time
+inversion (`step.max_time_s > 0`) and active dry-flow similarity groups alongside
+the corrected restriction temperature, small-Mach arithmetic, estimated numerical
+errors, and work counters. Supply the relative tolerance and
 evaluation budget explicitly:
 
 ```sh
@@ -261,11 +262,12 @@ mass steps and 4097 samples. Exhausted work or unresolved numerical accuracy
 produces an explicit refusal, with work counters and no error estimates or
 convergence claim.
 
-Flowing cases support both closures, positive prescribed rest area, and either
-constant area or capped linear compliance. They require `step.max_time_s=0`.
-An authored positive time limit is explicitly unsupported by this method;
-controlled inversion to a prescribed time remains a future numerical gate.
-Zero-rest-area compliant discharge is also refused because its exact
+Flowing cases support both closures, positive prescribed rest area, either
+constant area or capped linear compliance, and both complete discharge
+(`step.max_time_s = 0`) and controlled fixed-time inversion
+(`step.max_time_s > 0`) via safeguarded Newton-bisection over the regularized
+quadrature coordinate.
+Zero-rest-area compliant discharge is still refused because its exact
 equalization time is infinite. Valid no-flow identities remain exact, including
 closed area or initially equal pressure.
 
@@ -331,6 +333,5 @@ Additional tests cover doubled area, preserved component fractions, finite
 integrals across extreme scales and subnormal source rates, exact no-flow,
 strict history and evaluation budgets, and explicit unresolved-tail refusal.
 
-Controlled fixed-time inversion, a rigorous error certificate, full trusted
-`RES-002`, a selected wall heat-transfer closure, RP-1 ratification, and
-empirical validation remain open.
+A rigorous interval-arithmetic error certificate, full trusted
+`RES-002` wall heat-transfer closure, and empirical validation remain open.

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blisspixel.github.io/fartapp/schemas/rp1-reference.v1.schema.json",
+  "title": "F.A.R.T. Lab Reference Pfft (ref:rp1:v1) Profile",
+  "type": "object",
+  "required": [
+    "schema",
+    "profile_id",
+    "profile_hash",
+    "record_kind",
+    "non_normative",
+    "si_constants",
+    "conventional_exterior",
+    "definition_source",
+    "uncertainty_budget",
+    "definition_comparison_vector",
+    "si_coordinates",
+    "nonclaims"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "fart.reference-pfft-profile/v1" },
+    "profile_id": { "const": "ref:rp1:v1" },
+    "profile_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "record_kind": { "const": "definition-event" },
+    "non_normative": { "const": true }
+  }
+}
