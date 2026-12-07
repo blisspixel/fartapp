@@ -415,6 +415,14 @@ Usage:
   fart update verify [--meta <tuf.json>]
 ";
 
+pub(super) const TUI: &str = "\
+2.0 Terminal Lab htop-style live instrument (fart-tui)
+
+Usage:
+  fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
+           [--height 8..120] [--ascii] [--screen-reader]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -450,6 +458,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("doctor")] => Some(DOCTOR),
         [Some("config")] | [Some("config"), _] => Some(CONFIG),
         [Some("update")] | [Some("update"), _] => Some(UPDATE),
+        [Some("tui")] => Some(TUI),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

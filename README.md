@@ -161,6 +161,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | doctor | no | yes | Rust CLI |
 | config | no | yes | Rust CLI |
 | update | no | yes | Rust CLI |
+| tui | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 
@@ -235,6 +236,7 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart field certify --rho 15 --points 7
 ./target/release/fart surrogate predict --pi 0.95 --gamma 1.4
 ./target/release/fart doctor
+./target/release/fart tui --scene rp1 --width 100 --height 24
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl

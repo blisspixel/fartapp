@@ -50,6 +50,7 @@ name = "fart-cli"
 version = "0.8.0-alpha.9"
 dependencies = [
  "fart-services",
+ "fart-tui",
  "serde_json",
  "serde_json_canonicalizer",
  "sha2",
@@ -76,6 +77,13 @@ dependencies = [
  "serde_json",
  "serde_json_canonicalizer",
  "sha2",
+]
+
+[[package]]
+name = "fart-tui"
+version = "0.8.0-alpha.9"
+dependencies = [
+ "fart-services",
 ]
 
 [[package]]

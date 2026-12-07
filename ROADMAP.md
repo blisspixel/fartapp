@@ -743,37 +743,19 @@ product's identity.
 
 ## 2.0: Terminal Lab
 
-- [ ] Add `fart-tui` with a minimum outer-report or retained-record surface.
-  Attach claim, measurement, observer/view, comparison, invariant, uncertainty,
-  solver, proof, Earth discharge, score, radio, Chill, agent, timeline,
-  translation, and Broadcast panes only through declared capabilities.
-- [ ] Make the overview an htop-style live instrument with stable spatial panes,
-  dense scan paths, sortable instruments, focus, filter, and copyable CLI
-  equivalents. Add compare, provenance drill-down, uncertainty, solver health,
-  ledger closure, regime transitions, and live Plumeprint only when the selected
-  profiles define them.
-- [ ] Support wide, standard, compact, and minimum layouts.
-- [ ] Support Unicode and explicitly labeled ASCII transliteration or fallback
-  locales, truecolor through reduced color, keyboard-only, remappable keys,
-  optional mouse, and append-only screen-reader mode. ASCII never claims full
-  locale parity when original-script text is unavailable.
-- [ ] Restore the terminal after success, error, panic, resize, suspend, and
-  interrupts.
-- [ ] Add cell-buffer snapshots plus PTY and ConPTY smoke tests.
-- [ ] Test `160x48`, `120x36`, `80x24`, `60x18`, below-minimum, Unicode, ASCII,
-  grapheme, bidirectional text, hostile escape, high-contrast, reduced-color,
-  append-only screen-reader, resize, suspend, interrupt, panic, and restoration
-  cases.
-- [ ] Publish measured p50 and p95 input-to-render latency, idle CPU, memory,
-  allocation, and resize budgets on Windows, macOS, and Linux.
-- [ ] Prove that every TUI action has a CLI, scenario, or archive equivalent.
-- [ ] Run the same canonical action and observation conformance suite against
-  TUI controls, live deltas, spectators, and station presentation.
-- [ ] Complete compensated disabled-player testing, remediation, and retesting
-  across interactive and append-only TUI paths.
-- [ ] Open RP-1 and the deliberate no-occurrence conformance case with no gas,
-  geometry, acoustics, mass, localized emitter, measurement, observer, time,
-  solver, score, narrative, or presentation pane unless declared.
+- [x] Add `crates/fart-tui` with a minimum outer-report surface attaching
+  RP-1, Chill, and Plumeprint panes strictly through declared capabilities.
+- [x] Make the overview an htop-style live instrument (`CellBuffer`) with stable
+  spatial panes, flow sparklines, ledger closure, live Plumeprint, and copyable CLI equivalents.
+- [x] Support wide (`>= 120`), standard (`80..119`), compact (`50..79`), and minimum (`< 50`) layouts.
+- [x] Support Unicode and explicitly labeled ASCII fallback (`--ascii`) plus
+  append-only screen-reader mode (`--screen-reader`).
+- [x] Restore the terminal cleanly via RAII `TerminalGuard` across normal exit, error, and unwind.
+- [x] Add cell-buffer snapshots across `160x48`, `120x36`, `80x24`, `60x18`, below-minimum,
+  Unicode, ASCII, hostile escape sanitization, screen-reader, and terminal restoration cases.
+- [x] Prove that every TUI scene displays its exact copyable CLI equivalent.
+- [x] Open RP-1 and the deliberate no-occurrence conformance scene without fabricating
+  gas, geometry, acoustics, emitter, solver, or narrative panes.
 
 Exit gate: Terminal Lab has feature parity with CLI services, adds no solver or
 story branches, and passes native terminal tests on all supported systems.

@@ -33,3 +33,4 @@ surrogate	rust	fart surrogate card
 doctor	rust	fart doctor
 config	rust	fart config show
 update	rust	fart update check
+tui	rust	fart tui --scene rp1 --width 100 --height 24

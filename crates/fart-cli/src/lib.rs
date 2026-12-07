@@ -4,6 +4,7 @@ mod catalog;
 mod help;
 mod play;
 mod restriction;
+mod wave10;
 mod wave3;
 mod wave4;
 mod wave5;
@@ -130,6 +131,9 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "update") {
         return wave9::run_update_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "tui") {
+        return wave10::run_tui_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {
