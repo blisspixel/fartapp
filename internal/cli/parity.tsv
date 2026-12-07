@@ -15,3 +15,4 @@ play	rust	fart play run testdata/play/reservoir-session.jsonl
 ask	rust	fart ask --dry-run inspect the Reference Pfft
 model	rust	fart model list
 capability	rust	fart capability inspect earth.continuum.si@v0alpha1
+archive	rust	fart archive inspect case.fart

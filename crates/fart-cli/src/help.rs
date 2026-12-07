@@ -16,6 +16,7 @@ Commands:
   ask          Compile prose into a dry-run proposal and receipt (--dry-run).
   model        List or inspect versioned models in the native registry.
   capability   Inspect law-context capabilities without Earth defaults.
+  archive      Capture, inspect, verify, replay, migrate, or export .fart.
   play         Run, replay, or reconstruct a bounded local experiment.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
@@ -257,6 +258,18 @@ Usage:
   fart capability inspect <id@version>
 ";
 
+pub(super) const ARCHIVE: &str = "\
+Certified .fart case archive (fart.archive/v1)
+
+Usage:
+  fart archive capture <case.json|-> --output <out.fart> [--policy witness-only|full-reconstruction] [--force]
+  fart archive inspect <file.fart|->
+  fart archive verify <file.fart|->
+  fart archive replay <file.fart|->
+  fart archive migrate <legacy.fartevidence|-> --output <out.fart>
+  fart archive export <in.fart|-> --output <privacy-safe.fart>
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -274,6 +287,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
             Some(MODEL)
         }
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
+        [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

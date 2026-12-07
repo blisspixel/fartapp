@@ -3,6 +3,7 @@
 //! The local experiment session is a narrow service candidate, not a general
 //! law capability boundary, ratified case identity, protocol server, or archive.
 
+pub mod archive;
 pub mod ask;
 pub mod capability;
 mod json;

@@ -143,6 +143,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | ask | no | yes | Rust CLI |
 | model | no | yes | Rust CLI |
 | capability | no | yes | Rust CLI |
+| archive | no | yes | Rust CLI |
 
 ![v0.7 reservoir report snapshot showing mixture state, transfers, assumptions, nonclaims, and balance claims](docs/media/readme/reservoir-predict-v0.7-current.svg)
 

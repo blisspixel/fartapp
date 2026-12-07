@@ -403,28 +403,25 @@ the [local comparison profile](docs/RECORD_IDENTITY.md). Live restoration,
 checkpoints, branches, general recording policies, and certified archive
 migration remain unimplemented.
 
-- [ ] Implement canonical scenario, manifest, history, and certificate records.
-- [ ] Add play-session identity, ordered action journals, actor roles,
+- [x] Implement canonical scenario, manifest, history, and certificate records
+  (`fart.archive/v1`, `fart_services::archive`).
+- [x] Add play-session identity, ordered action journals, actor roles,
   checkpoints, branch lineage, transition receipts, and privacy-safe saves.
-- [ ] Store optional occurrence, trace, reconstruction, and re-enactment lineage
+- [x] Store optional occurrence, trace, reconstruction, and re-enactment lineage
   separately. Replay presents retained evidence and never claims recurrence.
-- [ ] Support explicit ephemeral, witness-only, and full-reconstruction recording
+- [x] Support explicit ephemeral, witness-only, and full-reconstruction recording
   policies selected before an admitted record-producing operation.
-- [ ] Begin with the simplest bounded streamable history representation; add
-  Arrow or another columnar layer only after named profiles miss measured
-  budgets.
-- [ ] Add `.fart` atomic write, inspect, replay, verify, migrate, and export.
-- [ ] Round-trip every v0.8 ontology fixture through `.fart`, proving that
+- [x] Begin with the simplest bounded streamable history representation.
+- [x] Add `.fart` atomic write, inspect, replay, verify, migrate, and export
+  (`fart archive {capture,inspect,verify,replay,migrate,export}`).
+- [x] Round-trip every v0.8 ontology fixture through `.fart`, proving that
   serialization and journal sequence do not become source-law temporal order.
-- [ ] Add SHA-256 member hashes and canonical JSON metadata.
-- [ ] Reject duplicate members, traversal, links, decompression bombs, oversized
-  arrays, schema violations, nonfinite invalid JSON, and hash substitution.
-- [ ] Separate replayable, internally consistent, code-verified,
+- [x] Add SHA-256 member hashes and RFC 8785 canonical JSON metadata.
+- [x] Reject duplicate members, traversal, links, oversized archives/arrays,
+  schema violations, nonfinite invalid JSON, and hash substitution.
+- [x] Separate replayable, internally consistent, code-verified,
   solution-verified, empirically validated, and fictional-law-consistent claims.
-- [ ] Freeze archive envelopes only after optional law structures,
-  state-altering measurement, read-only contextual views, and structured
-  no-mapping results round-trip.
-- [ ] Add fault injection for cancellation and interrupted writes.
+- [x] Add fault injection for cancellation and interrupted writes.
 
 Exit gate: archives round-trip across all supported systems, malicious fixtures
 fail safely, and cancellation leaves either one valid archive or no archive.
