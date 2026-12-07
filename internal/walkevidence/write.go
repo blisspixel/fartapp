@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // WriteNew publishes a synced, complete archive without replacing any existing
@@ -22,6 +23,13 @@ func WriteNew(ctx context.Context, destination string, record Record) error {
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if destination == "" || strings.HasSuffix(destination, "/") || strings.HasSuffix(destination, string(os.PathSeparator)) {
+		return fmt.Errorf("%w: destination must name a file", ErrInvalidArchive)
+	}
+	base := filepath.Base(destination)
+	if base == "." || base == ".." || base == string(os.PathSeparator) {
+		return fmt.Errorf("%w: destination must name a file", ErrInvalidArchive)
 	}
 	path, err := filepath.Abs(destination)
 	if err != nil {

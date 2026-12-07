@@ -140,7 +140,9 @@ fn recovery(reason: &str) -> &'static str {
         }
         "input_too_large" => "Provide a request of at most 65,536 bytes.",
         "unsupported_schema" => "Use schema fart.reservoir-prediction-request/v0alpha1.",
-        "unsupported_model" => "Use continuum.rigid-calorically-perfect-ideal-mixture@v0alpha1.",
+        "unsupported_model_revision" => {
+            "Use continuum.rigid-calorically-perfect-ideal-mixture@v0alpha1."
+        }
         "unsupported_closure" => "Choose rigid-adiabatic or rigid-isothermal explicitly.",
         _ => {
             "Correct the indicated field; use 'fart help reservoir predict' for the input contract."

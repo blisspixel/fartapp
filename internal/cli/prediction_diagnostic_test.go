@@ -94,4 +94,14 @@ func TestPredictionDiagnosticFieldsAreBoundedAndEscaped(t *testing.T) {
 	if !strings.Contains(output.String(), `failed: "" "" at ""`) {
 		t.Fatal("empty diagnostic fields became ambiguous")
 	}
+	output.Reset()
+	writePredictionDiagnostic(&output, "walk sonify", "FART-E-SCHEMA-0001", "unsupported_schema", "/schema")
+	if !strings.Contains(output.String(), "walk sonify failed:") ||
+		!strings.Contains(output.String(), "'fartapp help walk sonify'") {
+		t.Fatalf("walk sonify diagnostic degraded: %q", output.String())
+	}
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"fartapp", "walk", "new", "--preset", "ordinary", "--format", "text"}, nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 {
+		t.Fatalf("walk new accepted --format text: code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
 }

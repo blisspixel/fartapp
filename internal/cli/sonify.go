@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -494,7 +495,13 @@ func playWAV(path string, stderr io.Writer) (string, int) {
 	if player == "" {
 		return "not-found", 0
 	}
-	command := exec.Command(player, path)
+	playPath := path
+	if abs, err := filepath.Abs(path); err == nil {
+		playPath = abs
+	} else if strings.HasPrefix(playPath, "-") {
+		playPath = "." + string(os.PathSeparator) + playPath
+	}
+	command := exec.Command(player, playPath)
 	command.Stdout = io.Discard
 	command.Stderr = io.Discard
 	if err := command.Run(); err != nil {
