@@ -1,0 +1,4 @@
+# actionlint v1.7.12 does not yet include the GA GitHub-hosted ubuntu-26.04 label.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

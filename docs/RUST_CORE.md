@@ -13,10 +13,10 @@ The broader Go CLI remains available through
 
 ## Build and use
 
-[rust-toolchain.toml](../rust-toolchain.toml) pins Rust 1.99.1 and the minimal
+[rust-toolchain.toml](../rust-toolchain.toml) pins Rust 1.100.1 and the minimal
 toolchain with Clippy, rustfmt, and LLVM tools. The workspace uses edition 2024.
-Rust 1.99.1 is the current stable release;
-see the [official release announcement](https://blog.rust-lang.org/2026/10/15/Rust-1.99.1/)
+Rust 1.100.1 is the current stable release;
+see the [official release announcement](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/)
 and [edition guide](https://doc.rust-lang.org/edition-guide/rust-2024/index.html).
 
 Run these commands from the repository root with Rustup and the platform's Rust
@@ -295,9 +295,9 @@ disables their default features at the workspace declaration:
 | Direct dependency | Version | Explicit workspace features |
 | --- | --- | --- |
 | `serde` | 1.0.229 | `std` |
-| `serde_json` | 1.0.151 | `std`, `float_roundtrip` |
-| `serde_json_canonicalizer` | 0.3.2 | None |
-| `sha2` | 0.11.0 | None |
+| `serde_json` | 1.0.157 | `std`, `float_roundtrip` |
+| `serde_json_canonicalizer` | 0.4.1 | None |
+| `sha2` | 0.11.1 | None |
 
 Canonicalization enables the transitive `default` feature of `serde` and
 `serde_json`; each of those defaults enables only `std` at the pinned version.
@@ -315,13 +315,13 @@ for the ARM64 Linux and Apple CPU-detection paths:
 | --- | --- | --- |
 | `serde` | 1.0.229 | Serialization and deserialization interfaces |
 | `serde_core` | 1.0.229 | Shared trait implementations, with `std` and `result` |
-| `serde_json` | 1.0.151 | JSON parsing and rendering, with binary64 round-trip parsing |
+| `serde_json` | 1.0.157 | JSON parsing and rendering, with binary64 round-trip parsing |
 | `itoa` | 1.0.18 | Integer formatting |
 | `memchr` | 2.8.3 | Byte searching |
 | `zmij` | 1.0.23 | Floating-point formatting |
-| `serde_json_canonicalizer` | 0.3.2 | RFC 8785 serialization of strict, owned JSON values |
+| `serde_json_canonicalizer` | 0.4.1 | RFC 8785 serialization of strict, owned JSON values |
 | `ryu-js` | 1.0.3 | ECMAScript-compatible number serialization for canonicalization |
-| `sha2` | 0.11.0 | SHA-256 fingerprints |
+| `sha2` | 0.11.1 | SHA-256 fingerprints |
 | `cfg-if` | 1.0.4 | Compile-time platform selection |
 | `cpufeatures` | 0.3.1 | Platform CPU-feature detection for SHA-256 |
 | `digest` | 0.11.3 | Digest interfaces, with `default` and `block-api` |

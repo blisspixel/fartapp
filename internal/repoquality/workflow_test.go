@@ -3,6 +3,7 @@ package repoquality
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -27,12 +28,20 @@ func TestDependencyAuditMatchesCIAndLeavesRequiredChecks(t *testing.T) {
 		"go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...",
 		"cargo install --locked --version 0.20.2 cargo-deny",
 		"cargo deny --locked check",
-		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-		"actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
-		"actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
 	} {
 		if !strings.Contains(ciText, command) || !strings.Contains(auditText, command) {
 			t.Fatalf("command %q is not shared by CI and the scheduled audit", command)
+		}
+	}
+	for _, action := range []string{
+		"actions/checkout",
+		"actions/setup-node",
+		"actions/setup-go",
+	} {
+		ciPin := singlePinnedAction(t, "ci.yml", ciText, action)
+		auditPin := singlePinnedAction(t, "dependency-audit.yml", auditText, action)
+		if ciPin != auditPin {
+			t.Fatalf("action %s pin mismatch: ci.yml=%s dependency-audit.yml=%s", action, ciPin, auditPin)
 		}
 	}
 	for _, piece := range []string{
@@ -67,4 +76,24 @@ func TestDependencyAuditMatchesCIAndLeavesRequiredChecks(t *testing.T) {
 			t.Fatalf("audit workflow reuses required context %s", name)
 		}
 	}
+}
+
+func singlePinnedAction(t *testing.T, workflow, text, action string) string {
+	t.Helper()
+	pattern := regexp.MustCompile(`uses:\s+` + regexp.QuoteMeta(action) + `@([^\s#]+)`)
+	matches := pattern.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		t.Fatalf("%s does not reference %s", workflow, action)
+	}
+	shaPattern := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	pin := matches[0][1]
+	if !shaPattern.MatchString(pin) {
+		t.Fatalf("%s pins %s to non-SHA ref %q", workflow, action, pin)
+	}
+	for _, match := range matches[1:] {
+		if match[1] != pin {
+			t.Fatalf("%s uses inconsistent pins for %s: %q vs %q", workflow, action, pin, match[1])
+		}
+	}
+	return pin
 }
