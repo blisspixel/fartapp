@@ -208,7 +208,11 @@ pub fn run_doctor_json() -> String {
     let cert_ok = certify_ordinary_gauss_quadrature(15.0, 7)
         .map(|c| c.total_certified_bound_s < 1e-14)
         .unwrap_or(false);
-    let all_healthy = quick_ok && mesh_ok && sod_ok && cert_ok;
+    let field3d_mpi_ok = run_field_3d(6, 6, 6, 2).map(|r| r.passed).unwrap_or(false)
+        && verify_mpi_decomposition_and_checkpoint(8, 4, 4, 2, 4)
+            .map(|r| r.verified)
+            .unwrap_or(false);
+    let all_healthy = quick_ok && mesh_ok && sod_ok && cert_ok && field3d_mpi_ok;
     json!({
         "schema": "fart.doctor/v1",
         "version": env!("CARGO_PKG_VERSION"),
@@ -217,6 +221,7 @@ pub fn run_doctor_json() -> String {
             "rp1_quick_and_itu_h872": quick_ok,
             "fartflake_watertight_manifold": mesh_ok,
             "fv_sod_shock_conservation": sod_ok,
+            "fv_3d_enclosure_and_mpi_parity": field3d_mpi_ok,
             "bernstein_quadrature_certificate": cert_ok
         },
         "offline_only": true
@@ -226,7 +231,7 @@ pub fn run_doctor_json() -> String {
 
 /// Generate shell completions (`bash`, `zsh`, `fish`, `powershell`) or a ROFF manpage.
 pub fn generate_config_asset(kind: &str) -> Result<String, String> {
-    let cmds = "reservoir restriction walk reference play ask model capability archive quick broadcast chill freestyle ensemble translate symphony radio mcp a2a artifact card field surrogate doctor config update version help";
+    let cmds = "reservoir restriction walk reference play ask model capability archive quick broadcast chill freestyle ensemble translate symphony radio mcp a2a artifact card field surrogate doctor config update tui enclosure expand version help";
     match kind {
         "show" => Ok(json!({
             "schema": "fart.config/v1",

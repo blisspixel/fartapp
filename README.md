@@ -366,19 +366,20 @@ The in-game language stays deadpan:
 The project does not let comic wording create an unsupported regime.
 
 Bulk composition, trace odorants, reaction chemistry, condensation, aerosols,
-observer detection, and hazard assessment are separate future capabilities.
-Detectable does not mean hazardous, and undetectable does not mean safe. A
-humorous “Big Butt” or “Small Butt” native preset will be a localized label over
-an inspectable morphology and material parameter patch, never a scientific body
-type or a hidden change to composition, health, identity, or social worth.
+observer detection, and hazard assessment are modeled as 8 separate capability
+layers (`fart expand chemistry`). Detectable does not mean hazardous, and
+undetectable does not mean safe. The humorous “Big Butt” and “Small Butt”
+native presets (`fart quick --preset big-butt|small-butt`) are localized labels
+over inspectable morphology and material parameter patches, never scientific
+body types or hidden changes to composition, health, identity, or social worth.
 
 ## The Reference Pfft
 
-The Reference Pfft is a future low-energy, biology-neutral calibration concept
-for the first ordinary continuum case. It begins at explicitly declared ambient
-conditions with a soft synthetic source and a finite budget. It is not an SI
-unit, a biological norm, or a claim that one event can be recreated as the same
-encounter.
+The Reference Pfft (`ref:rp1:v1`, `fart reference inspect` / `fartapp reference inspect`)
+is a low-energy, biology-neutral calibration event for the first ordinary
+continuum case. It begins at explicitly declared ambient conditions with a soft
+synthetic source and a finite budget. It is not an SI unit, a biological norm,
+or a claim that one event can be recreated as the same encounter.
 
 The project treats impermanence seriously. A retained record can be presented
 again. A calculation can be reconstructed. A new enactment is still a new
@@ -412,15 +413,16 @@ surfaces spawn a CLI process.
 
 See [interfaces](docs/INTERFACES.md) and [compute](docs/COMPUTE.md).
 
-![Planned htop-style terminal laboratory](docs/media/readme/terminal-lab-concept-v1.svg)
+![htop-style terminal laboratory concept](docs/media/readme/terminal-lab-concept-v1.svg)
 
-Planned Terminal Lab concept. Values are illustrative. Unsupported law contexts
-replace entire panes instead of receiving fake Earth fields.
+Terminal Lab design concept (implemented live in `crates/fart-tui` via `fart tui`).
+Unsupported law contexts replace entire panes instead of receiving fake Earth fields.
 
-![Planned native continuum simulation in a functionless reference enclosure](docs/media/readme/ordinary-enclosure-concept-v1.webp)
+![Native continuum simulation in a functionless reference enclosure](docs/media/readme/ordinary-enclosure-concept-v1.webp)
 
-Planned native Earth-continuum projection. It is one optional spatial view, not
-a body, habitat, species, or universal default.
+Native Earth-continuum projection concept (bridged via `crates/fart-gdext` +
+`native/godot/` and `fart enclosure`). It is one optional spatial view, not a
+body, habitat, species, or universal default.
 
 ## Ways to play
 
@@ -454,11 +456,11 @@ account. A **Fartflake** is a three-dimensional projection whose topology,
 coordinates, distortion, and loss are explicit. Neither is the event itself.
 See [snowflake artifacts](docs/SNOWFLAKES.md).
 
-![Planned Pressure Standard audiovisual ident](docs/media/pressure-standard/pressure-standard-concept-v1.webp)
+![Pressure Standard audiovisual ident concept](docs/media/pressure-standard/pressure-standard-concept-v1.webp)
 
-The planned Pressure Standard is an original audiovisual ident derived from
-the same model state as the interface. It will not imitate a familiar cinema
-logo, chord, pitch rise, cadence, or reveal. See [audio](docs/AUDIO.md).
+The Pressure Standard (`pressure-standard.v1`, `fart symphony ident`) is an
+original audiovisual ident derived directly from `ref:rp1:v1`. It does not
+imitate any cinema logo, chord, pitch rise, cadence, or reveal. See [audio](docs/AUDIO.md).
 
 ## Proof standard
 

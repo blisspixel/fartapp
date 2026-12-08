@@ -123,3 +123,24 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
         assert_ne!(run_cli(&bad).0, 0, "expected failure for {bad:?}");
     }
 }
+
+#[test]
+fn root_help_and_completions_list_every_rust_command_in_parity_tsv() {
+    let parity = std::fs::read_to_string("../../internal/cli/parity.tsv").expect("parity.tsv");
+    let (_, root_help, _) = run_cli(&["--help"]);
+    let (_, bash_comp, _) = run_cli(&["config", "bash"]);
+    for line in parity.lines().skip(1) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() >= 3 && cols[2] == "yes" {
+            let cmd = cols[0];
+            assert!(
+                root_help.contains(&format!("  {cmd} ")),
+                "root help missing Rust command `{cmd}`"
+            );
+            assert!(
+                bash_comp.contains(cmd),
+                "shell completions missing Rust command `{cmd}`"
+            );
+        }
+    }
+}

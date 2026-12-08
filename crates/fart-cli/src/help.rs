@@ -8,16 +8,40 @@ Usage:
   fart <intensity>
   fart help [command]
 
-Commands:
+Core physics & metrology:
   reservoir    Predict an explicit analytical SI endpoint.
   restriction  Predict flow or integrate a prescribed area history.
   walk         Simulate or refine coupled reservoir-restriction blowdown.
   reference    Inspect the biology-neutral Reference Pfft (ref:rp1:v1).
-  ask          Compile prose into a dry-run proposal and receipt (--dry-run).
-  model        List or inspect versioned models in the native registry.
+  field        Run verified 1D/axisymmetric/3D/MPI FV benchmarks & quadrature certs.
+  surrogate    Inspect or query the bounded ML surrogate (17-field card + OOD gate).
+  model        List, inspect, or compare versioned models in the native registry.
   capability   Inspect law-context capabilities without Earth defaults.
-  archive      Capture, inspect, verify, replay, migrate, or export .fart.
+  expand       Run multiphase, 8-layer chemistry, extreme-regime, G5 & Apocalypse packs.
+
+Play, worlds, sound & artifacts:
+  quick        Run ordinary ref:rp1:v1 acoustics, ITU-T H.872 audio, and presets.
+  broadcast    Generate seeded .fartshow episodes across 7 reviewed locale packs.
+  chill        Stream calm, scoreless offline Lab worlds.
+  freestyle    Sweep parameters or run Everyday & Wind Tunnel challenges.
+  ensemble     Plan or run 7-class ensembles and the Forecast Desk.
+  translate    Run semantic Pi-group checks and the Pareto Interpretation Council.
+  symphony     Synthesize pressure-standard.v1 ident and Symphony scores.
+  radio        Tune 100% offline deterministic procedural radio stations.
+  artifact     Generate 2D Plumeprints and 3D watertight manifold Fartflakes.
+  card         Export privacy-linted Witness, Ledger, Boundary, and Postcard SVGs.
+
+Sessions, archives, agents & surfaces:
   play         Run, replay, or reconstruct a bounded local experiment.
+  archive      Capture, inspect, verify, replay, migrate, or export .fart archives.
+  ask          Compile prose into a dry-run proposal and receipt (--dry-run).
+  mcp          Expose the MCP 2026-07-28 stdio JSON-RPC adapter.
+  a2a          Inspect the A2A 1.0 Agent Card, tasks, and read-only spectator view.
+  tui          Launch the 2.0 htop-style Terminal Lab (fart-tui).
+  enclosure    Inspect or automate the 3.0 Native Reference Enclosure (fart-gdext).
+  doctor       Run offline Lab self-diagnosis and Explorer/Lab/Research views.
+  config       Show config provenance or generate shell completions & ROFF manpage.
+  update       Run offline TUF anti-rollback update verification.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
 
@@ -26,11 +50,12 @@ assurance, quickplay, and completion. Exit status 2 names that CLI.
 
 Start here:
   fart 3
+  fart quick --preset reference
   fart help reservoir predict
   fart help play run
 
 The permanent toy accepts an integer from 1 to 5.
-This experimental build provides no protocol server or empirical validation.
+No empirical biological validation is claimed.
 ";
 
 pub(super) const RESERVOIR: &str = "\
