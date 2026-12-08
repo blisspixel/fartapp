@@ -19,7 +19,7 @@ pub(super) fn run_enclosure_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::ENCLOSURE.as_bytes(), stdout, stderr);
     }
     let op = args[0].to_str().unwrap_or("");
@@ -79,7 +79,7 @@ pub(super) fn run_expand_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::EXPAND.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {

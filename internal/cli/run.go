@@ -49,7 +49,10 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) >= 2 && args[1] == "reference" {
 		return runReference(args[2:], stdout, stderr)
 	}
-	if len(args) >= 2 && (args[1] == "version" || args[1] == "--version") {
+	if len(args) >= 2 && (args[1] == "version" || args[1] == "--version" || args[1] == "-V") {
+		if len(args) == 3 && (args[2] == "-h" || args[2] == "--help") {
+			return writeText(stdout, stderr, versionHelp)
+		}
 		if len(args) != 2 {
 			writeDiagnostic(stderr, "usage: fartapp version\n")
 			return 1

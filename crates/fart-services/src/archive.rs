@@ -372,16 +372,26 @@ impl FartArchive {
                 return Err(ArchiveError::InvalidSchema("unknown_lineage_field"));
             }
         }
+        let valid_lineage_text = |s: &str| {
+            s.len() <= 128
+                && !s.chars().any(|c| {
+                    c.is_control()
+                        || matches!(
+                            c as u32,
+                            0x200E | 0x200F | 0x061C | 0x202A..=0x202E | 0x2066..=0x2069
+                        )
+                })
+        };
         let opt_str = |k: &str| match lin_obj.get(k) {
             None | Some(Value::Null) => Ok(None),
-            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(Value::String(s)) if valid_lineage_text(s) => Ok(Some(s.clone())),
             Some(_) => Err(ArchiveError::InvalidSchema("invalid_lineage_field_type")),
         };
         let lineage = ArchiveLineage {
             record_id: lin_obj
                 .get("record_id")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && valid_lineage_text(s))
                 .ok_or(ArchiveError::InvalidSchema("missing_record_id"))?
                 .to_owned(),
             occurrence_id: opt_str("occurrence_id")?,
@@ -566,10 +576,8 @@ impl FartArchive {
         }
         let bytes = self.to_canonical_bytes()?;
         let pid = std::process::id();
-        let seq = ARCHIVE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let prefix: String = self.archive_digest.chars().take(12).collect();
-        let temp_name = format!(".fart-{pid}-{seq}-{prefix}.tmp");
-        let temp_path = parent.join(temp_name);
+        let mut temp_path = parent.join(".fart-tmp");
         let mut created = false;
         let write_result = (|| -> Result<(), ArchiveError> {
             let mut opts = OpenOptions::new();
@@ -579,10 +587,28 @@ impl FartArchive {
                 use std::os::unix::fs::OpenOptionsExt;
                 opts.mode(0o600);
             }
-            let mut file: File = opts
-                .open(&temp_path)
-                .map_err(|e| ArchiveError::Io(e.to_string()))?;
-            created = true;
+            let mut file: Option<File> = None;
+            for _ in 0..16 {
+                let seq = ARCHIVE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.subsec_nanos())
+                    .unwrap_or(0);
+                let temp_name = format!(".fart-{pid}-{seq}-{nanos:09x}-{prefix}.tmp");
+                temp_path = parent.join(temp_name);
+                match opts.open(&temp_path) {
+                    Ok(f) => {
+                        file = Some(f);
+                        created = true;
+                        break;
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => return Err(ArchiveError::Io(e.to_string())),
+                }
+            }
+            let mut file = file.ok_or_else(|| {
+                ArchiveError::Io("failed to allocate unique temporary archive path".to_owned())
+            })?;
             if cancelled() {
                 return Err(ArchiveError::Cancelled);
             }
@@ -770,7 +796,7 @@ pub fn migrate_legacy_evidence(bytes: &[u8]) -> Result<FartArchive, ArchiveError
             journal_order_is_software_only: true,
         },
         ClaimSeparation {
-            replayable: true,
+            replayable: false,
             internally_consistent: false,
             code_verified: false,
             solution_verified: false,

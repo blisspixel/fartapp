@@ -235,6 +235,10 @@ func invertAccurateTime(
 	if timeTol < minTol {
 		timeTol = minTol
 	}
+	effTol := math.Min(timeTol, 0.25*remaining)
+	if minRemTol := 64 * eps * remaining; effTol < minRemTol {
+		effTol = minRemTol
+	}
 	lo, hi := lower, upper
 	loTime := fullTime
 	var accVal, accErr [3]accumulator
@@ -243,7 +247,7 @@ func invertAccurateTime(
 			break
 		}
 		need := remaining - accVal[0].value()
-		if need <= timeTol {
+		if hi < upper && need <= effTol {
 			break
 		}
 		if quadrature.evidence.Evaluations >= quadrature.options.MaxEvaluations {
@@ -273,22 +277,14 @@ func invertAccurateTime(
 				accErr[index].add(segErr[index])
 			}
 			hi = zTry
-			if remaining-accVal[0].value() <= timeTol {
+			if remaining-accVal[0].value() <= effTol {
 				break
 			}
 		} else {
-			if candTime-remaining <= timeTol {
-				for index := range seg {
-					accVal[index].add(seg[index])
-					accErr[index].add(segErr[index])
-				}
-				hi = zTry
-				break
-			}
 			lo = zTry
 			loTime = candTime
 		}
-		if loTime-accVal[0].value() <= timeTol {
+		if hi < upper && loTime-accVal[0].value() <= effTol {
 			break
 		}
 	}

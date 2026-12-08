@@ -223,7 +223,7 @@ pub fn evolve_euler_1d(
         min_p = min_p.min(p);
     }
 
-    while t < t_end - 1e-12 && steps < 4000 {
+    while t < t_end * (1.0 - 1e-12) && steps < 4000 {
         let mut max_speed = 1e-6_f64;
         for cell in &state {
             if !(cell.rho.is_finite()

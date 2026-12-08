@@ -213,7 +213,7 @@ pub fn build_plumeprint(preset: AcousticPreset) -> Result<PlumeprintArtifact, St
         "#58D6D0"
     };
     let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\" role=\"img\" aria-label=\"{alt}\">\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\" viewBox=\"0 0 200 200\" role=\"img\" aria-label=\"{alt}\">\
 <title>Plumeprint {id}</title>\
 <rect width=\"200\" height=\"200\" fill=\"#0B0F12\"/>\
 <g stroke=\"#1E293B\" stroke-width=\"0.75\" fill=\"none\">\
@@ -524,7 +524,8 @@ pub fn export_orthographic_svg(mesh: &FartflakeMesh) -> String {
         "OPEN"
     };
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\" role=\"img\" aria-label=\"{}\">\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"200\" viewBox=\"0 0 400 200\" role=\"img\" aria-label=\"{}\">\
+<title>Fartflake Orthographic Projection</title>\
 <rect width=\"400\" height=\"200\" fill=\"#0B0F12\"/>\
 <line x1=\"200\" y1=\"16\" x2=\"200\" y2=\"178\" stroke=\"#34414A\" stroke-width=\"1\"/>\
 <text x=\"12\" y=\"14\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"9\">TOP (XY)</text>\
@@ -629,7 +630,8 @@ pub fn render_export_card(
         subtitle
     );
     let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 240\" role=\"img\" aria-label=\"{alt}\">\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"240\" viewBox=\"0 0 640 240\" role=\"img\" aria-label=\"{alt}\">\
+<title>F.A.R.T. Lab - {title_label}</title>\
 <rect width=\"640\" height=\"240\" rx=\"12\" fill=\"#0B0F12\" stroke=\"#34414A\" stroke-width=\"1.5\"/>\
 <rect x=\"0\" y=\"0\" width=\"8\" height=\"240\" rx=\"4\" fill=\"{accent}\"/>\
 <text x=\"32\" y=\"48\" fill=\"#F2EEE6\" font-family=\"monospace\" font-size=\"21\" font-weight=\"bold\">F.A.R.T. Lab — {title_label}</text>\
@@ -802,12 +804,8 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let dig = sha256_hex(bytes);
-    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(
-        ".fart-art-{}-{seq}-{}.tmp",
-        std::process::id(),
-        &dig[..12]
-    ));
+    let pid = std::process::id();
+    let mut tmp = parent.join(".fart-art-tmp");
     let mut created = false;
     let res = (|| -> Result<(), String> {
         let mut opts = OpenOptions::new();
@@ -817,8 +815,29 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
         }
-        let mut f = opts.open(&tmp).map_err(|e| e.to_string())?;
-        created = true;
+        let mut f_opt = None;
+        for _ in 0..16 {
+            let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.subsec_nanos())
+                .unwrap_or(0);
+            tmp = parent.join(format!(
+                ".fart-art-{pid}-{seq}-{nanos:09x}-{}.tmp",
+                &dig[..12]
+            ));
+            match opts.open(&tmp) {
+                Ok(f) => {
+                    f_opt = Some(f);
+                    created = true;
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        let mut f =
+            f_opt.ok_or_else(|| "failed to allocate unique temporary artifact path".to_owned())?;
         f.write_all(bytes).map_err(|e| e.to_string())?;
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);

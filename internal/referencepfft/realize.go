@@ -116,7 +116,12 @@ func Realize(nonceHex string) (Realization, error) {
 	}
 	// Ensure realization stays strictly in the positive-overpressure low-energy regime
 	// (cannot silently enter a laboratory high-pressure or adverse-pressure regime).
-	minMassScale := (realizedAmbientPa * 1.002) / (profile.Exterior.AmbientPressurePa * 1.00918)
+	defPressure := 0.0
+	for _, c := range profile.Source.Components {
+		defPressure += c.MassKg * c.SpecificGasConstantJPerKgK * profile.Source.TemperatureK / profile.Source.VolumeM3
+	}
+	tempRatio := realizedSource.TemperatureK / profile.Source.TemperatureK
+	minMassScale := (realizedAmbientPa * 1.002) / (defPressure * tempRatio)
 	if mPerturb < minMassScale {
 		for i := range realizedSource.Components {
 			realizedSource.Components[i].MassKg = profile.Source.Components[i].MassKg * minMassScale
@@ -223,7 +228,7 @@ func Trace(quantity string) (TraceReport, error) {
 		}
 	}
 	if matched == nil {
-		return TraceReport{}, fmt.Errorf("%w: %s", ErrUnknownQuantity, quantity)
+		return TraceReport{}, fmt.Errorf("%w: %+q", ErrUnknownQuantity, quantity)
 	}
 	chain := []TraceLink{
 		{

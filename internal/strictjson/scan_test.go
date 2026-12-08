@@ -78,3 +78,19 @@ func FuzzInspect(f *testing.F) {
 		}
 	})
 }
+
+func TestInspectNodeLimitAndLazyPointer(t *testing.T) {
+	t.Parallel()
+
+	issue := Inspect([]byte(`[1,2,3,4,5,6]`), Limits{
+		MaximumDepth:           8,
+		MaximumMemberNameBytes: 64,
+		MaximumNodes:           4,
+	})
+	if issue == nil || issue.Kind != NodeLimitExceeded {
+		t.Fatalf("expected NodeLimitExceeded, got %#v", issue)
+	}
+	if issue.Path != "/3" {
+		t.Fatalf("expected error path /3, got %q", issue.Path)
+	}
+}

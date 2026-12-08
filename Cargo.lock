@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "fart-cli"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 dependencies = [
  "fart-gdext",
  "fart-services",
@@ -59,25 +59,25 @@ dependencies = [
 
 [[package]]
 name = "fart-core"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 dependencies = [
  "fart-domain",
 ]
 
 [[package]]
 name = "fart-domain"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 
 [[package]]
 name = "fart-gdext"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 dependencies = [
  "fart-services",
 ]
 
 [[package]]
 name = "fart-services"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 dependencies = [
  "fart-core",
  "fart-domain",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "fart-tui"
-version = "0.9.0-rc.1"
+version = "0.9.0-rc.2"
 dependencies = [
  "fart-services",
 ]

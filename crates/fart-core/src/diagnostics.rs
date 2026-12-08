@@ -182,7 +182,10 @@ pub fn compute_physical_milestones(
 
     let rest_area = cfg.area_law().prescribed_area().get();
     let compliance = cfg.area_law().compliance().get();
-    let zero_rest_t999 = if rest_area == 0.0 && compliance > 0.0 {
+    let zero_rest_t999 = if rest_area == 0.0
+        && compliance > 0.0
+        && cfg.area_law().maximum().get() > 0.0
+    {
         let kappa = match cfg.closure() {
             Closure::RigidIsothermal => {
                 summary.gas_constant * summary.temperature_k / summary.volume_m3

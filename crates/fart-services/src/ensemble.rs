@@ -495,14 +495,18 @@ impl FreestyleReport {
 /// Compare two registered models from `built_in_models()` side by side.
 pub fn compare_models_json(model_a: &str, model_b: &str) -> Result<String, String> {
     let models = built_in_models();
-    let a = models
-        .iter()
-        .find(|m| m.id == model_a)
-        .ok_or_else(|| format!("unknown model: {model_a}"))?;
-    let b = models
-        .iter()
-        .find(|m| m.id == model_b)
-        .ok_or_else(|| format!("unknown model: {model_b}"))?;
+    let a = models.iter().find(|m| m.id == model_a).ok_or_else(|| {
+        format!(
+            "unknown model: {:?}",
+            model_a.chars().take(64).collect::<String>()
+        )
+    })?;
+    let b = models.iter().find(|m| m.id == model_b).ok_or_else(|| {
+        format!(
+            "unknown model: {:?}",
+            model_b.chars().take(64).collect::<String>()
+        )
+    })?;
     let a_set: BTreeSet<&str> = a.observables.iter().copied().collect();
     let b_set: BTreeSet<&str> = b.observables.iter().copied().collect();
     let shared_observables: Vec<&str> = a_set.intersection(&b_set).copied().collect();

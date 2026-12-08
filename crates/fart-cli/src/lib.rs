@@ -48,8 +48,17 @@ pub fn run(
     if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
         return output(help::ROOT.as_bytes(), stdout, stderr);
     }
-    if args.len() == 1 && matches!(args[0].to_str(), Some("version" | "--version")) {
-        return output(version_line().as_bytes(), stdout, stderr);
+    if args
+        .first()
+        .is_some_and(|a| matches!(a.to_str(), Some("version" | "--version" | "-V")))
+    {
+        if args.len() == 1 {
+            return output(version_line().as_bytes(), stdout, stderr);
+        }
+        if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {
+            return output(help::VERSION.as_bytes(), stdout, stderr);
+        }
+        return diagnostic(stderr, "usage: fart version\n");
     }
     if args.first().is_some_and(|arg| arg == "help") {
         return if let Some(text) = help::topic(&args[1..]) {
@@ -227,6 +236,15 @@ pub fn run(
     )
 }
 
+pub(crate) fn has_help_flag(args: &[OsString]) -> bool {
+    args.iter()
+        .any(|a| matches!(a.to_str(), Some("-h" | "--help")))
+}
+
+pub(crate) fn is_valid_output_path(path: &OsStr) -> bool {
+    !path.is_empty() && !path.to_str().is_some_and(|s| s.starts_with('-'))
+}
+
 fn version_line() -> String {
     let commit = option_env!("FART_COMMIT").unwrap_or("unknown");
     format!("fart v{} commit {commit}\n", env!("CARGO_PKG_VERSION"))
@@ -261,6 +279,19 @@ fn options(args: &[OsString], play_run: bool) -> Result<Options<'_>, &'static st
                 Some("json") if !play_run => Format::Json,
                 Some("jsonl") if play_run => Format::Jsonl,
                 Some("transcript") if play_run => Format::Transcript,
+                _ if play_run => return Err("--format requires text, jsonl, or transcript\n"),
+                _ => return Err("--format requires text or json\n"),
+            };
+        } else if flags && let Some(v) = arg.to_str().and_then(|s| s.strip_prefix("--format=")) {
+            if format_seen {
+                return Err("--format may be specified only once\n");
+            }
+            format_seen = true;
+            result.format = match v {
+                "text" => Format::Text,
+                "json" if !play_run => Format::Json,
+                "jsonl" if play_run => Format::Jsonl,
+                "transcript" if play_run => Format::Transcript,
                 _ if play_run => return Err("--format requires text, jsonl, or transcript\n"),
                 _ => return Err("--format requires text or json\n"),
             };

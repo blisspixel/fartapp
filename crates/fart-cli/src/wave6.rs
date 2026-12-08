@@ -65,8 +65,12 @@ pub(super) fn run_broadcast_cmd(
                 .to_owned();
         } else if a == "--output" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
-                return diagnostic(stderr, "--output requires a file path\n");
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
+                return diagnostic(stderr, "--output requires a valid file path\n");
             };
             out_path = Some(p);
         } else if a == "--force" {
@@ -85,7 +89,7 @@ pub(super) fn run_broadcast_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart broadcast [--seed <hex|u64>] [--locale en|fr|ar|ja|ko] [--output ep.fartshow] [--force] [--format text|json]\n",
+                "usage: fart broadcast [--seed <hex|u64>] [--enactment n] [--locale en|fr|es|ja|ar|pseudo-expand|pseudo-bidi] [--output ep.fartshow] [--force] [--format text|json]\n",
             );
         }
         i += 1;
@@ -266,7 +270,12 @@ pub(super) fn run_ensemble_cmd(
             let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
             match EnsembleClass::parse(raw) {
                 Some(c) => class = c,
-                None => return diagnostic(stderr, "invalid --class for ensemble\n"),
+                None => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --class; use initial-condition, parameter, stochastic-closure, numerical, structural, learned, or multi-model\n",
+                    );
+                }
             }
         } else if a == "--members" {
             i += 1;
@@ -302,6 +311,26 @@ pub(super) fn run_ensemble_cmd(
         }
         i += 1;
     }
+    if op == "plan" {
+        let body = if as_json {
+            format!(
+                "{{\"schema\":\"fart.ensemble-plan/v1\",\"operation\":\"plan\",\"class\":\"{}\",\"members\":{},\"seed\":\"{}\",\"disjoint_envelopes\":{},\"executed\":false}}\n",
+                class.as_str(),
+                members,
+                seed.to_hex(),
+                disjoint
+            )
+        } else {
+            format!(
+                "F.A.R.T. Lab Ensemble Plan ({}, {} members)\n  Seed: {}\n  Disjoint envelopes: {}\n  Status: planned (dry-run; use `fart ensemble run` to execute)\n",
+                class.as_str(),
+                members,
+                &seed.to_hex()[..16],
+                disjoint
+            )
+        };
+        return output(body.as_bytes(), stdout, stderr);
+    }
     let rep = run_ensemble(
         class,
         members,
@@ -309,7 +338,36 @@ pub(super) fn run_ensemble_cmd(
         ProbabilitySemantics::undeclared(),
         disjoint,
     );
-    let body = if as_json {
+    let body = if op == "inspect" {
+        if as_json {
+            format!(
+                "{{\"schema\":\"fart.ensemble-inspect/v1\",\"operation\":\"inspect\",\"class\":\"{}\",\"members\":{},\"shared_observables\":{},\"forecast_desk_status\":\"{}\",\"elapsed_spread_s\":{},\"disagreement_s\":{}}}\n",
+                class.as_str(),
+                rep.members.len(),
+                rep.shared_observables.len(),
+                rep.forecast_desk_status,
+                rep.elapsed_spread_s
+                    .map(|s| format!("[{},{},{}]", s[0], s[1], s[2]))
+                    .unwrap_or_else(|| "null".to_owned()),
+                rep.disagreement_s
+                    .map(|d| d.to_string())
+                    .unwrap_or_else(|| "null".to_owned())
+            )
+        } else {
+            let spread = rep
+                .elapsed_spread_s
+                .map(|s| format!("[{:.6}, {:.6}, {:.6}] s", s[0], s[1], s[2]))
+                .unwrap_or_else(|| "none (disjoint observables)".to_owned());
+            format!(
+                "F.A.R.T. Lab Forecast Desk Inspect ({}, {} members)\n  Forecast desk: {}\n  Shared observables: {}\n  Elapsed spread: {}\n",
+                class.as_str(),
+                rep.members.len(),
+                rep.forecast_desk_status,
+                rep.shared_observables.len(),
+                spread
+            )
+        }
+    } else if as_json {
         format!("{}\n", rep.to_json())
     } else {
         rep.to_text()

@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 pub(super) const ROOT: &str = "\
-F.A.R.T. Lab native Rust CLI (v0.9.0-rc.1)
+F.A.R.T. Lab native Rust CLI (v0.9.0-rc.2)
 
 Usage:
   fart <command> [options]
@@ -243,7 +243,9 @@ Coupled blowdown (native Rust)
 
 Usage:
   fart walk simulate <case.json|-> [--format text|json|jsonl|csv]
-  fart walk refine <case.json|-> [--relative-tolerance <n>] [--max-evaluations <n>] [--format text|json|jsonl|csv]
+  fart walk refine <case.json|-> [--relative-tolerance <n>]
+                   [--absolute-time-tolerance <n>] [--max-evaluations <n>]
+                   [--format text|json|jsonl|csv]
 
 Simulates or adaptively refines coupled reservoir-restriction blowdown with
 fixed-time inversion and complete dry-flow similarity groups.
@@ -266,7 +268,7 @@ Usage:
   fart ask --dry-run <prompt...>
 
 Produces a typed proposal, assumptions, ambiguities, source-span mappings, and
-a SHA-256 interpretation receipt without mutating any session or running a solver.
+a SHA-256 interpretation receipt without mutating a session or running a solver.
 ";
 
 pub(super) const MODEL: &str = "\
@@ -289,7 +291,8 @@ pub(super) const ARCHIVE: &str = "\
 Certified .fart case archive (fart.archive/v1)
 
 Usage:
-  fart archive capture <case.json|-> --output <out.fart> [--policy witness-only|full-reconstruction] [--force]
+  fart archive capture <case.json|-> --output <out.fart>
+                       [--policy witness-only|full-reconstruction] [--force]
   fart archive inspect <file.fart|->
   fart archive verify <file.fart|->
   fart archive replay <file.fart|->
@@ -324,14 +327,16 @@ pub(super) const CHILL: &str = "\
 Scoreless offline Chill Lab stream
 
 Usage:
-  fart chill [--seed <hex|u64>] [--count 1..32] [--locale code] [--format text|json]
+  fart chill [--seed <hex|u64>] [--count 1..32] [--locale code]
+             [--format text|json]
 ";
 
 pub(super) const FREESTYLE: &str = "\
 Freestyle parameter sweeps and challenges
 
 Usage:
-  fart freestyle [--sweep overpressure|area|cd | --challenge everyday|wind-tunnel]
+  fart freestyle [--sweep overpressure|area|cd |
+                  --challenge everyday|wind-tunnel]
                  [--steps 2..16] [--format text|json]
 ";
 
@@ -341,6 +346,9 @@ Typed 7-class ensembles and Forecast Desk
 Usage:
   fart ensemble <plan|run|inspect> [--class <class>] [--members 2..32]
                 [--seed <hex|u64>] [--disjoint] [--format text|json]
+
+Classes: initial-condition, parameter, stochastic-closure, numerical,
+         structural, learned, multi-model.
 ";
 
 pub(super) const TRANSLATE: &str = "\
@@ -354,9 +362,11 @@ pub(super) const SYMPHONY: &str = "\
 Sound ident (pressure-standard.v1) and Symphony scores
 
 Usage:
-  fart symphony ident [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+  fart symphony ident [--sample-rate hz] [--wav out.wav] [--force]
+                      [--format text|json]
   fart symphony score [--mode evidence|concert|split] [--piece etude|canon|fugue]
-                      [--tuning hz] [--sample-rate hz] [--wav out.wav] [--force] [--format text|json]
+                      [--tuning hz] [--sample-rate hz] [--wav out.wav]
+                      [--force] [--format text|json]
 ";
 
 pub(super) const RADIO: &str = "\
@@ -381,15 +391,18 @@ A2A 1.0 Agent Card, tasks, and read-only spectator adapter
 Usage:
   fart a2a card
   fart a2a task [--method tasks/send|tasks/sendSubscribe|tasks/cancel|spectator]
-                [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence] [--overpressure pa]
+                [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence]
+                [--overpressure pa]
 ";
 
 pub(super) const ARTIFACT: &str = "\
 Plumeprint 2D and clean-room 3D manifold Fartflake artifacts
 
 Usage:
-  fart artifact plumeprint [--preset name] [--format text|json|svg] [--output path] [--force]
-  fart artifact grow [--preset name] [--flat] [--format json|svg|stl|glb] [--output path] [--force]
+  fart artifact plumeprint [--preset name] [--format text|json|svg]
+                           [--output path] [--force]
+  fart artifact grow [--preset name] [--flat] [--format json|svg|stl|glb]
+                     [--output path] [--force]
   fart artifact verify [--preset name] [--flat] [--format json|svg|stl|glb]
   fart artifact compare [--preset a] [--other b]
 ";
@@ -406,7 +419,9 @@ pub(super) const FIELD: &str = "\
 Verified conservative finite-volume field solver and quadrature certificates
 
 Usage:
-  fart field benchmark [--name sod-shock-tube|uniform-advection|acoustic-wave|manufactured-solution|axisymmetric-puff] [--flux hllc|rusanov]
+  fart field benchmark [--name sod-shock-tube|uniform-advection|acoustic-wave|
+                        manufactured-solution|axisymmetric-puff]
+                       [--flux hllc|rusanov]
   fart field certify [--rho 15] [--points 7]
   fart field abi
   fart field 3d [--dims nx,ny,nz] [--steps 4]
@@ -441,7 +456,7 @@ TUF-structured offline update check and anti-rollback verifier
 
 Usage:
   fart update check
-  fart update verify [--meta <tuf.json>]
+  fart update verify [--meta <tuf.json|json>]
 ";
 
 pub(super) const TUI: &str = "\
@@ -456,18 +471,31 @@ pub(super) const ENCLOSURE: &str = "\
 3.0 Native Reference Enclosure bridge (Godot 4 + fart-gdext)
 
 Usage:
-  fart enclosure <inspect|automate> [--mode reference|tiled-chamber|no-occurrence|chill|broadcast|freestyle|campaign]
+  fart enclosure <inspect|automate> [--automate]
+                 [--mode reference|tiled-chamber|no-occurrence|chill|
+                  broadcast|freestyle|campaign]
 ";
 
 pub(super) const EXPAND: &str = "\
-Post-3.0 expansion packs (multiphase, extreme regimes, G5 consortium, Apocalypse)
+Post-3.0 expansion packs (multiphase, extreme regimes, G5, Apocalypse)
 
 Usage:
   fart expand bubble [--radius-mm 2.0]
   fart expand chemistry [--odor-ppm 0.05] [--hazard-ppm 0.0]
-  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|relativistic|alternate-dimensional|cosmological> [--scale 1.0]
+  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|
+                    relativistic|alternate-dimensional|cosmological>
+                   [--scale 1.0]
   fart expand consortium
   fart expand apocalypse <laboratory|planetary|stellar> [--energy-j 1.0]
+";
+
+pub(super) const VERSION: &str = "\
+Print the F.A.R.T. Lab native Rust CLI version and build commit
+
+Usage:
+  fart version
+  fart --version
+  fart -V
 ";
 
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
@@ -513,7 +541,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),
         [Some("play"), Some("reconstruct")] => Some(PLAY_RECONSTRUCT),
-        [Some("version")] | [Some("help")] => Some(ROOT),
+        [Some("version")] => Some(VERSION),
+        [Some("help")] => Some(ROOT),
         _ => None,
     }
 }

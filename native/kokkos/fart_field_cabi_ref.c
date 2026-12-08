@@ -178,7 +178,7 @@ int32_t fart_field_evolve_1d(
     double t = 0.0;
     uint32_t steps = 0u;
 
-    while (t < t_end - 1e-12 && steps < 4000u) {
+    while (t < t_end * (1.0 - 1e-12) && steps < 4000u) {
         double max_speed = 1e-6;
         for (size_t i = 0; i < cell_count; ++i) {
             double spd = fabs(cell_velocity(cells[i])) + cell_sound_speed(cells[i], gamma);
@@ -262,12 +262,27 @@ int32_t fart_field_evolve_1d(
                 min_p = p;
             }
         }
+        if (t + dt <= t) {
+            free(next);
+            free(fluxes);
+            return fail_receipt(out_receipt, 7);
+        }
         t += dt;
         steps += 1u;
     }
 
     free(next);
     free(fluxes);
+
+    if (t < t_end * (1.0 - 1e-12)) {
+        out_receipt->abi_version = FART_FIELD_CABI_VERSION;
+        out_receipt->steps_completed = steps;
+        out_receipt->final_time_s = t;
+        out_receipt->min_density = min_rho;
+        out_receipt->min_pressure = min_p;
+        out_receipt->status_code = 8;
+        return 8;
+    }
 
     out_receipt->abi_version = FART_FIELD_CABI_VERSION;
     out_receipt->steps_completed = steps;

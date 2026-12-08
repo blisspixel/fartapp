@@ -319,3 +319,53 @@ fn wave15_security_regressions_in_services() {
         .is_err()
     );
 }
+
+#[test]
+fn round3_security_and_protocol_regressions() {
+    use fart_services::agent_play::handle_mcp_jsonrpc;
+    use fart_services::lab10::verify_tuf_update_bundle;
+    use fart_services::walk::simulate_walk;
+
+    // 1. TUF enforces role expires_tick on root/snapshot/targets and timestamp.version >= 1.
+    let payload = b"fart-release-self-check";
+    let sha = "e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa";
+    let exp_root = format!(
+        r#"{{"root":{{"version":1,"expires_tick":10}},"timestamp":{{"expires_tick":100}},"snapshot":{{"version":1}},"targets":{{"version":1,"sha256":"{sha}"}}}}"#
+    );
+    assert!(verify_tuf_update_bundle(&exp_root, payload, 1, 50).is_err());
+    let zero_ts = format!(
+        r#"{{"root":{{"version":1}},"timestamp":{{"version":0,"expires_tick":100}},"snapshot":{{"version":1}},"targets":{{"version":1,"sha256":"{sha}"}}}}"#
+    );
+    assert!(verify_tuf_update_bundle(&zero_ts, payload, 1, 50).is_err());
+
+    // 2. MCP tools/call returns JSON string text for model_list & capability_inspect and rejects non-object arguments.
+    let ml: serde_json::Value = serde_json::from_str(&handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"model_list"}}"#,
+    ))
+    .expect("mcp json");
+    assert!(ml["result"]["content"][0]["text"].is_string());
+    let bad_args = handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"capability_inspect","arguments":123}}"#,
+    );
+    assert!(bad_args.contains("-32602"));
+
+    // 3. GeneralizedPlayService refuses re-evaluation of Completed task & oversized note.
+    let mut svc = GeneralizedPlayService::new("r3-s1", "G0").expect("session");
+    let op = svc.issue_handle(PlayRole::Operator, 50);
+    svc.evaluate_challenge(&op.token, "t-done")
+        .expect("first eval");
+    assert_eq!(
+        svc.evaluate_challenge(&op.token, "t-done").unwrap_err(),
+        "task_already_completed"
+    );
+    assert_eq!(
+        svc.add_notebook_entry(&op.token, &"x".repeat(2048)),
+        Err("notebook_entry_too_large")
+    );
+
+    // 4. Rust walk requires model & quantity_system, validates expected_witness, and escapes ANSI keys.
+    let hostile_walk = br#"{"schema":"fart.walk-case/v0alpha1","\u001b[31m":1}"#;
+    let rep = simulate_walk(hostile_walk);
+    assert!(!rep.to_text().contains('\u{1b}'));
+    assert!(!rep.to_csv().contains('\u{1b}'));
+}

@@ -641,7 +641,7 @@ func publishWAV(destination string, data []byte, force bool) error {
 		return err
 	}
 	temp := ".fartwav-" + rand.Text() + ".tmp"
-	file, err := directory.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	file, err := directory.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}

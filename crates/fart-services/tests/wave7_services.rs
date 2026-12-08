@@ -190,14 +190,17 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")
     );
-    for tool in [
-        "reference_inspect",
-        "model_list",
-        "capability_inspect",
-        "challenge_list",
+    for (tool, args_json) in [
+        ("reference_inspect", "{}"),
+        ("model_list", "{}"),
+        (
+            "capability_inspect",
+            r#"{"law_context":"earth.continuum.si@v0alpha1"}"#,
+        ),
+        ("challenge_list", "{}"),
     ] {
         let req = format!(
-            r#"{{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{{"name":"{tool}","arguments":{{"law_context":"earth.continuum.si@v0alpha1"}}}}}}"#
+            r#"{{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{{"name":"{tool}","arguments":{args_json}}}}}"#
         );
         let resp = handle_mcp_jsonrpc(&req);
         assert!(resp.contains("\"result\""), "tool {tool} failed: {resp}");

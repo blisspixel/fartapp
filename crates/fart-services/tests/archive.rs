@@ -157,7 +157,8 @@ fn recording_policies_privacy_export_migration_and_atomic_publication() {
     let migrated = migrate_legacy_evidence(legacy.as_bytes()).unwrap();
     assert!(!migrated.claims.empirically_validated);
     assert!(!migrated.claims.solution_verified);
-    assert!(migrated.claims.replayable);
+    assert!(!migrated.claims.replayable);
+    assert!(FartArchive::from_bytes(&migrated.to_canonical_bytes().unwrap()).is_ok());
 }
 
 #[test]

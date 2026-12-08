@@ -16,14 +16,20 @@ const (
 )
 
 func openRegularFile(path string, maximum int64) (*os.File, error) {
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
 	if !info.Mode().IsRegular() || info.Size() > maximum {
+		_ = file.Close()
 		return nil, fmt.Errorf("expected a regular file of at most %d bytes: %s", maximum, path)
 	}
-	return os.Open(path)
+	return file, nil
 }
 
 func readFileLimited(path string, maximum int64) ([]byte, error) {

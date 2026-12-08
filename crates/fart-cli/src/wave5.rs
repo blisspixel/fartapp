@@ -69,10 +69,14 @@ pub(super) fn run_quick_cmd(
             }
         } else if a == "--wav" || a == "--output" {
             i += 1;
-            wav_path = args.get(i).map(OsString::as_os_str);
-            if wav_path.is_none() {
-                return diagnostic(stderr, "--wav requires an output path\n");
-            }
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
+                return diagnostic(stderr, "--wav requires a valid output file path\n");
+            };
+            wav_path = Some(p);
         } else if a == "--format" {
             i += 1;
             match args.get(i).and_then(|v| v.to_str()) {
@@ -87,7 +91,7 @@ pub(super) fn run_quick_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart quick [--preset reference|big-butt|small-butt|1..5] [--mode physical|diagnostic] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
+                "usage: fart quick [--preset reference|big-butt|small-butt|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
             );
         }
         i += 1;

@@ -34,6 +34,7 @@ pub(super) fn run_walk(
             );
         }
     };
+    let is_refine = op == "refine";
     let mut source: Option<&OsStr> = None;
     let mut format = "text";
     let mut rel_tol = 1e-8_f64;
@@ -60,6 +61,12 @@ pub(super) fn run_walk(
                 }
             };
         } else if arg == "--relative-tolerance" {
+            if !is_refine {
+                return diagnostic(
+                    stderr,
+                    "--relative-tolerance is only valid for walk refine\n",
+                );
+            }
             i += 1;
             rel_tol = match args
                 .get(i)
@@ -70,11 +77,23 @@ pub(super) fn run_walk(
                 None => return diagnostic(stderr, "invalid --relative-tolerance\n"),
             };
         } else if let Some(v) = arg.strip_prefix("--relative-tolerance=") {
+            if !is_refine {
+                return diagnostic(
+                    stderr,
+                    "--relative-tolerance is only valid for walk refine\n",
+                );
+            }
             rel_tol = match v.parse().ok() {
                 Some(v) => v,
                 None => return diagnostic(stderr, "invalid --relative-tolerance\n"),
             };
         } else if arg == "--absolute-time-tolerance" {
+            if !is_refine {
+                return diagnostic(
+                    stderr,
+                    "--absolute-time-tolerance is only valid for walk refine\n",
+                );
+            }
             i += 1;
             abs_tol = match args
                 .get(i)
@@ -85,11 +104,20 @@ pub(super) fn run_walk(
                 None => return diagnostic(stderr, "invalid --absolute-time-tolerance\n"),
             };
         } else if let Some(v) = arg.strip_prefix("--absolute-time-tolerance=") {
+            if !is_refine {
+                return diagnostic(
+                    stderr,
+                    "--absolute-time-tolerance is only valid for walk refine\n",
+                );
+            }
             abs_tol = match v.parse().ok() {
                 Some(v) => v,
                 None => return diagnostic(stderr, "invalid --absolute-time-tolerance\n"),
             };
         } else if arg == "--max-evaluations" {
+            if !is_refine {
+                return diagnostic(stderr, "--max-evaluations is only valid for walk refine\n");
+            }
             i += 1;
             max_evals = match args
                 .get(i)
@@ -100,6 +128,9 @@ pub(super) fn run_walk(
                 None => return diagnostic(stderr, "invalid --max-evaluations\n"),
             };
         } else if let Some(v) = arg.strip_prefix("--max-evaluations=") {
+            if !is_refine {
+                return diagnostic(stderr, "--max-evaluations is only valid for walk refine\n");
+            }
             max_evals = match v.parse().ok() {
                 Some(v) => v,
                 None => return diagnostic(stderr, "invalid --max-evaluations\n"),
@@ -240,7 +271,7 @@ pub(super) fn run_ask(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dy
 }
 
 pub(super) fn run_model(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::MODEL.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -273,7 +304,7 @@ pub(super) fn run_capability(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::CAPABILITY.as_bytes(), stdout, stderr);
     }
     if args.len() != 2 || args[0] != "inspect" {

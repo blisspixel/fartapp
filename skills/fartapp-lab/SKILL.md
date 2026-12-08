@@ -62,10 +62,15 @@ operations return 0. Failures return 1; input/model failures can still produce
 structured JSON on stdout. Usage or output failures can instead write stderr.
 Do not replace a refused input with a default case to make the command succeed.
 
-For a bounded local experiment, the separate native Rust `fart` executable
-provides `play run`, `play replay`, and `play reconstruct`. It also implements
-`reservoir predict`, `restriction predict`, and `restriction history`.
-Use a matching native executable or
+For native Rust workflows, the separate `fart` executable exposes 31 commands:
+bounded local sessions (`play run`, `play replay`, `play reconstruct`),
+stateless/coupled physics (`reservoir`, `restriction`, `walk`, `reference`,
+`field`, `surrogate`, `model`, `capability`, `expand`), certified `.fart`
+archives (`archive`), procedural acoustics (`quick`, `symphony`, `radio`),
+seeded worlds/artifacts (`broadcast`, `chill`, `freestyle`, `ensemble`,
+`translate`, `artifact`, `card`), offline adapters (`ask`, `mcp`, `a2a`),
+2.0 Terminal Lab (`tui`), 3.0 Native Enclosure (`enclosure`), and operations
+(`doctor`, `config`, `update`). Use a matching native executable or
 `cargo run --locked -p fart-cli --` with the repository's pinned Rust toolchain.
 The Go recipe arrays do not run this native service.
 
@@ -102,9 +107,11 @@ The numerical models require explicit SI inputs. An incompatible law context is
 refused; omission of `law_context` in a walk case selects no context. The sample
 cases are software examples, with no calibration to an ordinary biological event.
 Report relevant assumptions, regime, stopping condition, and evidence limits with
-the numerical result. The Go command subset has no PlayService; the native local
-profile is documented separately above. Neither implements plume, physical audio,
-ratified canonical case identity, an MCP server, or an A2A agent.
+the numerical result. The Go oracle command subset does not implement
+`PlayService`, `fart tui`, `fart mcp`, or `fart a2a`; use the native Rust `fart`
+CLI for those surfaces. Offline TUF verification (`fart update verify`) checks
+structural anti-rollback and SHA-256 digests without claiming cryptographic
+signature verification (`cryptographic_signatures_verified: false`).
 
 Use `fartapp help <group> <operation>` or `go run ./cmd/fartapp help <group> <operation>`
 for the current command contract. Consult the

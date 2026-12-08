@@ -315,7 +315,10 @@ fn build_signature(
     if rest_area > 0.0 {
         let d_eq = 2.0 / std::f64::consts::PI.sqrt() * rest_area.sqrt();
         sig.equivalent_diameter_m = d_eq;
-        sig.formation_number = Some(stroke / d_eq);
+        let f_num = stroke / d_eq;
+        if f_num.is_finite() {
+            sig.formation_number = Some(f_num);
+        }
         let c_num = compliance * (initial.pressure_pa - pb) / rest_area;
         if c_num.is_finite() && c_num >= 0.0 {
             sig.compliance_number = Some(c_num);
@@ -501,14 +504,26 @@ pub fn simulate_legacy(config: &BlowdownConfig) -> Result<BlowdownResult, Blowdo
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            (c.mass().get() + comp_mass_out[i]) - config.reservoir().components()[i].mass().get()
+            signed_sum(&[
+                c.mass().get(),
+                comp_mass_out[i],
+                -config.reservoir().components()[i].mass().get(),
+            ])
         })
         .collect();
     let ledgers = BlowdownLedgers {
-        mass_residual_kg: (summary.total_mass_kg + mass_out.value()) - initial.total_mass_kg,
-        energy_residual_j: (summary.internal_energy_j + enthalpy_out.value())
-            - (heat_in.value() + initial.internal_energy_j),
-        impulse_residual_n_s: recoil.value() + impulse.value(),
+        mass_residual_kg: signed_sum(&[
+            summary.total_mass_kg,
+            mass_out.value(),
+            -initial.total_mass_kg,
+        ]),
+        energy_residual_j: signed_sum(&[
+            summary.internal_energy_j,
+            enthalpy_out.value(),
+            -heat_in.value(),
+            -initial.internal_energy_j,
+        ]),
+        impulse_residual_n_s: signed_sum(&[recoil.value(), impulse.value()]),
         component_mass_residuals_kg: comp_residuals,
     };
     let signature = build_signature(
@@ -520,6 +535,12 @@ pub fn simulate_legacy(config: &BlowdownConfig) -> Result<BlowdownResult, Blowdo
         choked,
         peak_mach,
     );
+    verify_ledgers_and_signature(
+        &ledgers,
+        &signature,
+        config.area_law().prescribed_area().get(),
+        BlowdownError::NoRepresentableStep,
+    )?;
     Ok(BlowdownResult {
         initial,
         final_summary: summary,
@@ -539,6 +560,46 @@ pub fn simulate_legacy(config: &BlowdownConfig) -> Result<BlowdownResult, Blowdo
         ledgers,
         signature,
     })
+}
+
+fn signed_sum(values: &[f64]) -> f64 {
+    let mut scale = 0.0_f64;
+    for &value in values {
+        if !value.is_finite() {
+            return f64::NAN;
+        }
+        scale = scale.max(value.abs());
+    }
+    if scale == 0.0 {
+        return 0.0;
+    }
+    let mut sum = Accumulator::default();
+    for &value in values {
+        sum.add(value / scale);
+    }
+    sum.value() * scale
+}
+
+fn verify_ledgers_and_signature(
+    ledgers: &BlowdownLedgers,
+    signature: &BlowdownSignature,
+    rest_area: f64,
+    err: BlowdownError,
+) -> Result<(), BlowdownError> {
+    if !ledgers.mass_residual_kg.is_finite()
+        || !ledgers.energy_residual_j.is_finite()
+        || !ledgers.impulse_residual_n_s.is_finite()
+        || !ledgers
+            .component_mass_residuals_kg
+            .iter()
+            .all(|v| v.is_finite())
+        || !signature.equivalent_diameter_m.is_finite()
+        || !signature.stroke_length_m.is_finite()
+        || (rest_area > 0.0 && signature.formation_number.is_none())
+    {
+        return Err(err);
+    }
+    Ok(())
 }
 
 struct AccuratePath<'a> {
@@ -886,6 +947,9 @@ fn invert_accurate_time(
         * (quad.options.absolute_time_tolerance_s()
             + quad.options.relative_tolerance() * target_time))
         .max(64.0 * f64::EPSILON * target_time);
+    let eff_tol = time_tol
+        .min(0.25 * remaining)
+        .max(64.0 * f64::EPSILON * remaining);
     let mut lo = lower;
     let mut hi = upper;
     let mut lo_time = full_time;
@@ -896,7 +960,7 @@ fn invert_accurate_time(
             break;
         }
         let need = remaining - acc_val[0].value();
-        if need <= time_tol {
+        if hi < upper && need <= eff_tol {
             break;
         }
         if quad.evidence.evaluations >= quad.options.max_evaluations() {
@@ -920,22 +984,14 @@ fn invert_accurate_time(
                 acc_err[i].add(seg_err[i]);
             }
             hi = z_try;
-            if remaining - acc_val[0].value() <= time_tol {
+            if remaining - acc_val[0].value() <= eff_tol {
                 break;
             }
         } else {
-            if cand_time - remaining <= time_tol {
-                for i in 0..3 {
-                    acc_val[i].add(seg[i]);
-                    acc_err[i].add(seg_err[i]);
-                }
-                hi = z_try;
-                break;
-            }
             lo = z_try;
             lo_time = cand_time;
         }
-        if lo_time - acc_val[0].value() <= time_tol {
+        if hi < upper && lo_time - acc_val[0].value() <= eff_tol {
             break;
         }
     }
@@ -1116,28 +1172,50 @@ pub fn simulate_accurate(
     for (i, c) in final_state.components().iter().enumerate() {
         let out = comp_out[i].value();
         comp_mass_out.push(out);
-        comp_res.push((c.mass().get() + out) - init_comps[i].mass().get());
+        comp_res.push(signed_sum(&[
+            c.mass().get(),
+            out,
+            -init_comps[i].mass().get(),
+        ]));
         mass_acc.add(out);
         if config.closure() == Closure::RigidIsothermal {
             let r = init_comps[i].gas_constant().get();
             let cv = init_comps[i].heat_capacity().get();
-            enth_acc.add(out * (r + cv) * initial.temperature_k);
-            heat_acc.add(out * r * initial.temperature_k);
+            enth_acc.add(product_over(&[out, r + cv, initial.temperature_k], 1.0));
+            heat_acc.add(product_over(&[out, r, initial.temperature_k], 1.0));
         }
     }
     let mass_out = mass_acc.value();
     let heat_in = heat_acc.value();
     let enthalpy_out = match config.closure() {
         Closure::RigidIsothermal => enth_acc.value(),
-        Closure::RigidAdiabatic => initial.internal_energy_j * -(initial.gamma * x.ln()).exp_m1(),
+        Closure::RigidAdiabatic => product_over(
+            &[
+                initial.internal_energy_j,
+                -(initial.gamma * x.ln()).exp_m1(),
+            ],
+            1.0,
+        ),
     };
-    if enthalpy_out <= 0.0 || (config.closure() == Closure::RigidIsothermal && heat_in <= 0.0) {
+    if !enthalpy_out.is_finite()
+        || enthalpy_out <= 0.0
+        || (config.closure() == Closure::RigidIsothermal
+            && (!heat_in.is_finite() || heat_in <= 0.0))
+    {
         return Err(BlowdownError::AccuracyNotAchieved);
     }
     let ledgers = BlowdownLedgers {
-        mass_residual_kg: (final_summary.total_mass_kg + mass_out) - initial.total_mass_kg,
-        energy_residual_j: (final_summary.internal_energy_j + enthalpy_out)
-            - (heat_in + initial.internal_energy_j),
+        mass_residual_kg: signed_sum(&[
+            final_summary.total_mass_kg,
+            mass_out,
+            -initial.total_mass_kg,
+        ]),
+        energy_residual_j: signed_sum(&[
+            final_summary.internal_energy_j,
+            enthalpy_out,
+            -heat_in,
+            -initial.internal_energy_j,
+        ]),
         impulse_residual_n_s: 0.0,
         component_mass_residuals_kg: comp_res,
     };
@@ -1150,6 +1228,12 @@ pub fn simulate_accurate(
         choked,
         peak_mach,
     );
+    verify_ledgers_and_signature(
+        &ledgers,
+        &signature,
+        config.area_law().prescribed_area().get(),
+        BlowdownError::AccuracyNotAchieved,
+    )?;
 
     evidence.estimated_time_error_s = estimated[0].value();
     evidence.estimated_impulse_error_n_s = estimated[1].value();

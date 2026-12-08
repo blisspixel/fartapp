@@ -1,15 +1,17 @@
 # Native Rust core and local verification
 
-The Rust core supplies the permanent five-level toy, analytical ideal-mixture
-reservoir prediction, quasi-steady restriction prediction, prescribed-area
-histories, and a bounded local `PlayService` for reservoir experiments. Sessions
-retain an authored baseline, costed decisions, model accounts, and a transcript
-with separate integrity replay and fresh exact reconstruction. Each operation
-has its own tests and implementation identity. General `PlayService` admission,
-`CapabilityService`, full Go command parity, coupled reservoir blowdown, walk
-witnesses, and certified archives remain open.
-The broader Go CLI remains available through
-[the project entry points](PROJECT_LAYOUT.md).
+The Rust workspace (`v0.9.0-rc.2`) spans six crates (`unsafe_code = "forbid"`)
+supplying the permanent five-level toy, analytical ideal-mixture reservoir
+prediction, quasi-steady restriction flow and prescribed histories, coupled
+blowdown (`walk simulate`/`refine`), Reference Pfft (`ref:rp1:v1`), procedural
+two-mass valve acoustics (`quick`), certified `.fart` case archives (`archive`),
+1D/axisymmetric/3D/MPI finite-volume field solvers (`field`), bounded surrogate
+(`surrogate`), seeded worlds/ensembles/artifacts (`broadcast`, `ensemble`,
+`artifact`, `card`), MCP/A2A agent adapters (`mcp`, `a2a`), 2.0 Terminal Lab
+(`fart-tui`), 3.0 Native Enclosure (`fart-gdext`), and bounded local
+`PlayService` sessions with integrity replay and fresh exact reconstruction.
+The Go reference oracle CLI (`fartapp`) remains available through
+[the project entry points](PROJECT_LAYOUT.md) for cross-language verification.
 
 ## Build and use
 
@@ -47,16 +49,18 @@ or output failure. A refused JSON request still produces a refusal report.
 Help reads no input. Toy intensities are canonical integers from 1 through 5;
 their response strings retain the permanent legacy behavior.
 
-## Four bounded layers
+## Six bounded workspace crates
 
 | Crate | Present responsibility | Dependencies |
 | --- | --- | --- |
-| [fart-domain](../crates/fart-domain/src/lib.rs) | Validated SI quantities, component IDs, immutable reservoir and restriction inputs, closures, area laws, withdrawal fractions, and toy intensity | Standard library |
-| [fart-core](../crates/fart-core/src/lib.rs) | Pure endpoint and restriction equations, mixture summaries, component transfers, prescribed histories, and arithmetic balances | Domain and standard library |
-| [fart-services](../crates/fart-services/src/lib.rs) | Bounded parsing, stateless predictions, local reservoir sessions, transcript integrity and reconstruction, refusals, and report views | Domain, core, Serde, JSON, canonicalization, and SHA-256 |
-| [fart-cli](../crates/fart-cli/src/lib.rs) | Arguments, bounded streams, files, output, and process-facing diagnostics | Services; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
+| [fart-domain](../crates/fart-domain/src/lib.rs) | Validated SI quantities, component IDs, immutable reservoir/restriction/blowdown configs, closures, area laws, withdrawal fractions, and toy intensity | Standard library |
+| [fart-core](../crates/fart-core/src/lib.rs) | Pure reservoir, restriction, coupled blowdown, RP-1, two-mass acoustics, 1D/axisymmetric/3D/MPI FV Euler, quadrature certificates, surrogate, PRNG, and expansions | Domain and standard library |
+| [fart-services](../crates/fart-services/src/lib.rs) | Bounded parsing, predictions, local & generalized play sessions, `.fart` archives, worlds, ensembles, artifacts, MCP/A2A adapters, doctor/config/TUF services | Domain, core, Serde, JSON, canonicalization, and SHA-256 |
+| [fart-tui](../crates/fart-tui/src/lib.rs) | Bounded ANSI/BiDi-sanitized 2.0 `htop`-style Terminal Lab renderer, layouts, sparklines, and screen-reader output | Domain, core, and services |
+| [fart-gdext](../crates/fart-gdext/src/lib.rs) | 3.0 Native Reference Enclosure bridge, deterministic frame JSON, and automation scenes for Godot 4 | Domain, core, and services |
+| [fart-cli](../crates/fart-cli/src/lib.rs) | 31 native CLI commands, bounded streams, files, output, and process-facing Go/Rust parity tests | Services, TUI, and gdext; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
 
-All four crates inherit `publish = false` from the workspace manifest.
+All six crates inherit `publish = false` and `unsafe_code = "forbid"` from the workspace manifest.
 
 The reservoir request schema is `fart.reservoir-prediction-request/v0alpha1`.
 It requires the explicit model

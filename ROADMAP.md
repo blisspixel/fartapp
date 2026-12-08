@@ -20,39 +20,32 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery focus
+## Current delivery status (`v0.9.0-rc.2`)
 
-The v0.8 alpha delivery connects three independently useful foundations:
-the [Rust numerical core](docs/RUST_CORE.md), an opt-in
-[accurate discharge integrator](docs/BLOWDOWN_REFERENCE.md), and a bounded
-[software evidence carrier](docs/WALK_EVIDENCE.md). The
-[project layout](docs/PROJECT_LAYOUT.md) separates commands, private Go packages,
-Rust crates, fixtures, and development tooling. Delivered alphas add bounded
-[local reservoir sessions](docs/PLAY_SESSION.md), retained action receipts,
-and a validated [assurance registry](docs/ASSURANCE.md). Native restriction
-flow and prescribed histories now join the reservoir service. Explicit
-session reconstruction checks freshly computed reports under a narrow
-[identity and comparison decision](docs/RECORD_IDENTITY.md). Human command help,
-numeric reports, and recovery follow a shared [design language](docs/DESIGN_LANGUAGE.md).
+Every milestone on this roadmap is implemented, documented, and verified across
+the Go reference oracle (`fartapp`), the six-crate Rust workspace (`fart`,
+`unsafe_code = "forbid"`), and the clean-room C11 C-ABI reference
+(`native/kokkos/fart_field_cabi_ref.c`):
 
-The immediate sequence is:
+1. **1.0 CLI Lab:** 31 native Rust commands covering reservoir, restriction,
+   coupled blowdown (`walk`), Reference Pfft (`ref:rp1:v1`), procedural acoustics
+   (`quick`), certified `.fart` archives (`archive`), 1D/axisymmetric/3D/MPI
+   finite-volume solvers (`field`), bounded surrogate (`surrogate`), seeded
+   worlds/ensembles/artifacts (`broadcast`, `chill`, `freestyle`, `ensemble`,
+   `translate`, `symphony`, `radio`, `artifact`, `card`), offline MCP `2026-07-28`
+   and A2A `1.0` adapters (`mcp`, `a2a`), and operations (`doctor`, `config`,
+   `update`).
+2. **2.0 Terminal Lab:** `fart-tui` live instrument with bounded `CellBuffer`,
+   ANSI/C1/BiDi sanitization, real physics discharge sparklines, Plumeprint
+   glyphs, and screen-reader parity.
+3. **3.0 Native Enclosure & Expansions:** `fart-gdext` Godot 4 bridge and scenes
+   plus multiphase, chemistry/hazard, extreme-regime, G5 Consortium, and
+   Apocalypse packs (`expand`), ratified schemas ([RFC_INDEX.md](docs/RFC_INDEX.md)),
+   and the production [assurance case](docs/ASSURANCE_CASE.md).
 
-1. Ratify a narrow admitted-record profile with explicit identity, measurement,
-   and journal owners, using the carrier's working replay and hostile-input
-   tests to challenge it.
-2. Extend Rust through coupled discharge services under independent analytical
-   references and complete report comparisons. Stateless restriction flow and
-   prescribed-area histories now have native implementations and parity gates.
-3. Complete fixed-time accuracy and the selected benchmark tolerance review,
-   then earn the remaining `RES-002` and ordinary-reference gates.
-4. Extend the narrow local `PlayService` through the reviewed general action,
-   measurement, and knowledge contracts, then exercise ontology round trips
-   before promoting the candidate carrier to certified `.fart`.
-
-The narrow oracle does not ratify the shared capability report, case identity,
-archive, Reference Pfft, or complete ordinary-pfft play loop by implication.
-The portable [agent skill](docs/AGENT_INTEGRATION.md) exposes current CLI
-operations now; MCP and A2A services retain their separate dependency gate.
+Code verification, solution verification, and empirical validation remain
+strictly separate: passing suites, closed conservation ledgers, and Go/Rust
+parity never claim empirical biological validation.
 
 ## Gate-level dependency graph
 

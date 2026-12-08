@@ -3,7 +3,6 @@
 //! independent physics diagnostics, procedural physical/diagnostic audio, and
 //! atomic no-clobber WAV publication.
 
-use std::fs;
 use std::path::Path;
 
 pub use fart_core::acoustics::{AcousticPreset, AudioRenderMode, DEFAULT_SAMPLE_RATE_HZ};
@@ -102,6 +101,9 @@ pub struct QuickRunReport {
     pub wav_bytes: Vec<u8>,
     /// Read-only comic presentation cue.
     pub humor: HumorCue,
+    /// Normalized physical mass-flow discharge curve sampled from the blowdown
+    /// solution (peak = 1.0) for diagnostic sparkline rendering.
+    pub flow_sparkline_samples: Vec<f64>,
 }
 
 /// Execute `fart quick` deterministically over `ref:rp1:v1` plus transparent
@@ -152,6 +154,8 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         audio.oscillator.fundamental_flutter_hz,
     );
 
+    let flow_sparkline_samples = sample_discharge_sparkline(&accurate.samples, 28);
+
     Ok(QuickRunReport {
         schema: QUICK_REPORT_SCHEMA.to_owned(),
         preset_patch,
@@ -169,7 +173,52 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         wav_sha256,
         wav_bytes: audio.wav_bytes,
         humor,
+        flow_sparkline_samples,
     })
+}
+
+fn sample_discharge_sparkline(
+    samples: &[fart_core::blowdown::BlowdownSample],
+    count: usize,
+) -> Vec<f64> {
+    if samples.is_empty() || count == 0 {
+        return Vec::new();
+    }
+    let peak = samples
+        .iter()
+        .map(|s| s.mass_flow_kg_per_s.max(0.0))
+        .fold(0.0_f64, f64::max);
+    if peak <= 0.0 || !peak.is_finite() {
+        return vec![0.0; count];
+    }
+    let t_end = samples.last().map(|s| s.time_s).unwrap_or(0.0);
+    if t_end <= 0.0 || samples.len() == 1 {
+        return vec![(samples[0].mass_flow_kg_per_s / peak).clamp(0.0, 1.0); count];
+    }
+    let mut out = Vec::with_capacity(count);
+    let mut idx = 0usize;
+    let denom = count.saturating_sub(1).max(1) as f64;
+    for i in 0..count {
+        let t = (i as f64 / denom) * t_end;
+        while idx + 1 < samples.len() && samples[idx + 1].time_s < t {
+            idx += 1;
+        }
+        let q = if idx + 1 < samples.len() {
+            let a = &samples[idx];
+            let b = &samples[idx + 1];
+            let dt = b.time_s - a.time_s;
+            if dt > 0.0 {
+                let frac = ((t - a.time_s) / dt).clamp(0.0, 1.0);
+                a.mass_flow_kg_per_s + frac * (b.mass_flow_kg_per_s - a.mass_flow_kg_per_s)
+            } else {
+                a.mass_flow_kg_per_s
+            }
+        } else {
+            samples[idx].mass_flow_kg_per_s
+        };
+        out.push((q / peak).clamp(0.0, 1.0));
+    }
+    out
 }
 
 impl QuickRunReport {
@@ -328,14 +377,6 @@ impl QuickRunReport {
 
 /// Atomically publish a WAV file with no-clobber default and opt-in `--force`.
 pub fn write_wav_atomic(destination: &Path, wav_bytes: &[u8], force: bool) -> Result<(), String> {
-    if let Ok(meta) = fs::symlink_metadata(destination) {
-        if meta.is_dir() {
-            return Err("destination is a directory".to_owned());
-        }
-        if !force {
-            return Err("destination already exists (use --force to replace)".to_owned());
-        }
-    }
     crate::artifact::write_artifact_atomic(destination, wav_bytes, force)
 }
 

@@ -321,7 +321,7 @@ impl CellBuffer {
                 .chars()
                 .take(max_title_cols)
                 .collect();
-            self.put_str(x + 2, y, &clean_title);
+            self.put_str_clipped(x + 2, y, max_title_cols, &clean_title, unicode);
         }
     }
 
@@ -531,10 +531,17 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
             let plume = build_plumeprint(AcousticPreset::ReferencePfft)?;
             let make_spark = |len: usize| -> String {
                 let n = len.max(6);
+                let src = &rep.flow_sparkline_samples;
+                if src.is_empty() {
+                    return render_sparkline(&vec![0.0; n], u);
+                }
                 let vals: Vec<f64> = (0..n)
                     .map(|i| {
-                        let frac = i as f64 / (n - 1) as f64;
-                        (1.0 - frac).powi(2)
+                        let pos = (i as f64 / (n - 1) as f64) * (src.len() - 1) as f64;
+                        let lo = pos.floor() as usize;
+                        let hi = (lo + 1).min(src.len() - 1);
+                        let frac = pos - lo as f64;
+                        src[lo] + frac * (src[hi] - src[lo])
                     })
                     .collect();
                 render_sparkline(&vals, u)
@@ -628,19 +635,27 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     &mut buf,
                     left_w,
                     right_w,
-                    3,
+                    2,
                     top_bot,
                     &format!(
                         "Reach x10%: {:.2} m | Jet power: {:.2e} W",
                         rep.exterior.tenth_velocity_reach_m, rep.exterior.initial_jet_power_w
                     ),
                 );
-                for (i, line) in plume.terminal_glyph.lines().enumerate() {
-                    let row = 4 + i;
-                    if row >= top_bot {
-                        break;
-                    }
-                    put_in_box(&mut buf, left_w, right_w, row, top_bot, line);
+                let glyph_lines: Vec<&str> = plume
+                    .terminal_glyph
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .collect();
+                let avail_rows = top_bot.saturating_sub(3);
+                let start_idx = glyph_lines.len().saturating_sub(avail_rows) / 2;
+                for (i, line) in glyph_lines
+                    .iter()
+                    .skip(start_idx)
+                    .take(avail_rows)
+                    .enumerate()
+                {
+                    put_in_box(&mut buf, left_w, right_w, 3 + i, top_bot, line);
                 }
 
                 // Bottom-left: Acoustics & Safe Listening

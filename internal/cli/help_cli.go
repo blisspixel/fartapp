@@ -29,7 +29,7 @@ Available now:
   version      Print the version and any recorded commit.
   help         Show contextual command help.
 
-Also in the Rust CLI (fart): reservoir, restriction, and play.
+Also in the Rust CLI (fart): reservoir, restriction, play, and 28 more.
 
 Predictors require explicit SI inputs and a named model. The scenario probe
 checks references; it executes no mapping or realization. Help and reports
@@ -99,6 +99,8 @@ func helpOutput(args []string) (string, bool) {
 		return completionHelp, true
 	case len(args) == 1 && args[0] == "version":
 		return versionHelp, true
+	case len(args) == 1 && args[0] == "help":
+		return rootHelp, true
 	case len(args) == 2 && args[0] == "assurance" && (args[1] == "list" || args[1] == "inspect"):
 		return assuranceHelp, true
 	case len(args) == 2 && args[0] == "evidence" && evidenceOperation(args[1]):

@@ -112,3 +112,103 @@ fn wave15_numerical_and_security_regressions_in_core() {
     assert!(try_evaluate_chemistry_and_hazard(f64::NAN, 0.0).is_err());
     assert!(try_evaluate_chemistry_and_hazard(0.0, -5.0).is_err());
 }
+
+#[test]
+fn round3_numerical_hardening_regressions() {
+    use fart_core::acoustics::{AudioRenderMode, SourceMorphology, synthesize_procedural_audio};
+    use fart_core::blowdown::simulate_accurate;
+    use fart_core::expansions::evaluate_extreme_pack;
+    use fart_core::rp1::rp1_definition_config;
+    use fart_core::translation::{
+        CommunicationProfile, Dimension, MultiAxisLoss, PiFactor, TranslationCandidate,
+        evaluate_translation, verify_pi_group,
+    };
+    use fart_domain::blowdown::{AccuracyOptions, BlowdownConfig};
+
+    // 1. Fixed-time invert_accurate_time handles 0 < remaining <= time_tol without overshoot.
+    let base = rp1_definition_config().expect("rp1");
+    let opts = AccuracyOptions::new(1e-4, 0.0, 20_000).expect("opts");
+    let (full, _) = simulate_accurate(&base, opts).expect("full");
+    let target = full.samples[1].time_s + 1e-8;
+    let fixed_cfg = BlowdownConfig::new(
+        base.reservoir().clone(),
+        base.closure(),
+        base.back_pressure(),
+        base.area_law(),
+        base.discharge_coefficient(),
+        base.max_withdrawal_fraction_per_step(),
+        base.max_steps(),
+        target,
+    )
+    .expect("fixed cfg");
+    let (fixed, _) = simulate_accurate(&fixed_cfg, opts).expect("fixed time inversion");
+    assert!(
+        fixed.elapsed_s <= target,
+        "elapsed {} > target {}",
+        fixed.elapsed_s,
+        target
+    );
+    assert!(fixed.ledgers.energy_residual_j.is_finite());
+
+    // 2. Stiff two-mass valve never leaks NaN/Inf.
+    let mut stiff = SourceMorphology::reference_pfft();
+    stiff.valve_mass_kg = 1e-6;
+    stiff.stiffness_k1_n_m = 500.0;
+    if let Ok(bundle) =
+        synthesize_procedural_audio(&stiff, AudioRenderMode::PhysicalAcoustics, 8_000)
+    {
+        assert!(bundle.oscillator.fluid_work_j.is_finite());
+        assert!(bundle.oscillator.radiated_rms_pa.is_finite());
+        assert!(bundle.listening.compliant);
+    }
+
+    // 3. Dimension i8 overflow never wraps to dimensionless=true; NaN losses excluded from Pareto.
+    let wrap_factors: Vec<PiFactor> = (0..4)
+        .map(|idx| PiFactor {
+            symbol: format!("L{idx}"),
+            dimension: Dimension::LENGTH,
+            power: 64,
+        })
+        .collect();
+    let v = verify_pi_group("wrap_attack", &wrap_factors);
+    assert!(!v.dimensionless);
+    assert!(
+        v.omission_warnings
+            .iter()
+            .any(|w| w == "dimension_exponent_overflow")
+    );
+
+    let nan_cand = TranslationCandidate {
+        candidate_id: "nan".into(),
+        source_profile: CommunicationProfile::HumanSymbolic,
+        target_profile: CommunicationProfile::ContinuousPressureWave,
+        shared_observable: Some("elapsed_s".into()),
+        loss: MultiAxisLoss {
+            physical_loss: f64::NAN,
+            semantic_loss: 0.0,
+            channel_loss: 0.0,
+            reversibility_loss: 0.0,
+        },
+        ambiguity_note: "hostile".into(),
+    };
+    let ok_cand = TranslationCandidate {
+        candidate_id: "ok".into(),
+        source_profile: CommunicationProfile::HumanSymbolic,
+        target_profile: CommunicationProfile::ContinuousPressureWave,
+        shared_observable: Some("elapsed_s".into()),
+        loss: MultiAxisLoss {
+            physical_loss: 0.1,
+            semantic_loss: 0.1,
+            channel_loss: 0.1,
+            reversibility_loss: 0.1,
+        },
+        ambiguity_note: "ok".into(),
+    };
+    let tr = evaluate_translation(false, &[nan_cand, ok_cand]);
+    assert_eq!(tr.frontier.len(), 1);
+    assert_eq!(tr.frontier[0].candidate_id, "ok");
+
+    // 4. Orbital ln_1p preserves sub-epsilon precision.
+    let orb = evaluate_extreme_pack("orbital", 1e-20).expect("orbital");
+    assert!(orb.primary_metric_value > 6e-18 && orb.primary_metric_value < 7e-18);
+}

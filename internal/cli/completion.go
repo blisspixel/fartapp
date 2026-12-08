@@ -27,6 +27,7 @@ var completionOperations = map[string][]string{
 	"walk":        {"predict", "simulate", "inspect", "explain", "branch", "certify", "witness", "reconstruct", "refine", "sonify", "new"},
 	"evidence":    {"capture", "inspect", "verify", "replay", "reconstruct"},
 	"assurance":   {"list", "inspect"},
+	"reference":   {"inspect", "realize", "compare", "trace"},
 	"play":        {"run", "replay", "reconstruct"},
 	"completion":  {"bash", "zsh", "fish"},
 	"quickplay":   {"1", "2", "3", "4", "5"},
