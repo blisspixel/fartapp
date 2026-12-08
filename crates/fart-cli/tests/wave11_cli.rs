@@ -33,6 +33,12 @@ fn wave11_enclosure_and_expand_cli_work() {
             .1
             .contains("\"spatial_room_active\":false")
     );
+    for mode in ["broadcast", "freestyle", "campaign"] {
+        let (c, out, _) = run_cli(&["enclosure", "inspect", "--mode", mode]);
+        assert_eq!(c, 0, "enclosure mode {mode} failed");
+        assert!(out.contains("\"native_only_narrative_truth\":false"));
+    }
+
     assert!(
         run_cli(&[
             "enclosure",

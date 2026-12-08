@@ -5,9 +5,9 @@ use std::ffi::OsString;
 use std::io::Write;
 
 use fart_services::lab10::{
-    DepthView, RiemannFlux, field_abi_contract_json, field_benchmark_json, generate_config_asset,
-    quadrature_certificate_json, render_depth_view, run_doctor_json, surrogate_card_json,
-    surrogate_predict_json, verify_tuf_update_bundle,
+    DepthView, RiemannFlux, field_3d_json, field_abi_contract_json, field_benchmark_json,
+    field_mpi_json, generate_config_asset, quadrature_certificate_json, render_depth_view,
+    run_doctor_json, surrogate_card_json, surrogate_predict_json, verify_tuf_update_bundle,
 };
 
 use crate::{diagnostic, help, output};
@@ -86,7 +86,78 @@ pub(super) fn run_field_cmd(
             stdout,
             stderr,
         ),
-        _ => diagnostic(stderr, "usage: fart field <benchmark|certify|abi> ...\n"),
+        Some("3d") => {
+            let (mut nx, mut ny, mut nz, mut steps) = (6usize, 6usize, 6usize, 4usize);
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--dims" {
+                    i += 1;
+                    let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+                    let parts: Vec<usize> = raw.split(',').filter_map(|p| p.parse().ok()).collect();
+                    if parts.len() != 3 {
+                        return diagnostic(stderr, "invalid --dims; use nx,ny,nz\n");
+                    }
+                    nx = parts[0];
+                    ny = parts[1];
+                    nz = parts[2];
+                } else if a == "--steps" {
+                    i += 1;
+                    steps = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else {
+                    return diagnostic(stderr, "unexpected argument for fart field 3d\n");
+                }
+                i += 1;
+            }
+            match field_3d_json(nx, ny, nz, steps) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("field 3d failed: {e}\n")),
+            }
+        }
+        Some("mpi") => {
+            let (mut nx, mut ranks, mut steps) = (16usize, 4usize, 6usize);
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--nx" {
+                    i += 1;
+                    nx = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else if a == "--ranks" {
+                    i += 1;
+                    ranks = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else if a == "--steps" {
+                    i += 1;
+                    steps = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0);
+                } else {
+                    return diagnostic(stderr, "unexpected argument for fart field mpi\n");
+                }
+                i += 1;
+            }
+            match field_mpi_json(nx, ranks, steps) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("field mpi failed: {e}\n")),
+            }
+        }
+        _ => diagnostic(
+            stderr,
+            "usage: fart field <benchmark|certify|abi|3d|mpi> ...\n",
+        ),
     }
 }
 

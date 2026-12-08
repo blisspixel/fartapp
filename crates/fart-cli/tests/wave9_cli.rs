@@ -51,6 +51,16 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
         0
     );
     assert!(run_cli(&["field", "abi"]).1.contains("fart_field_cabi.h"));
+    assert!(
+        run_cli(&["field", "3d", "--dims", "6,6,6", "--steps", "4"])
+            .1
+            .contains("\"passed\":true")
+    );
+    assert!(
+        run_cli(&["field", "mpi", "--nx", "16", "--ranks", "4", "--steps", "6"])
+            .1
+            .contains("\"verified\":true")
+    );
 
     assert!(
         run_cli(&["surrogate", "card"])
@@ -99,6 +109,11 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
         vec!["field", "benchmark", "--bad"],
         vec!["field", "certify", "--rho", "100"],
         vec!["field", "certify", "--bad"],
+        vec!["field", "3d", "--dims", "6,6"],
+        vec!["field", "3d", "--steps", "0"],
+        vec!["field", "3d", "--bad"],
+        vec!["field", "mpi", "--ranks", "1"],
+        vec!["field", "mpi", "--bad"],
         vec!["surrogate", "bad"],
         vec!["surrogate", "predict", "--bad"],
         vec!["doctor", "--view", "bad"],

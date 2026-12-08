@@ -46,9 +46,9 @@ solution verification, and empirical validation.
 | Original 6-second `pressure-standard.v1` ident, Symphony scores (`evidence`/`concert`/`split`), and 100% offline procedural radio (`Drift 93.7`, `Night Side 106.1`, `The Local Medium 88.4`) | Any dependence on ElevenLabs or external music APIs |
 | Generalized `PlayService` (expiring handles, checkpoints/branches, G0–G5 signed challenges), MCP `2026-07-28` stdio adapter, and A2A `1.0` Agent Card/Tasks/Spectator | Hidden-state leakage to spectators or unauthenticated mutations |
 | Deterministic 2D Plumeprints, clean-room 3D watertight manifold Fartflakes (`V - E + F == 2`, STL/GLB/SVG), and privacy-linted Witness/Ledger/Boundary/Postcard cards | Unchecked host-path leakage in shareable cards |
-| Conservative 1D & axisymmetric Euler FV solver (MUSCL/TVD, Rusanov/HLLC, Sod/Advection/Acoustic/MMS/Puff), C-ABI header (`include/fart_field_cabi.h`), bounded ML surrogate (17-field card + 4-state OOD gate), `doctor`, `config`, and TUF `update verify` | Unbounded ML replacing conservation-checked physics oracles |
+| Conservative 1D, axisymmetric, and adaptive 3D Euler FV solvers (MUSCL/TVD, Rusanov/HLLC, Sod/Advection/Acoustic/MMS/Puff, 3D enclosure, multi-rank MPI halo + checkpoint parity), C11 C-ABI reference (`include/fart_field_cabi.h`, `native/kokkos/fart_field_cabi_ref.c`), bounded ML surrogate (17-field card + 4-state OOD gate), `doctor`, `config`, and TUF `update verify` | Unbounded ML replacing conservation-checked physics oracles |
 | **2.0 Terminal Lab** (`crates/fart-tui`): htop-style live `CellBuffer`, 4 layout bands, Unicode/ASCII, screen-reader mode, escape sanitization, and RAII terminal restoration | Terminal hijacking or fabricated panes in no-occurrence scenes |
-| **3.0 Native Reference Enclosure** (`crates/fart-gdext` + `native/godot/`) + **Post-3.0 Expansion Packs** (Rayleigh-Plesset bubbles, 8-layer chemistry/hazard, rarefied/orbital/planetary/plasma/stellar/relativistic/KK/cosmological, G5 Consortium, Apocalypse Mode) | Browser shells, Electron, webviews, or generic string-theory sliders |
+| **3.0 Native Reference Enclosure** (`crates/fart-gdext` + `native/godot/`: Reference, Tiled Chamber, No-Occurrence, Chill, Native Broadcast, Freestyle, and Campaign staging) + **Post-3.0 Expansion Packs** (Rayleigh-Plesset bubbles, 8-layer chemistry/hazard, rarefied/orbital/planetary/plasma/stellar/relativistic/KK/cosmological, G5 Consortium, Apocalypse Mode) | Browser shells, Electron, webviews, native-only narrative truth, or generic string-theory sliders |
 
 The reservoir predictor is a standalone SI continuum model. It accepts explicit
 component masses and properties, rigid volume, temperature, closure, and
@@ -241,10 +241,13 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart card witness --preset reference --format svg --output artifacts/witness.svg
 ./target/release/fart field benchmark --name sod-shock-tube --flux hllc
 ./target/release/fart field certify --rho 15 --points 7
+./target/release/fart field 3d --dims 6,6,6 --steps 4
+./target/release/fart field mpi --nx 16 --ranks 4 --steps 6
 ./target/release/fart surrogate predict --pi 0.95 --gamma 1.4
 ./target/release/fart doctor
 ./target/release/fart tui --scene rp1 --width 100 --height 24
 ./target/release/fart enclosure inspect --mode reference
+./target/release/fart enclosure inspect --mode broadcast
 ./target/release/fart expand bubble --radius-mm 2.0
 ./target/release/fart expand pack cosmological --scale 1.0
 ./target/release/fart expand consortium
@@ -483,12 +486,12 @@ laboratory approval. See [quality](docs/QUALITY.md),
 
 | Area | Documents |
 | --- | --- |
-| Science | [Simulation](docs/SIMULATION.md), [models and ML](docs/MODELS.md), [research](docs/RESEARCH.md), [verification](docs/VERIFICATION.md), [compute](docs/COMPUTE.md), [metrology](docs/METROLOGY.md) |
-| Protocols | [Universality](docs/UNIVERSALITY.md), [capability reports](docs/CAPABILITY_REPORT.md), [scenario probe](docs/SCENARIO_PROBE.md), [localization](docs/LOCALIZATION.md) |
-| Product | [Interfaces](docs/INTERFACES.md), [gameplay](docs/GAMEPLAY.md), [audio](docs/AUDIO.md), [agent play](docs/AGENT_PLAY.md), [snowflakes](docs/SNOWFLAKES.md) |
+| Science | [Simulation](docs/SIMULATION.md), [models and ML](docs/MODELS.md), [research](docs/RESEARCH.md), [verification](docs/VERIFICATION.md), [compute](docs/COMPUTE.md), [Kokkos C-ABI](docs/KOKKOS_BACKEND.md), [metrology](docs/METROLOGY.md) |
+| Protocols | [RFC Index](docs/RFC_INDEX.md), [universality](docs/UNIVERSALITY.md), [capability reports](docs/CAPABILITY_REPORT.md), [scenario probe](docs/SCENARIO_PROBE.md), [localization](docs/LOCALIZATION.md), [agent threat model](docs/AGENT_THREAT_MODEL.md) |
+| Product | [Interfaces](docs/INTERFACES.md), [native enclosure](docs/NATIVE_ENCLOSURE.md), [gameplay](docs/GAMEPLAY.md), [audio](docs/AUDIO.md), [agent play](docs/AGENT_PLAY.md), [snowflakes](docs/SNOWFLAKES.md) |
 | Culture | [Culture](docs/CULTURE.md), [consortium](docs/CONSORTIUM.md), [French standards debate](docs/DEBAT_NORMATIF.fr.md), [design review](docs/DESIGN_REVIEW.md), [lab-director review](docs/LAB_DIRECTOR_REVIEW.md) |
-| Public project | [Brand](docs/BRAND.md), [community](docs/COMMUNITY.md), [merchandise](docs/MERCHANDISE.md), [media policy](docs/media/README.md), [media manifest](docs/media/manifest.json), [trademark policy](TRADEMARKS.md) |
-| Engineering | [Roadmap](ROADMAP.md), [quality](docs/QUALITY.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md) |
+| Public project | [Brand](docs/BRAND.md), [brand & community kit](docs/BRAND_AND_COMMUNITY.md), [community](docs/COMMUNITY.md), [merchandise](docs/MERCHANDISE.md), [media policy](docs/media/README.md), [media manifest](docs/media/manifest.json), [trademark policy](TRADEMARKS.md) |
+| Engineering | [Roadmap](ROADMAP.md), [assurance case](docs/ASSURANCE_CASE.md), [performance budgets](docs/PERFORMANCE_BUDGETS.md), [release & compatibility](docs/RELEASE_AND_COMPATIBILITY.md), [quality](docs/QUALITY.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md) |
 
 ## Contributing and license
 

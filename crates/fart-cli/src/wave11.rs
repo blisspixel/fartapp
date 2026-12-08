@@ -39,7 +39,7 @@ pub(super) fn run_enclosure_cmd(
                 None => {
                     return diagnostic(
                         stderr,
-                        "invalid --mode; use reference, tiled-chamber, no-occurrence, or chill\n",
+                        "invalid --mode; use reference, tiled-chamber, no-occurrence, chill, broadcast, freestyle, or campaign\n",
                     );
                 }
             }

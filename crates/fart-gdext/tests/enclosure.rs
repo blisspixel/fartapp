@@ -9,6 +9,9 @@ fn reference_enclosure_tiled_chamber_chill_no_occurrence_and_automation_work() {
         ("tiled-chamber", EnclosureMode::TiledChamber),
         ("no-occurrence", EnclosureMode::NoOccurrenceConformance),
         ("chill", EnclosureMode::NativeChill),
+        ("broadcast", EnclosureMode::NativeBroadcast),
+        ("freestyle", EnclosureMode::NativeFreestyle),
+        ("campaign", EnclosureMode::NativeCampaign),
     ] {
         assert_eq!(EnclosureMode::parse(name), Some(mode));
         let mut bridge = NativeEnclosureBridge::new(mode, false);
@@ -18,6 +21,23 @@ fn reference_enclosure_tiled_chamber_chill_no_occurrence_and_automation_work() {
         assert!(!frame.accessibility_tree.is_empty());
         let json = NativeEnclosureBridge::frame_to_json(&frame);
         assert!(json.contains("\"browser_shell\":false"));
+
+        if matches!(
+            mode,
+            EnclosureMode::NativeBroadcast
+                | EnclosureMode::NativeFreestyle
+                | EnclosureMode::NativeCampaign
+        ) {
+            let staging = frame
+                .staging
+                .as_ref()
+                .expect("broadcast/freestyle/campaign staging");
+            assert!(!staging.native_only_narrative_truth);
+            assert!(!staging.spatial_stage.is_empty());
+            assert!(!staging.translation_card_ref.is_empty());
+            assert!(!staging.replay_exhibit_ref.is_empty());
+            assert!(json.contains("\"native_only_narrative_truth\":false"));
+        }
 
         if mode == EnclosureMode::NoOccurrenceConformance {
             assert!(!frame.spatial_room_active);

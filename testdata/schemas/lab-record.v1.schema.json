@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fartapp.local/schemas/lab-record.v1.schema.json",
+  "title": "F.A.R.T. Lab Bounded Record Schema (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "record_id",
+    "law_contexts",
+    "scope",
+    "provenance",
+    "claims"
+  ],
+  "properties": {
+    "schema": { "const": "fart.lab-record/v1" },
+    "record_id": { "type": "string", "minLength": 1 },
+    "record_nonce": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "occurrence_id": { "type": ["string", "null"] },
+    "law_contexts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "scope": { "type": "string", "minLength": 1 },
+    "provenance": {
+      "type": "object",
+      "required": ["implementation_revision", "canonical_sha256"],
+      "properties": {
+        "implementation_revision": { "type": "string" },
+        "canonical_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "measurement": { "type": ["object", "null"] },
+    "view": { "type": ["object", "null"] },
+    "comparison": { "type": ["object", "null"] },
+    "numerical": { "type": ["object", "null"] },
+    "certificate": { "type": ["object", "null"] },
+    "earth_discharge_extension": {
+      "description": "Optional Earth-continuum extension (never fabricated for non-Earth contexts).",
+      "type": ["object", "null"],
+      "properties": {
+        "emitter": { "type": "object" },
+        "interface": { "type": "object" },
+        "exterior": { "type": "object" },
+        "payload": { "type": "object" }
+      }
+    },
+    "claims": { "type": "object" }
+  }
+}

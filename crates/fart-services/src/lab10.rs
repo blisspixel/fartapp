@@ -11,6 +11,7 @@ use fart_core::field::{
     certify_ordinary_gauss_quadrature, evaluate_surrogate, run_field_benchmark,
     surrogate_model_card,
 };
+use fart_core::field3d::{run_field_3d, verify_mpi_decomposition_and_checkpoint};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -82,6 +83,7 @@ pub fn field_abi_contract_json() -> String {
         "schema": "fart.field-cabi/v1",
         "abi_version": 1,
         "header": "include/fart_field_cabi.h",
+        "c_reference": "native/kokkos/fart_field_cabi_ref.c",
         "reference_backend": "rust-scalar-reference",
         "optional_kokkos_backends": [
             "kokkos-serial",
@@ -94,6 +96,40 @@ pub fn field_abi_contract_json() -> String {
         "cpu_reference_complete": true
     })
     .to_string()
+}
+
+/// Run the verified 3D adaptive room-enclosure Euler finite-volume solver.
+pub fn field_3d_json(nx: usize, ny: usize, nz: usize, steps: usize) -> Result<String, String> {
+    let r = run_field_3d(nx, ny, nz, steps).map_err(|e| e.to_owned())?;
+    Ok(json!({
+        "schema": "fart.field-3d/v1",
+        "dims": r.dims,
+        "steps": r.steps,
+        "mass_conservation_rel_err": r.mass_conservation_rel_err,
+        "energy_conservation_rel_err": r.energy_conservation_rel_err,
+        "min_density": r.min_density,
+        "min_pressure": r.min_pressure,
+        "adaptive_flagged_cells": r.adaptive_flagged_cells,
+        "passed": r.passed
+    })
+    .to_string())
+}
+
+/// Verify headless multi-rank MPI domain decomposition with halo exchange and
+/// restartable checkpoint parity against single-rank serial evolution.
+pub fn field_mpi_json(nx: usize, ranks: usize, steps: usize) -> Result<String, String> {
+    let r = verify_mpi_decomposition_and_checkpoint(nx, 4, 4, ranks, steps)
+        .map_err(|e| e.to_owned())?;
+    Ok(json!({
+        "schema": "fart.field-mpi-profile/v1",
+        "headless_optional_profile": true,
+        "ranks": r.ranks,
+        "split_steps": r.split_steps,
+        "serial_vs_decomposed_max_diff": r.serial_vs_decomposed_max_diff,
+        "checkpoint_restart_max_diff": r.checkpoint_restart_max_diff,
+        "verified": r.verified
+    })
+    .to_string())
 }
 
 /// Render the 17-field ML surrogate Model Card as JSON.
