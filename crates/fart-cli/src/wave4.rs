@@ -153,7 +153,11 @@ fn run_migrate(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.len() != 3 || args[1] != "--output" {
+    if crate::has_help_flag(args) {
+        return output(help::ARCHIVE.as_bytes(), stdout, stderr);
+    }
+    if args.len() != 3 || args[1] != "--output" || !crate::is_valid_output_path(args[2].as_os_str())
+    {
         return diagnostic(
             stderr,
             "usage: fart archive migrate <legacy.fartevidence|-> --output <out.fart>\n",
@@ -183,7 +187,11 @@ fn run_export(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.len() != 3 || args[1] != "--output" {
+    if crate::has_help_flag(args) {
+        return output(help::ARCHIVE.as_bytes(), stdout, stderr);
+    }
+    if args.len() != 3 || args[1] != "--output" || !crate::is_valid_output_path(args[2].as_os_str())
+    {
         return diagnostic(
             stderr,
             "usage: fart archive export <in.fart|-> --output <privacy-safe.fart>\n",

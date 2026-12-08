@@ -23,7 +23,7 @@ not one universal equation. See [Bounded universality](docs/UNIVERSALITY.md).
 ## Status
 
 Current workspace release:
-[v0.9.0-rc.1](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.1)
+[v0.9.0-rc.2](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.2)
 (full 1.0 CLI Lab, 2.0 Terminal Lab, 3.0 Native Reference Enclosure bridge, and
 Post-3.0 Expansion Packs landed on `main`).
 
@@ -118,7 +118,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.1
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.2
 ```
 
 `fartapp version` prints the module version from that install. A commit is
@@ -235,11 +235,13 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI includes the reservoir, restriction, blowdown (`walk`),
-Reference Pfft (`reference`), offline proposal compiler (`ask`), versioned
-registry (`model`, `capability`), certified `.fart` case archives (`archive`),
-interactive procedural-acoustics quick run (`quick`), and bounded local
-experiments (`play`):
+The native Rust CLI (`fart`) exposes 31 commands spanning core physics
+(`reservoir`, `restriction`, `walk`, `reference`, `field`, `surrogate`, `model`,
+`capability`, `expand`), play/worlds/audio/artifacts (`quick`, `broadcast`,
+`chill`, `freestyle`, `ensemble`, `translate`, `symphony`, `radio`, `artifact`,
+`card`), and sessions/archives/agents/operations (`play`, `archive`, `ask`,
+`mcp`, `a2a`, `tui`, `enclosure`, `doctor`, `config`, `update`, `version`,
+`help`):
 
 ```console
 cargo build --locked --release -p fart-cli

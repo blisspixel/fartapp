@@ -536,6 +536,18 @@ pub fn synthesize_procedural_audio(
     let rho = morphology.ambient_density_kg_m3;
     let span = acct.elapsed_s.max(1e-6);
 
+    let w_max = ((morphology.stiffness_k1_n_m.max(morphology.stiffness_k2_n_m) + 2.0 * kc) / mu)
+        .sqrt()
+        * (1.0 + 2.0 * morphology.damping_ratio);
+    if !w_max.is_finite() {
+        return Err("invalid_oscillator_morphology_parameters".to_owned());
+    }
+    let substeps = ((w_max * dt / 0.25).ceil() as usize).clamp(1, 64);
+    let sub_dt = dt / substeps as f64;
+    if w_max * sub_dt > 0.5 {
+        return Err("unstable_oscillator_timestep_refused".to_owned());
+    }
+
     let mut raw_pressure_pa = vec![0.0_f64; count];
     let mut prev_q_vol = 0.0_f64;
     let mut fluid_work = 0.0_f64;
@@ -544,33 +556,53 @@ pub fn synthesize_procedural_audio(
     let mut zero_crossings = 0usize;
     let mut prev_x1 = x1;
     let mut cursor = 0usize;
+    let time_scale = if span > duration_s {
+        span / duration_s
+    } else {
+        1.0
+    };
 
     for (i, slot) in raw_pressure_pa.iter_mut().enumerate() {
-        let hist_t = (i as f64 / (count.saturating_sub(1).max(1)) as f64) * span;
-        let (p_res, q_mass, _u_exit, _choked) = sample_history(&acct.samples, hist_t, &mut cursor);
+        let hist_t = (i as f64) * dt * time_scale;
+        let (p_res, q_mass) = if hist_t <= span {
+            let (p, q, _u_exit, _choked) = sample_history(&acct.samples, hist_t, &mut cursor);
+            (p, q)
+        } else {
+            (morphology.ambient_pressure_pa, 0.0)
+        };
         let dp = (p_res - morphology.ambient_pressure_pa).max(0.0);
-        let gap = (x1.min(x2) + 4.0e-5).max(1.0e-6);
-        let p2_eff = dp * (x1 - x2).clamp(-2.0e-4, 2.0e-4) / gap;
-        let f1 = dp * morphology.pressure_area_m2
-            - morphology.stiffness_k1_n_m * x1
-            - kc * (x1 - x2)
-            - c1 * v1;
-        let f2 = (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2
-            - morphology.stiffness_k2_n_m * x2
-            - kc * (x2 - x1)
-            - c2 * v2;
 
-        v1 += (f1 / mu) * dt;
-        v2 += (f2 / mu) * dt;
-        x1 += v1 * dt;
-        x2 += v2 * dt;
-        if x1 < -8.0e-5 {
-            x1 = -8.0e-5;
-            v1 = v1.abs() * 0.3;
-        }
-        if x2 < -8.0e-5 {
-            x2 = -8.0e-5;
-            v2 = v2.abs() * 0.3;
+        for _ in 0..substeps {
+            let gap = (x1.min(x2) + 4.0e-5).max(1.0e-6);
+            let p2_eff = dp * (x1 - x2).clamp(-2.0e-4, 2.0e-4) / gap;
+            let f1 = dp * morphology.pressure_area_m2
+                - morphology.stiffness_k1_n_m * x1
+                - kc * (x1 - x2)
+                - c1 * v1;
+            let f2 = (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2
+                - morphology.stiffness_k2_n_m * x2
+                - kc * (x2 - x1)
+                - c2 * v2;
+
+            v1 += (f1 / mu) * sub_dt;
+            v2 += (f2 / mu) * sub_dt;
+            x1 += v1 * sub_dt;
+            x2 += v2 * sub_dt;
+            if !(x1.is_finite() && v1.is_finite() && x2.is_finite() && v2.is_finite()) {
+                return Err("unstable_oscillator_state_non_finite".to_owned());
+            }
+            if x1 < -8.0e-5 {
+                x1 = -8.0e-5;
+                v1 = v1.abs() * 0.3;
+            }
+            if x2 < -8.0e-5 {
+                x2 = -8.0e-5;
+                v2 = v2.abs() * 0.3;
+            }
+            fluid_work += (dp * morphology.pressure_area_m2 * v1
+                + (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2 * v2)
+                * sub_dt;
+            struct_diss += (c1 * v1 * v1 + c2 * v2 * v2) * sub_dt;
         }
         if (prev_x1 <= 0.0 && x1 > 0.0) || (prev_x1 >= 0.0 && x1 < 0.0) {
             zero_crossings += 1;
@@ -579,24 +611,46 @@ pub fn synthesize_procedural_audio(
 
         let mod_factor = (1.0 + 0.55 * (x1 / 6.0e-5).clamp(-0.9, 1.5)).max(0.05);
         let q_vol = (q_mass / rho) * mod_factor;
+        let phys_dt = dt * time_scale;
         let dq_dt = if i == 0 {
             0.0
         } else {
-            (q_vol - prev_q_vol) / dt
+            (q_vol - prev_q_vol) / phys_dt
         };
         prev_q_vol = q_vol;
 
-        *slot = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
+        let p_rad = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
+        if !p_rad.is_finite() {
+            return Err("unstable_oscillator_radiation_non_finite".to_owned());
+        }
+        *slot = p_rad;
 
-        fluid_work += (dp * morphology.pressure_area_m2 * v1
-            + (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2 * v2)
-            * dt;
-        struct_diss += (c1 * v1 * v1 + c2 * v2 * v2) * dt;
         fluid_diss +=
             (0.5 * q_mass * (q_vol / morphology.aperture_area_m2.max(1e-9)).powi(2) * 1e-4) * dt;
     }
 
-    let rms_pa = (raw_pressure_pa.iter().map(|p| p * p).sum::<f64>() / count as f64).sqrt();
+    if !(fluid_work.is_finite() && struct_diss.is_finite() && fluid_diss.is_finite()) {
+        return Err("unstable_oscillator_energy_non_finite".to_owned());
+    }
+
+    let peak_pa = raw_pressure_pa
+        .iter()
+        .map(|p| p.abs())
+        .fold(0.0_f64, f64::max);
+    let rms_pa = if peak_pa > 0.0 {
+        peak_pa
+            * (raw_pressure_pa
+                .iter()
+                .map(|p| {
+                    let s = p / peak_pa;
+                    s * s
+                })
+                .sum::<f64>()
+                / count as f64)
+                .sqrt()
+    } else {
+        0.0
+    };
     let spl_db = if rms_pa > 0.0 {
         Some(20.0 * (rms_pa / 20.0e-6).log10())
     } else {

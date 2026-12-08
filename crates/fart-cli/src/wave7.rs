@@ -79,8 +79,12 @@ pub(super) fn run_symphony_cmd(
             }
         } else if a == "--wav" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
-                return diagnostic(stderr, "--wav requires a file path\n");
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
+                return diagnostic(stderr, "--wav requires a valid file path\n");
             };
             wav_path = Some(p);
         } else if a == "--force" {
@@ -129,7 +133,7 @@ pub(super) fn run_radio_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::RADIO.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -141,7 +145,7 @@ pub(super) fn run_radio_cmd(
                 String::from("Offline procedural radio stations (zero external APIs):\n");
             for st in offline_radio_stations() {
                 text.push_str(&format!(
-                    "  {} ({}) — {} ({} BPM)\n",
+                    "  {} ({}) - {} ({} BPM)\n",
                     st.id, st.display_name, st.mood, st.bpm
                 ));
             }
@@ -193,7 +197,7 @@ pub(super) fn run_mcp_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::MCP.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -255,15 +259,20 @@ pub(super) fn run_mcp_cmd(
 }
 
 pub(super) fn run_a2a_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::A2A.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
-        Some("card") => output(
-            format!("{}\n", a2a_agent_card_json()).as_bytes(),
-            stdout,
-            stderr,
-        ),
+        Some("card") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart a2a card\n");
+            }
+            output(
+                format!("{}\n", a2a_agent_card_json()).as_bytes(),
+                stdout,
+                stderr,
+            )
+        }
         Some("task") => {
             let mut method = "tasks/send".to_owned();
             let mut challenge = "G0".to_owned();

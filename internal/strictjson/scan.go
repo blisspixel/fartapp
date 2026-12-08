@@ -18,11 +18,15 @@ const (
 	MaximumDepth      Kind = "maximum_depth_exceeded"
 	MemberNameTooLong Kind = "member_name_too_long"
 	DuplicateMember   Kind = "duplicate_member"
+	NodeLimitExceeded Kind = "node_limit_exceeded"
 )
+
+const defaultMaximumNodes = 512_000
 
 type Limits struct {
 	MaximumDepth           int
 	MaximumMemberNameBytes int
+	MaximumNodes           int
 }
 
 type Issue struct {
@@ -38,9 +42,15 @@ func Inspect(data []byte, limits Limits) *Issue {
 	if !utf8.Valid(data) || !validUnicodeEscapes(data) {
 		return &Issue{Kind: Malformed, Path: "/"}
 	}
+	maxNodes := limits.MaximumNodes
+	if maxNodes <= 0 {
+		maxNodes = defaultMaximumNodes
+	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	if issue := scanValue(decoder, "", 0, limits); issue != nil {
+	stack := make([]string, 0, 16)
+	remaining := maxNodes
+	if issue := scanValue(decoder, &stack, 0, &remaining, limits); issue != nil {
 		return issue
 	}
 	offset := decoder.InputOffset()
@@ -50,10 +60,14 @@ func Inspect(data []byte, limits Limits) *Issue {
 	return nil
 }
 
-func scanValue(decoder *json.Decoder, path string, depth int, limits Limits) *Issue {
+func scanValue(decoder *json.Decoder, stack *[]string, depth int, remaining *int, limits Limits) *Issue {
 	if depth > limits.MaximumDepth {
-		return &Issue{Kind: MaximumDepth, Path: pathOrRoot(path), ByteOffset: decoder.InputOffset()}
+		return &Issue{Kind: MaximumDepth, Path: formatPointer(*stack), ByteOffset: decoder.InputOffset()}
 	}
+	if *remaining <= 0 {
+		return &Issue{Kind: NodeLimitExceeded, Path: formatPointer(*stack), ByteOffset: decoder.InputOffset()}
+	}
+	*remaining--
 	token, err := decoder.Token()
 	if err != nil {
 		return &Issue{Kind: Malformed, Path: "/", ByteOffset: decoder.InputOffset()}
@@ -72,26 +86,28 @@ func scanValue(decoder *json.Decoder, path string, depth int, limits Limits) *Is
 				return &Issue{Kind: Malformed, Path: "/", ByteOffset: decoder.InputOffset()}
 			}
 			if len(key) > limits.MaximumMemberNameBytes {
-				return &Issue{Kind: MemberNameTooLong, Path: pathOrRoot(path), ByteOffset: decoder.InputOffset()}
+				return &Issue{Kind: MemberNameTooLong, Path: formatPointer(*stack), ByteOffset: decoder.InputOffset()}
 			}
-			childPath := joinPointer(path, key)
+			*stack = append(*stack, key)
 			if _, exists := seen[key]; exists {
-				return &Issue{Kind: DuplicateMember, Path: childPath, ByteOffset: decoder.InputOffset()}
+				return &Issue{Kind: DuplicateMember, Path: formatPointer(*stack), ByteOffset: decoder.InputOffset()}
 			}
 			seen[key] = struct{}{}
-			if issue := scanValue(decoder, childPath, depth+1, limits); issue != nil {
+			if issue := scanValue(decoder, stack, depth+1, remaining, limits); issue != nil {
 				return issue
 			}
+			*stack = (*stack)[:len(*stack)-1]
 		}
 		if _, err = decoder.Token(); err != nil {
 			return &Issue{Kind: Malformed, Path: "/", ByteOffset: decoder.InputOffset()}
 		}
 	case '[':
 		for index := 0; decoder.More(); index++ {
-			childPath := joinPointer(path, strconv.Itoa(index))
-			if issue := scanValue(decoder, childPath, depth+1, limits); issue != nil {
+			*stack = append(*stack, strconv.Itoa(index))
+			if issue := scanValue(decoder, stack, depth+1, remaining, limits); issue != nil {
 				return issue
 			}
+			*stack = (*stack)[:len(*stack)-1]
 		}
 		if _, err = decoder.Token(); err != nil {
 			return &Issue{Kind: Malformed, Path: "/", ByteOffset: decoder.InputOffset()}
@@ -188,4 +204,16 @@ func pathOrRoot(path string) string {
 func joinPointer(path, segment string) string {
 	escaped := strings.ReplaceAll(strings.ReplaceAll(segment, "~", "~0"), "/", "~1")
 	return path + "/" + escaped
+}
+
+func formatPointer(segments []string) string {
+	if len(segments) == 0 {
+		return "/"
+	}
+	var b strings.Builder
+	for _, seg := range segments {
+		b.WriteByte('/')
+		b.WriteString(strings.ReplaceAll(strings.ReplaceAll(seg, "~", "~0"), "/", "~1"))
+	}
+	return b.String()
 }

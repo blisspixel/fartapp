@@ -158,7 +158,10 @@ impl WalkReport {
             }
             Err(diag) => format!(
                 "walk {} failed: {} {} at {}\n",
-                self.operation, diag.code, diag.reason_code, diag.path
+                self.operation,
+                diag.code,
+                diag.reason_code,
+                sanitize_diag_path(&diag.path)
             ),
         }
     }
@@ -219,7 +222,10 @@ impl WalkReport {
             }
             Err(diag) => format!(
                 "walk {} failed: {} {} at {}\n",
-                self.operation, diag.code, diag.reason_code, diag.path
+                self.operation,
+                diag.code,
+                diag.reason_code,
+                sanitize_diag_path(&diag.path)
             ),
         }
     }
@@ -325,30 +331,52 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
     if schema != WALK_REQUEST_SCHEMA {
         return Err(Diagnostic::new("schema", "/schema", "unsupported_schema"));
     }
-    if let Some(model_val) = root.get("model") {
-        let model_obj = model_val
+    let model_obj = req_obj(root, "model", "/model")?;
+    reject_unknown_keys(model_obj, &["id", "version"], "/model")?;
+    let mid = req_str(model_obj, "id", "/model/id")?;
+    let mver = req_str(model_obj, "version", "/model/version")?;
+    if mid != "continuum.quasi-steady-coupled-blowdown" || mver != "v0alpha1" {
+        return Err(Diagnostic::new(
+            "model",
+            "/model",
+            "unsupported_model_revision",
+        ));
+    }
+    let qs = req_str(root, "quantity_system", "/quantity_system")?;
+    if qs != "si" {
+        return Err(Diagnostic::new(
+            "schema",
+            "/quantity_system",
+            "unsupported_quantity_system",
+        ));
+    }
+    if let Some(branch_val) = root.get("branch") {
+        let branch_obj = branch_val
             .as_object()
-            .ok_or_else(|| Diagnostic::new("schema", "/model", "invalid_type"))?;
-        reject_unknown_keys(model_obj, &["id", "version"], "/model")?;
-        let mid = req_str(model_obj, "id", "/model/id")?;
-        let mver = req_str(model_obj, "version", "/model/version")?;
-        if mid != "continuum.quasi-steady-coupled-blowdown" || mver != "v0alpha1" {
-            return Err(Diagnostic::new(
-                "model",
-                "/model",
-                "unsupported_model_revision",
-            ));
+            .ok_or_else(|| Diagnostic::new("schema", "/branch", "invalid_type"))?;
+        reject_unknown_keys(branch_obj, &["prescribed_area_m2"], "/branch")?;
+        if let Some(area_val) = branch_obj.get("prescribed_area_m2") {
+            let area = area_val.as_f64().ok_or_else(|| {
+                Diagnostic::new("schema", "/branch/prescribed_area_m2", "invalid_type")
+            })?;
+            Area::new(area).map_err(|_| {
+                Diagnostic::new("model", "/branch/prescribed_area_m2", "invalid_area")
+            })?;
         }
     }
-    if let Some(qs_val) = root.get("quantity_system") {
-        let qs = qs_val
+    if let Some(witness_val) = root.get("expected_witness") {
+        let witness = witness_val
             .as_str()
-            .ok_or_else(|| Diagnostic::new("schema", "/quantity_system", "invalid_type"))?;
-        if qs != "si" {
+            .ok_or_else(|| Diagnostic::new("schema", "/expected_witness", "invalid_type"))?;
+        if witness.len() != 64
+            || !witness
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
             return Err(Diagnostic::new(
                 "schema",
-                "/quantity_system",
-                "unsupported_quantity_system",
+                "/expected_witness",
+                "invalid_expected_witness",
             ));
         }
     }
@@ -546,6 +574,29 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
     .map_err(blowdown_diag)
 }
 
+fn sanitize_diag_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len().min(256));
+    for ch in path.chars() {
+        if out.len() >= 256 {
+            out.push_str("...");
+            break;
+        }
+        let code = ch as u32;
+        let is_bidi = matches!(
+            code,
+            0x200E | 0x200F | 0x061C | 0x202A..=0x202E | 0x2066..=0x2069
+        );
+        if ch.is_control() || is_bidi || !ch.is_ascii() {
+            for esc in ch.escape_default() {
+                out.push(esc);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn reject_unknown_keys(
     map: &Map<String, Value>,
     allowed: &[&str],
@@ -553,10 +604,11 @@ fn reject_unknown_keys(
 ) -> Result<(), Diagnostic> {
     for key in map.keys() {
         if !allowed.contains(&key.as_str()) {
+            let escaped = key.replace('~', "~0").replace('/', "~1");
             let path = if prefix.is_empty() {
-                format!("/{key}")
+                format!("/{escaped}")
             } else {
-                format!("{prefix}/{key}")
+                format!("{prefix}/{escaped}")
             };
             return Err(Diagnostic::new("schema", &path, "unknown_member"));
         }

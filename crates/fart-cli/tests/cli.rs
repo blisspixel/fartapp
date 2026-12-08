@@ -84,7 +84,7 @@ fn bare_invocation_version_and_foreign_commands_are_explicit() {
     assert_eq!(code, 0);
     assert!(stderr.is_empty());
     let text = String::from_utf8(stdout).unwrap();
-    assert!(text.contains("fart v0.9.0-rc.1 commit unknown"), "{text}");
+    assert!(text.contains("fart v0.9.0-rc.2 commit unknown"), "{text}");
 
     let (code, stdout, stderr) = run(&["law"], b"");
     assert_eq!(code, 2);

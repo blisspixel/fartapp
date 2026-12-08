@@ -166,3 +166,45 @@ fn root_help_and_completions_list_every_rust_command_in_parity_tsv() {
         "parity.tsv check must cover all Rust commands, only checked {checked}"
     );
 }
+
+#[test]
+fn round3_cli_qol_and_ergonomics_regressions() {
+    // version --help & -V
+    let (c_vh, o_vh, _) = run_cli(&["version", "--help"]);
+    assert_eq!(c_vh, 0);
+    assert!(o_vh.contains("fart version"));
+    let (c_v, o_v, _) = run_cli(&["-V"]);
+    assert_eq!(c_v, 0);
+    assert!(o_v.contains("0.9.0-rc.2"));
+
+    // a2a card rejects bogus args and handles --help
+    assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
+    assert_eq!(run_cli(&["a2a", "card", "--help"]).0, 0);
+
+    // ensemble plan vs inspect differentiation
+    let (c_ep, o_ep, _) = run_cli(&["ensemble", "plan", "--format", "json"]);
+    assert_eq!(c_ep, 0);
+    assert!(o_ep.contains("\"executed\":false"));
+    let (c_ei, o_ei, _) = run_cli(&["ensemble", "inspect", "--format", "json"]);
+    assert_eq!(c_ei, 0);
+    assert!(o_ei.contains("fart.ensemble-inspect/v1"));
+
+    // artifact verify is read-only; quick --wav rejects flag-eating
+    assert_ne!(
+        run_cli(&["artifact", "verify", "--output", "out.json"]).0,
+        0
+    );
+    assert_ne!(run_cli(&["quick", "--wav", "--force"]).0, 0);
+
+    // walk simulate rejects refine-only flags
+    assert_ne!(
+        run_cli(&["walk", "simulate", "--relative-tolerance", "1e-6", "-"]).0,
+        0
+    );
+
+    // config bash gates on COMP_CWORD and avoids double trailing newline
+    let (c_cb, o_cb, _) = run_cli(&["config", "bash"]);
+    assert_eq!(c_cb, 0);
+    assert!(o_cb.contains("COMP_CWORD -eq 1"));
+    assert!(!o_cb.ends_with("\n\n"));
+}

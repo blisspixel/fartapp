@@ -197,7 +197,7 @@ A gentle puff ({dp_kpa:.2} kPa above room pressure) finishes in {:.3} s\n  \
 and stays calm and {regime} ({:.0} Hz flutter, ~{spl:.1} dB SPL at {:.1} m).\n  \
 Safe listening: {} (compliant={}).\n  \
 Audio digest:   {}\n\n  \
-Note: verified continuum model only — not a biological measurement.\n  \
+Note: verified continuum model only -- not a biological measurement.\n  \
 Go deeper: fart doctor --view lab | fart doctor --view research\n",
                 rep.accurate_elapsed_s,
                 rep.oscillator.fundamental_flutter_hz,
@@ -254,7 +254,156 @@ pub fn run_doctor_json() -> String {
 
 /// Generate shell completions (`bash`, `zsh`, `fish`, `powershell`) or a ROFF manpage.
 pub fn generate_config_asset(kind: &str) -> Result<String, String> {
-    let cmds = "reservoir restriction walk reference play ask model capability archive quick broadcast chill freestyle ensemble translate symphony radio mcp a2a artifact card field surrogate doctor config update tui enclosure expand version help";
+    const COMMANDS: &[(&str, &str, &str)] = &[
+        (
+            "reservoir",
+            "predict",
+            "Predict an explicit analytical SI reservoir endpoint.",
+        ),
+        (
+            "restriction",
+            "predict history",
+            "Predict converging restriction flow or area history.",
+        ),
+        (
+            "walk",
+            "simulate refine",
+            "Simulate or refine coupled reservoir-restriction blowdown.",
+        ),
+        (
+            "reference",
+            "inspect",
+            "Inspect the biology-neutral Reference Pfft (ref:rp1:v1).",
+        ),
+        (
+            "play",
+            "run replay reconstruct",
+            "Run, replay, or reconstruct a bounded local experiment.",
+        ),
+        (
+            "ask",
+            "",
+            "Compile prose into a dry-run proposal and receipt.",
+        ),
+        (
+            "model",
+            "list inspect compare",
+            "List, inspect, or compare versioned models.",
+        ),
+        (
+            "capability",
+            "inspect",
+            "Inspect law-context capabilities without Earth defaults.",
+        ),
+        (
+            "archive",
+            "capture inspect verify replay export migrate",
+            "Manage certified .fart case archives.",
+        ),
+        (
+            "quick",
+            "",
+            "Run ordinary ref:rp1:v1 acoustics, H.872 audio, and presets.",
+        ),
+        (
+            "broadcast",
+            "",
+            "Generate seeded .fartshow episodes across 7 locale packs.",
+        ),
+        ("chill", "", "Stream calm, scoreless offline Lab worlds."),
+        (
+            "freestyle",
+            "",
+            "Sweep parameters or run Everyday and Wind Tunnel challenges.",
+        ),
+        (
+            "ensemble",
+            "plan run inspect",
+            "Plan, run, or inspect 7-class ensembles and Forecast Desk.",
+        ),
+        (
+            "translate",
+            "",
+            "Run semantic Pi-group checks and Pareto Interpretation Council.",
+        ),
+        (
+            "symphony",
+            "",
+            "Synthesize pressure-standard.v1 ident and Symphony scores.",
+        ),
+        (
+            "radio",
+            "list tune",
+            "Tune 100% offline deterministic procedural radio stations.",
+        ),
+        (
+            "mcp",
+            "describe stdio",
+            "Expose the MCP 2026-07-28 stdio JSON-RPC adapter.",
+        ),
+        (
+            "a2a",
+            "card task",
+            "Inspect the A2A 1.0 Agent Card, tasks, and spectator view.",
+        ),
+        (
+            "artifact",
+            "plumeprint grow verify",
+            "Generate 2D Plumeprints and 3D watertight Fartflakes.",
+        ),
+        (
+            "card",
+            "witness ledger boundary postcard",
+            "Export privacy-linted SVG cards.",
+        ),
+        (
+            "field",
+            "benchmark certify abi 3d mpi",
+            "Run verified 1D/axisymmetric/3D/MPI FV and quadrature checks.",
+        ),
+        (
+            "surrogate",
+            "card predict",
+            "Query the bounded ML surrogate with OOD gating.",
+        ),
+        (
+            "doctor",
+            "",
+            "Run offline self-diagnosis and Explorer/Lab/Research views.",
+        ),
+        (
+            "config",
+            "show bash zsh fish powershell manpage",
+            "Show config or generate shell completions and manpage.",
+        ),
+        (
+            "update",
+            "check verify",
+            "Run offline TUF structural anti-rollback verification.",
+        ),
+        (
+            "tui",
+            "",
+            "Launch the 2.0 htop-style Terminal Lab (fart-tui).",
+        ),
+        (
+            "enclosure",
+            "inspect automate",
+            "Inspect or automate the 3.0 Native Enclosure (fart-gdext).",
+        ),
+        (
+            "expand",
+            "bubble chemistry pack consortium apocalypse",
+            "Run multiphase, chemistry, extreme-regime, and G5 packs.",
+        ),
+        ("version", "", "Print the release tag and commit."),
+        ("help", "", "Show command help without reading inputs."),
+    ];
+    let cmds: String = COMMANDS
+        .iter()
+        .map(|(name, _, _)| *name)
+        .collect::<Vec<_>>()
+        .join(" ");
     match kind {
         "show" => Ok(json!({
             "schema": "fart.config/v1",
@@ -265,18 +414,69 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "no_clobber_default": true
         })
         .to_string()),
-        "bash" => Ok(format!(
-            "_fart_completions() {{ COMPREPLY=($(compgen -W \"{cmds}\" -- \"${{COMP_WORDS[COMP_CWORD]}}\")); }}\ncomplete -F _fart_completions fart\n"
-        )),
-        "zsh" => Ok(format!("#compdef fart\n_arguments '1:command:({cmds})'\n")),
-        "fish" => Ok(format!("complete -c fart -f -a \"{cmds}\"\n")),
-        "powershell" => Ok(format!(
-            "Register-ArgumentCompleter -Native -CommandName fart -ScriptBlock {{ param($w) '{cmds}'.Split(' ') | Where-Object {{ $_ -like \"$w*\" }} }}\n"
-        )),
-        "manpage" => Ok(format!(
-            ".TH FART 1 \"2026\" \"F.A.R.T. Lab {}\" \"User Commands\"\n.SH NAME\nfart \\- deterministic continuum fluid-acoustics laboratory\n.SH SYNOPSIS\n.B fart\n<command> [options]\n.SH COMMANDS\n{cmds}\n",
-            env!("CARGO_PKG_VERSION")
-        )),
+        "bash" => {
+            let mut cases = String::new();
+            for (name, subs, _) in COMMANDS {
+                if !subs.is_empty() {
+                    cases.push_str(&format!(
+                        "      {name}) COMPREPLY=($(compgen -W \"{subs}\" -- \"$cur\")) ;;\n"
+                    ));
+                }
+            }
+            Ok(format!(
+                "_fart_completions() {{\n  local cur=\"${{COMP_WORDS[COMP_CWORD]}}\"\n  if [[ $COMP_CWORD -eq 1 ]]; then\n    COMPREPLY=($(compgen -W \"{cmds}\" -- \"$cur\"))\n  elif [[ $COMP_CWORD -eq 2 ]]; then\n    case \"${{COMP_WORDS[1]}}\" in\n{cases}    esac\n  fi\n}}\ncomplete -F _fart_completions fart\n"
+            ))
+        }
+        "zsh" => {
+            let mut sub_cases = String::new();
+            for (name, subs, _) in COMMANDS {
+                if !subs.is_empty() {
+                    sub_cases.push_str(&format!("      {name}) _values 'subcommand' {subs} ;;\n"));
+                }
+            }
+            Ok(format!(
+                "#compdef fart\n_fart() {{\n  local -a commands\n  commands=({cmds})\n  if (( CURRENT == 2 )); then\n    _describe 'command' commands\n  elif (( CURRENT == 3 )); then\n    case \"$words[2]\" in\n{sub_cases}    esac\n  fi\n}}\ncompdef _fart fart\n"
+            ))
+        }
+        "fish" => {
+            let mut out = format!("complete -c fart -n '__fish_use_subcommand' -a '{cmds}'\n");
+            for (name, subs, _) in COMMANDS {
+                if !subs.is_empty() {
+                    out.push_str(&format!(
+                        "complete -c fart -n '__fish_seen_subcommand_from {name}' -a '{subs}'\n"
+                    ));
+                }
+            }
+            Ok(out)
+        }
+        "powershell" => {
+            let mut map_entries = String::new();
+            for (name, subs, _) in COMMANDS {
+                if !subs.is_empty() {
+                    map_entries.push_str(&format!("    '{name}' = '{subs}'\n"));
+                }
+            }
+            Ok(format!(
+                "Register-ArgumentCompleter -Native -CommandName fart -ScriptBlock {{\n  param($wordToComplete, $commandAst, $cursorPosition)\n  $tokens = $commandAst.CommandElements\n  if ($tokens.Count -le 2) {{\n    '{cmds}'.Split(' ') | Where-Object {{ $_ -like \"$wordToComplete*\" }}\n  }} else {{\n    $subs = @{{\n{map_entries}    }}[$tokens[1].Value]\n    if ($subs) {{ $subs.Split(' ') | Where-Object {{ $_ -like \"$wordToComplete*\" }} }}\n  }}\n}}\n"
+            ))
+        }
+        "manpage" => {
+            let mut body = format!(
+                ".TH FART 1 \"2026\" \"F.A.R.T. Lab {}\" \"User Commands\"\n.SH NAME\nfart \\- deterministic continuum fluid-acoustics laboratory\n.SH SYNOPSIS\n.B fart\n<command> [options]\n.SH COMMANDS\n",
+                env!("CARGO_PKG_VERSION")
+            );
+            for (name, subs, desc) in COMMANDS {
+                if subs.is_empty() {
+                    body.push_str(&format!(".TP\n.B {name}\n{desc}\n"));
+                } else {
+                    body.push_str(&format!(".TP\n.B {name} ({subs})\n{desc}\n"));
+                }
+            }
+            body.push_str(
+                ".SH EXIT STATUS\n.TP\n.B 0\nCompleted or verified.\n.TP\n.B 1\nUsage error, refusal, or verification failure.\n.TP\n.B 2\nCommand lives in the Go reference oracle CLI (fartapp).\n",
+            );
+            Ok(body)
+        }
         _ => Err(
             "unknown config asset; use show, bash, zsh, fish, powershell, or manpage".to_owned(),
         ),
@@ -360,6 +560,21 @@ pub fn verify_tuf_update_bundle(
         .ok_or_else(|| "missing timestamp.expires_tick".to_owned())?;
     if current_tick > expires {
         return Err("expired TUF timestamp metadata".to_owned());
+    }
+    if let Some(ts_ver) = doc["timestamp"].get("version")
+        && !ts_ver.as_u64().is_some_and(|v| v >= 1)
+    {
+        return Err("invalid or zero timestamp.version".to_owned());
+    }
+    for role in ["root", "snapshot", "targets"] {
+        if let Some(exp_val) = doc[role].get("expires_tick") {
+            let role_exp = exp_val
+                .as_u64()
+                .ok_or_else(|| format!("invalid {role}.expires_tick"))?;
+            if current_tick > role_exp {
+                return Err(format!("expired TUF {role} metadata"));
+            }
+        }
     }
     let is_lower_sha256 = |s: &str| {
         s.len() == 64

@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import path from "node:path";
 import ignore from "ignore";
 import { load } from "js-yaml";
 import { lint, readConfig } from "markdownlint/sync";
@@ -15,6 +16,8 @@ try {
 function markdownFiles(excluded) {
   const files = [];
   const ancestors = new Set();
+  const repoRoot = realpathSync(".");
+  const repoPrefix = repoRoot.endsWith(path.sep) ? repoRoot : repoRoot + path.sep;
   const extension = ["darwin", "win32"].includes(process.platform) ? /\.md$/i : /\.md$/;
 
   function walk(directory) {
@@ -27,6 +30,8 @@ function markdownFiles(excluded) {
       let type = entry;
       if (entry.isSymbolicLink()) {
         try {
+          const targetReal = realpathSync(name);
+          if (targetReal !== repoRoot && !targetReal.startsWith(repoPrefix)) continue;
           type = statSync(name);
         } catch (error) {
           if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code)) continue;

@@ -4,7 +4,6 @@
 //! 10,000-seed deterministic expressive-range harness.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use fart_core::acoustics::SourceMorphology;
@@ -72,7 +71,7 @@ pub fn locale_pack(code: &str) -> Option<LocalePack> {
             taboo_register: "mild-deadpan",
             age_range: "all-ages",
             fallback_behavior: "no_joke",
-            broadcast_banner: "F.A.R.T. Lab Broadcast — Verified Continuum Bulletin",
+            broadcast_banner: "F.A.R.T. Lab Broadcast - Verified Continuum Bulletin",
             ordinary_caption: "Subsonic equilibrium reached; conservation ledgers closed.",
             vacuum_caption: "Zero ambient medium confirmed; acoustic channel silent.",
         }),
@@ -372,8 +371,12 @@ pub fn run_broadcast(
     enactment_index: u64,
     locale_code: &str,
 ) -> Result<BroadcastEpisode, String> {
-    let pack =
-        locale_pack(locale_code).ok_or_else(|| format!("unknown locale pack: {locale_code}"))?;
+    let pack = locale_pack(locale_code).ok_or_else(|| {
+        format!(
+            "unknown locale pack: {:?} (use en, fr, es, ja, ar, pseudo-expand, or pseudo-bidi)",
+            locale_code.chars().take(64).collect::<String>()
+        )
+    })?;
     audit_locale_pack(&pack)?;
     let world = generate_world(seed);
     let record_nonce = RecordNonce256::for_enactment(seed, enactment_index);
@@ -458,7 +461,7 @@ impl BroadcastEpisode {
         let habitat = self.world.habitat.as_deref().unwrap_or("vacuum");
         let stake = self.world.social_stake.as_deref().unwrap_or("none");
         format!(
-            "{}\n\nWorld\n  Law context:  {}\n  Habitat:      {habitat}  (stake: {stake})\n  Storylet:     {}\n  Locale:       {} ({})\n\nAccount\n  Stop:         {}  (choked={})\n  Elapsed:      {:.6} s\n  Mass out:     {:.4e} kg\n  Caption:      {}\n\nIdentity\n  Seed:         {}  Nonce: {}\n  Case digest:  {}\n  Nonclaim:     Deterministic world model; re-enactments are distinct encounters.\n",
+            "{}\n\nWorld\n  Law context:  {}\n  Habitat:      {habitat}  (stake: {stake})\n  Storylet:     {}\n  Locale:       {} ({})\n\nAccount\n  Stop:         {}  (choked={})\n  Elapsed:      {:.6} s\n  Mass out:     {:.4e} kg\n  Caption:      {}\n\nIdentity\n  Seed:         {}  Nonce: {}\n  Case digest:  {}\n  Nonclaim:     Deterministic world model; re-enactments are distinct runs.\n",
             self.banner,
             self.world.law_context,
             self.world.storylet_id,
@@ -477,14 +480,6 @@ impl BroadcastEpisode {
 
     /// Atomically write this episode as a `.fartshow` archive (no-clobber unless `force`).
     pub fn write_fartshow(&self, dest: &Path, force: bool) -> Result<(), String> {
-        if let Ok(meta) = fs::symlink_metadata(dest) {
-            if meta.is_dir() {
-                return Err("destination is a directory".to_owned());
-            }
-            if !force {
-                return Err("destination already exists".to_owned());
-            }
-        }
         let payload = format!("{}\n", self.to_json());
         crate::artifact::write_artifact_atomic(dest, payload.as_bytes(), force)
     }

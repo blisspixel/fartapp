@@ -16,9 +16,9 @@ pub(crate) struct Limits {
 
 impl Limits {
     pub const RESERVOIR: Self = Self {
-        nodes: usize::MAX,
-        array: usize::MAX,
-        journal: usize::MAX,
+        nodes: 8192,
+        array: 512,
+        journal: 512,
     };
     pub const COMMAND: Self = Self {
         nodes: 4096,
@@ -32,16 +32,48 @@ impl Limits {
     };
 }
 
+enum PathSegment {
+    Key(String),
+    Index(usize),
+}
+
+fn format_pointer(segments: &[PathSegment]) -> String {
+    if segments.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    for seg in segments {
+        out.push('/');
+        match seg {
+            PathSegment::Key(key) => {
+                for ch in key.chars() {
+                    match ch {
+                        '~' => out.push_str("~0"),
+                        '/' => out.push_str("~1"),
+                        _ => out.push(ch),
+                    }
+                }
+            }
+            PathSegment::Index(idx) => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "{idx}");
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn document(data: &[u8], limits: Limits) -> Result<Value, Diagnostic> {
     if data.iter().all(|byte| b" \t\r\n".contains(byte)) {
         return Err(Diagnostic::new("syntax", "/", "empty_input"));
     }
     let mut issue = None;
     let mut remaining = limits.nodes;
+    let mut path_stack = Vec::with_capacity(16);
     let mut decoder = serde_json::Deserializer::from_slice(data);
     let parsed = StrictValue {
         depth: 0,
-        path: String::new(),
+        path_stack: &mut path_stack,
         issue: &mut issue,
         remaining: &mut remaining,
         limits,
@@ -58,7 +90,7 @@ pub(crate) fn document(data: &[u8], limits: Limits) -> Result<Value, Diagnostic>
 
 struct StrictValue<'a> {
     depth: usize,
-    path: String,
+    path_stack: &'a mut Vec<PathSegment>,
     issue: &'a mut Option<Diagnostic>,
     remaining: &'a mut usize,
     limits: Limits,
@@ -67,8 +99,16 @@ struct StrictValue<'a> {
 
 impl StrictValue<'_> {
     fn refuse<E: de::Error>(&mut self, reason: &'static str) -> E {
-        *self.issue = Some(Diagnostic::new("syntax", &self.path, reason));
+        let path = format_pointer(self.path_stack);
+        *self.issue = Some(Diagnostic::new("syntax", &path, reason));
         E::custom(reason)
+    }
+
+    fn is_journal_root(&self) -> bool {
+        matches!(
+            self.path_stack.as_slice(),
+            [PathSegment::Key(k)] if k == "journal"
+        )
     }
 }
 
@@ -119,21 +159,28 @@ impl<'de> Visitor<'de> for StrictValue<'_> {
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
         let mut values = Vec::new();
-        let limit = if self.path == "/journal" {
+        let limit = if self.is_journal_root() {
             self.limits.journal
         } else {
             self.limits.array
         };
         // The seed refuses the first excess element before its value is decoded.
-        while let Some(value) = sequence.next_element_seed(StrictValue {
-            depth: self.depth + 1,
-            path: format!("{}/{}", self.path, values.len()),
-            issue: &mut *self.issue,
-            remaining: &mut *self.remaining,
-            limits: self.limits,
-            allowed: values.len() < limit,
-        })? {
-            values.push(value);
+        loop {
+            let idx = values.len();
+            self.path_stack.push(PathSegment::Index(idx));
+            let next = sequence.next_element_seed(StrictValue {
+                depth: self.depth + 1,
+                path_stack: &mut *self.path_stack,
+                issue: &mut *self.issue,
+                remaining: &mut *self.remaining,
+                limits: self.limits,
+                allowed: idx < limit,
+            });
+            self.path_stack.pop();
+            match next? {
+                Some(value) => values.push(value),
+                None => break,
+            }
         }
         Ok(Value::Array(values))
     }
@@ -143,25 +190,24 @@ impl<'de> Visitor<'de> for StrictValue<'_> {
             if key.len() > 128 {
                 return Err(self.refuse("member_name_too_long"));
             }
-            let path = join(&self.path, &key);
+            self.path_stack.push(PathSegment::Key(key.clone()));
             if values.contains_key(&key) {
+                let path = format_pointer(self.path_stack);
+                self.path_stack.pop();
                 *self.issue = Some(Diagnostic::new("syntax", &path, "duplicate_member"));
                 return Err(de::Error::custom("duplicate_member"));
             }
-            let value = access.next_value_seed(StrictValue {
+            let next = access.next_value_seed(StrictValue {
                 depth: self.depth + 1,
-                path,
+                path_stack: &mut *self.path_stack,
                 issue: &mut *self.issue,
                 remaining: &mut *self.remaining,
                 limits: self.limits,
                 allowed: true,
-            })?;
-            values.insert(key, value);
+            });
+            self.path_stack.pop();
+            values.insert(key, next?);
         }
         Ok(Value::Object(values))
     }
-}
-
-fn join(path: &str, key: &str) -> String {
-    format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"))
 }

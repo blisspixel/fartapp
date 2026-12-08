@@ -223,7 +223,7 @@ pub fn evaluate_extreme_pack(
         }
         "orbital" => {
             // Tsiolkovsky delta-v for cold-gas thruster (I_sp = 70 s, mass ratio = 1 + scale_param).
-            let dv = 70.0 * 9.80665 * (1.0 + scale_param).ln();
+            let dv = 70.0 * 9.80665 * scale_param.ln_1p();
             ExtremePackResult {
                 pack_id: "pack.orbital-vacuum-recoil/v1",
                 classification: "vacuum_recoil_no_sound".to_owned(),
@@ -275,7 +275,7 @@ pub fn evaluate_extreme_pack(
             if scale_param >= 1.0 {
                 return Err("relativistic beta = v/c must lie strictly inside (0, 1)");
             }
-            let gamma_l = (1.0 - scale_param * scale_param).sqrt().recip();
+            let gamma_l = ((1.0 - scale_param) * (1.0 + scale_param)).sqrt().recip();
             ExtremePackResult {
                 pack_id: "pack.special-relativistic/v1",
                 classification: if gamma_l > 1.1 { "relativistic_jet" } else { "weakly_relativistic" }.to_owned(),

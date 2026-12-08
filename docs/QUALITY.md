@@ -116,7 +116,7 @@ media manifests, and the portable agent package. `coverage` enforces the
 aggregate and per-package statement floors. `rust-coverage` recomputes line
 coverage from bounded LLVM summary JSON, requires every Rust `src/*.rs` file
 including nested modules, and enforces 90 percent aggregate and 80 percent in
-each of the four crates. Tests and dependency sources do not increase those
+each workspace crate. Tests and dependency sources do not increase those
 totals. Missing, duplicate, escaping, and malformed source evidence fails.
 `fuzz` runs the declared Go fuzz targets. CI runs the repository check
 on Ubuntu, macOS, and Windows, and runs coverage and fuzz in the Linux quality
@@ -243,35 +243,31 @@ matching text does not establish equivalent scope or promote a benchmark.
 
 ## Rust production gates
 
-The v0.8 alpha2 subset includes the stateless reservoir predictor and a bounded
-local `PlayService`. It enforces formatting, warnings-denied Clippy and rustdoc,
-locked debug/release builds, tests on Linux/macOS/Windows, full-report Go
-reservoir comparisons, and complete-source line coverage. Session evidence
-includes immutable-baseline experiments, exact accepted retries, revision and
-actor checks, charged model refusals, bounded journals, exhaustion followed by
-finish, and transcript integrity without numerical reevaluation. Read the
-[session contract](PLAY_SESSION.md) for its exact limits and nonclaims.
+The six-crate `v0.9.0-rc.2` Rust workspace (`fart-domain`, `fart-core`,
+`fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`) enforces formatting,
+warnings-denied Clippy and rustdoc, locked debug/release builds, strict C11
+compile checks of `native/kokkos/fart_field_cabi_ref.c`, tests on
+Linux/macOS/Windows, full-report Go/Rust differential comparisons across
+reservoir, restriction, history, coupled blowdown (`walk`), and Reference Pfft
+(`ref:rp1:v1`), and complete-source line coverage (`>= 90%` aggregate, `>= 80%`
+per crate). Read the [session contract](PLAY_SESSION.md) and
+[production assurance case](ASSURANCE_CASE.md) for exact limits and nonclaims.
 
 The dependency gate is `cargo deny --locked check` with the reviewed
-[configuration](../.cargo/deny.toml). Four direct registry pins select 17 active
-external packages across supported targets, including target-conditioned
-ARM64 `libc`; five dependency build scripts are permitted. The exact versions,
-resolved features, inactive lockfile nodes, and reviewed script behavior are
-recorded in [RUST_CORE.md](RUST_CORE.md#dependency-and-build-script-scope).
-Coverage is collected with:
+[configuration](../.cargo/deny.toml), locking 22 external crates (28 total
+workspace + external packages) with `unsafe_code = "forbid"` across all six
+workspace crates. Coverage is collected with:
 
 ```console
 cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path artifacts/coverage/rust.json
 go run ./tools/repoquality rust-coverage --profile artifacts/coverage/rust.json --aggregate 90 --package 80
 ```
 
-CI sets `FARTAPP_GO_ORACLE` to a freshly built Go executable so the cross-language
-test cannot silently skip. Optional local Rust-only tests may omit that path.
-The comparison scope remains the reservoir endpoint and permanent toy output;
-full Go command parity, general `PlayService` admission, and `CapabilityService`
-remain open. The following broader production requirements apply as their
-features arrive; mutation analysis, Miri, Loom, and full ontology comparison
-are not claimed by this alpha release.
+CI sets `FARTAPP_GO_ORACLE` to a freshly built Go executable so cross-language
+parity tests cannot silently skip. Optional local Rust-only tests may omit that
+path. Code verification, solution verification, and empirical validation remain
+strictly separate per [VERIFICATION.md](VERIFICATION.md); passing tests and
+Go/Rust agreement do not claim empirical biological validation.
 
 The crate graph enforces `domain <- core <- services <- adapters`. Pure domain
 and core crates cannot depend on terminal, Godot, network, protocol, or ambient

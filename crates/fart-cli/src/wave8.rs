@@ -62,10 +62,16 @@ pub(super) fn run_artifact_cmd(
                 .and_then(|v| v.to_str())
                 .unwrap_or("")
                 .to_owned();
+        } else if let Some(v) = a.strip_prefix("--format=") {
+            format = v.to_owned();
         } else if a == "--output" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
-                return diagnostic(stderr, "--output requires a file path\n");
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
+                return diagnostic(stderr, "--output requires a valid file path\n");
             };
             out_path = Some(p);
         } else if a == "--force" {
@@ -82,20 +88,34 @@ pub(super) fn run_artifact_cmd(
                 Ok(v) => v,
                 Err(e) => return diagnostic(stderr, &format!("plumeprint failed: {e}\n")),
             };
-            let body = match format.as_str() {
-                "json" => format!("{}\n", p.to_json()),
-                "svg" => format!("{}\n", p.svg),
-                "text" => p.terminal_glyph,
+            let export_bytes: Vec<u8> = match format.as_str() {
+                "json" => format!("{}\n", p.to_json()).into_bytes(),
+                "svg" => format!("{}\n", p.svg).into_bytes(),
+                "text" => p.terminal_glyph.as_bytes().to_vec(),
                 _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
             };
-            if let Some(dest) = out_path
-                && let Err(e) = write_artifact_atomic(Path::new(dest), p.svg.as_bytes(), force)
-            {
-                return diagnostic(stderr, &format!("artifact write failed: {e}\n"));
+            if let Some(dest) = out_path {
+                let to_write = if format == "json" {
+                    p.svg.as_bytes()
+                } else {
+                    export_bytes.as_slice()
+                };
+                if let Err(e) = write_artifact_atomic(Path::new(dest), to_write, force) {
+                    return diagnostic(stderr, &format!("artifact write failed: {e}\n"));
+                }
+                if format == "svg" {
+                    return output(format!("{}\n", p.to_json()).as_bytes(), stdout, stderr);
+                }
             }
-            output(body.as_bytes(), stdout, stderr)
+            output(&export_bytes, stdout, stderr)
         }
         "grow" | "verify" => {
+            if op == "verify" && (out_path.is_some() || force) {
+                return diagnostic(
+                    stderr,
+                    "fart artifact verify is read-only; use grow to write files\n",
+                );
+            }
             let m = match grow_fartflake(preset, flat) {
                 Ok(v) => v,
                 Err(e) => return diagnostic(stderr, &format!("fartflake failed: {e}\n")),
@@ -169,10 +189,16 @@ pub(super) fn run_card_cmd(
                 .and_then(|v| v.to_str())
                 .unwrap_or("")
                 .to_owned();
+        } else if let Some(v) = a.strip_prefix("--format=") {
+            format = v.to_owned();
         } else if a == "--output" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
-                return diagnostic(stderr, "--output requires a file path\n");
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
+                return diagnostic(stderr, "--output requires a valid file path\n");
             };
             out_path = Some(p);
         } else if a == "--force" {
@@ -186,16 +212,24 @@ pub(super) fn run_card_cmd(
         Ok(c) => c,
         Err(e) => return diagnostic(stderr, &format!("card failed: {e}\n")),
     };
-    let body = match format.as_str() {
-        "json" => format!("{}\n", card.to_json()),
-        "svg" => format!("{}\n", card.svg),
-        "text" => format!("{}\n", card.alt_text),
+    let export_bytes: Vec<u8> = match format.as_str() {
+        "json" => format!("{}\n", card.to_json()).into_bytes(),
+        "svg" => format!("{}\n", card.svg).into_bytes(),
+        "text" => format!("{}\n", card.alt_text).into_bytes(),
         _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
     };
-    if let Some(dest) = out_path
-        && let Err(e) = write_artifact_atomic(Path::new(dest), card.svg.as_bytes(), force)
-    {
-        return diagnostic(stderr, &format!("card write failed: {e}\n"));
+    if let Some(dest) = out_path {
+        let to_write = if format == "json" {
+            card.svg.as_bytes()
+        } else {
+            export_bytes.as_slice()
+        };
+        if let Err(e) = write_artifact_atomic(Path::new(dest), to_write, force) {
+            return diagnostic(stderr, &format!("card write failed: {e}\n"));
+        }
+        if format == "svg" {
+            return output(format!("{}\n", card.to_json()).as_bytes(), stdout, stderr);
+        }
     }
-    output(body.as_bytes(), stdout, stderr)
+    output(&export_bytes, stdout, stderr)
 }

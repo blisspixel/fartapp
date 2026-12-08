@@ -12,10 +12,13 @@ Neither ecosystem prescribes a maximum number of root files.
 | `cmd/fartapp/` | Thin Go executable: process arguments, streams, and exit status |
 | `internal/cli/` | Go command routing, options, presentation, and CLI tests |
 | `internal/` | Private Go domains, numerical oracles, document adapters, evidence, and repository checks |
-| `crates/fart-domain/` | Validated Rust quantities and inputs |
-| `crates/fart-core/` | Pure Rust numerical calculations |
-| `crates/fart-services/` | Bounded numerical and local play services, decoding, reports, replay, and reconstruction |
-| `crates/fart-cli/` | Native Rust command presentation and process tests |
+| `crates/fart-domain/` | Validated Rust quantities, blowdown/restriction configs, and inputs |
+| `crates/fart-core/` | Pure Rust numerical solvers, acoustics, FV field solvers, surrogate, and PRNG |
+| `crates/fart-services/` | Bounded services, `.fart` archives, worlds, artifacts, MCP/A2A, and play sessions |
+| `crates/fart-tui/` | 2.0 `htop`-style Terminal Lab cell renderer, layouts, and screen-reader output |
+| `crates/fart-gdext/` | 3.0 Native Reference Enclosure bridge and automation frames for Godot 4 |
+| `crates/fart-cli/` | 31 native Rust CLI commands, bounded streams, and Go/Rust parity tests |
+| `include/` and `native/` | Clean-room C11 C-ABI field solver reference (`fart_field_cabi_ref.c`) and Godot 4 scene assets |
 | `testdata/` | Shared authored cases, conformance corpora, and fixed expected outputs |
 | `docs/` | Contracts, decisions, scientific references, walkthroughs, and release evidence |
 | `brand/` and `docs/media/` | Reviewed assets and provenance manifests |
@@ -39,12 +42,9 @@ Go commands call `internal/cli`. Adapters call application/report packages,
 which call validated domain and numerical packages. Numerical packages do not
 import CLI or filesystem presentation code.
 
-Rust uses `fart-cli -> fart-services -> fart-core -> fart-domain`.
-The reservoir predictor, restriction flow, prescribed-area histories, and
-bounded local reservoir session are implemented subsets. General play
-contracts, capability composition, and a model registry
-remain separate roadmap work. The assurance registry lives in
-`internal/assurance/`; its generated reference belongs in `docs/INVARIANTS.md`.
+Rust uses `fart-cli -> {fart-tui, fart-gdext, fart-services} -> fart-core -> fart-domain`
+with `unsafe_code = "forbid"` across all six crates. The assurance registry lives
+in `internal/assurance/`; its generated reference belongs in `docs/INVARIANTS.md`.
 
 Keep one coherent responsibility per file. Split parsing, calculation, and
 presentation when they have different invariants or reasons to change. Avoid

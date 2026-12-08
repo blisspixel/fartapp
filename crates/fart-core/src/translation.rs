@@ -75,23 +75,67 @@ impl Dimension {
         temperature: 0,
     };
 
-    /// Raise a dimension to integer power `p`.
+    /// Raise a dimension to integer power `p` with checked `i8` bounds.
+    pub const fn checked_pow(self, p: i8) -> Option<Self> {
+        let Some(mass) = self.mass.checked_mul(p) else {
+            return None;
+        };
+        let Some(length) = self.length.checked_mul(p) else {
+            return None;
+        };
+        let Some(time) = self.time.checked_mul(p) else {
+            return None;
+        };
+        let Some(temperature) = self.temperature.checked_mul(p) else {
+            return None;
+        };
+        Some(Self {
+            mass,
+            length,
+            time,
+            temperature,
+        })
+    }
+
+    /// Multiply two dimensions (add exponents) with checked `i8` bounds.
+    pub const fn checked_mul(self, rhs: Self) -> Option<Self> {
+        let Some(mass) = self.mass.checked_add(rhs.mass) else {
+            return None;
+        };
+        let Some(length) = self.length.checked_add(rhs.length) else {
+            return None;
+        };
+        let Some(time) = self.time.checked_add(rhs.time) else {
+            return None;
+        };
+        let Some(temperature) = self.temperature.checked_add(rhs.temperature) else {
+            return None;
+        };
+        Some(Self {
+            mass,
+            length,
+            time,
+            temperature,
+        })
+    }
+
+    /// Raise a dimension to integer power `p` (saturating on `i8` overflow).
     pub const fn pow(self, p: i8) -> Self {
         Self {
-            mass: self.mass * p,
-            length: self.length * p,
-            time: self.time * p,
-            temperature: self.temperature * p,
+            mass: self.mass.saturating_mul(p),
+            length: self.length.saturating_mul(p),
+            time: self.time.saturating_mul(p),
+            temperature: self.temperature.saturating_mul(p),
         }
     }
 
-    /// Multiply two dimensions (add exponents).
+    /// Multiply two dimensions (add exponents, saturating on `i8` overflow).
     pub const fn mul(self, rhs: Self) -> Self {
         Self {
-            mass: self.mass + rhs.mass,
-            length: self.length + rhs.length,
-            time: self.time + rhs.time,
-            temperature: self.temperature + rhs.temperature,
+            mass: self.mass.saturating_add(rhs.mass),
+            length: self.length.saturating_add(rhs.length),
+            time: self.time.saturating_add(rhs.time),
+            temperature: self.temperature.saturating_add(rhs.temperature),
         }
     }
 }
@@ -123,27 +167,67 @@ pub struct PiVerification {
 /// Machine-verify that an author-reviewed Pi group is strictly dimensionless
 /// and check for trivial or duplicate variable definitions.
 pub fn verify_pi_group(name: &str, factors: &[PiFactor]) -> PiVerification {
-    let mut net = Dimension::DIMENSIONLESS;
+    let mut mass: i32 = 0;
+    let mut length: i32 = 0;
+    let mut time: i32 = 0;
+    let mut temperature: i32 = 0;
+    let mut overflowed = false;
     let mut seen = Vec::new();
     let mut warnings = Vec::new();
     if factors.is_empty() {
         warnings.push("empty_pi_group".to_owned());
     }
     for f in factors {
-        net = net.mul(f.dimension.pow(f.power));
+        let p = i32::from(f.power);
+        let dm = i32::from(f.dimension.mass).checked_mul(p);
+        let dl = i32::from(f.dimension.length).checked_mul(p);
+        let dt = i32::from(f.dimension.time).checked_mul(p);
+        let dk = i32::from(f.dimension.temperature).checked_mul(p);
+        match (
+            dm.and_then(|v| mass.checked_add(v)),
+            dl.and_then(|v| length.checked_add(v)),
+            dt.and_then(|v| time.checked_add(v)),
+            dk.and_then(|v| temperature.checked_add(v)),
+        ) {
+            (Some(m), Some(l), Some(t), Some(k)) => {
+                mass = m;
+                length = l;
+                time = t;
+                temperature = k;
+            }
+            _ => overflowed = true,
+        }
         if seen.contains(&f.symbol) {
             warnings.push(format!("duplicate_symbol:{}", f.symbol));
         } else {
             seen.push(f.symbol.clone());
         }
     }
+    let net_fits_i8 = i8::try_from(mass).is_ok()
+        && i8::try_from(length).is_ok()
+        && i8::try_from(time).is_ok()
+        && i8::try_from(temperature).is_ok();
+    if overflowed || !net_fits_i8 {
+        warnings.push("dimension_exponent_overflow".to_owned());
+    }
+    let net = Dimension {
+        mass: mass.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+        length: length.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+        time: time.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+        temperature: temperature.clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8,
+    };
     if seen.len() == 1 && !factors.is_empty() {
         warnings.push("single_variable_trivial_group".to_owned());
     }
     PiVerification {
         name: name.to_owned(),
         net_dimension: net,
-        dimensionless: !factors.is_empty() && net == Dimension::DIMENSIONLESS,
+        dimensionless: !factors.is_empty()
+            && !overflowed
+            && mass == 0
+            && length == 0
+            && time == 0
+            && temperature == 0,
         omission_warnings: warnings,
     }
 }
@@ -285,8 +369,23 @@ pub struct MultiAxisLoss {
 }
 
 impl MultiAxisLoss {
+    /// Returns true iff every loss axis is finite and within `[0.0, 1.0]`.
+    pub fn is_valid(self) -> bool {
+        [
+            self.physical_loss,
+            self.semantic_loss,
+            self.channel_loss,
+            self.reversibility_loss,
+        ]
+        .into_iter()
+        .all(|v| v.is_finite() && (0.0..=1.0).contains(&v))
+    }
+
     /// Returns true if `self` Pareto-dominates `other` (<= on all axes, < on at least one).
     pub fn dominates(self, other: Self) -> bool {
+        if !self.is_valid() || !other.is_valid() {
+            return false;
+        }
         let le_all = self.physical_loss <= other.physical_loss
             && self.semantic_loss <= other.semantic_loss
             && self.channel_loss <= other.channel_loss
@@ -338,7 +437,7 @@ pub fn evaluate_translation(
 ) -> StagedInterpretationRecord {
     let valid: Vec<TranslationCandidate> = candidates
         .iter()
-        .filter(|c| c.shared_observable.is_some())
+        .filter(|c| c.shared_observable.is_some() && c.loss.is_valid())
         .cloned()
         .collect();
     if valid.is_empty() {

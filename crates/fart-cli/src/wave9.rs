@@ -17,7 +17,7 @@ pub(super) fn run_field_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::FIELD.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -185,7 +185,7 @@ pub(super) fn run_surrogate_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::SURROGATE.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -247,11 +247,18 @@ pub(super) fn run_doctor_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+    if crate::has_help_flag(args) {
         return output(help::DOCTOR.as_bytes(), stdout, stderr);
     }
-    if args.len() == 2 && args[0] == "--view" {
-        let Some(view) = args[1].to_str().and_then(DepthView::parse) else {
+    let view_arg = if args.len() == 2 && args[0] == "--view" {
+        Some(args[1].to_str().unwrap_or(""))
+    } else if args.len() == 1 {
+        args[0].to_str().and_then(|s| s.strip_prefix("--view="))
+    } else {
+        None
+    };
+    if let Some(raw_view) = view_arg {
+        let Some(view) = DepthView::parse(raw_view) else {
             return diagnostic(stderr, "invalid --view; use explorer, lab, or research\n");
         };
         return match render_depth_view(view) {
@@ -277,7 +284,7 @@ pub(super) fn run_config_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::CONFIG.as_bytes(), stdout, stderr);
     }
     if args.len() > 1 {
@@ -285,7 +292,14 @@ pub(super) fn run_config_cmd(
     }
     let kind = args[0].to_str().unwrap_or("");
     match generate_config_asset(kind) {
-        Ok(body) => output(format!("{body}\n").as_bytes(), stdout, stderr),
+        Ok(body) => {
+            let out = if body.ends_with('\n') {
+                body
+            } else {
+                format!("{body}\n")
+            };
+            output(out.as_bytes(), stdout, stderr)
+        }
         Err(e) => diagnostic(stderr, &format!("config failed: {e}\n")),
     }
 }
@@ -295,7 +309,7 @@ pub(super) fn run_update_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
+    if args.is_empty() || crate::has_help_flag(args) {
         return output(help::UPDATE.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
@@ -310,16 +324,42 @@ pub(super) fn run_update_cmd(
             output(msg.as_bytes(), stdout, stderr)
         }
         Some("verify") => {
-            // Self-contained TUF structural verification probe with explicit metadata JSON or built-in self-check.
+            // Self-contained TUF structural verification probe with inline JSON, file path, or built-in self-check.
             let payload = b"fart-release-self-check";
             // Exact SHA-256 of b"fart-release-self-check".
             let meta = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
             let res = if args.len() == 1 {
                 verify_tuf_update_bundle(meta, payload, 1, 50)
             } else if args.len() == 3 && args[1] == "--meta" {
-                verify_tuf_update_bundle(args[2].to_str().unwrap_or(""), payload, 1, 50)
+                let raw = args[2].to_str().unwrap_or("");
+                if raw.trim_start().starts_with('{') {
+                    verify_tuf_update_bundle(raw, payload, 1, 50)
+                } else {
+                    match std::fs::File::open(&args[2]) {
+                        Ok(f) => {
+                            use std::io::Read as _;
+                            let mut buf = Vec::new();
+                            if f.take(65_537).read_to_end(&mut buf).is_err() {
+                                Err("could not read TUF metadata file".to_owned())
+                            } else if buf.len() > 65_536 {
+                                Err("TUF metadata exceeds 64 KiB limit".to_owned())
+                            } else {
+                                match std::str::from_utf8(&buf) {
+                                    Ok(text) => verify_tuf_update_bundle(text, payload, 1, 50),
+                                    Err(_) => {
+                                        Err("TUF metadata file must be valid UTF-8".to_owned())
+                                    }
+                                }
+                            }
+                        }
+                        Err(_) => verify_tuf_update_bundle(raw, payload, 1, 50),
+                    }
+                }
             } else {
-                return diagnostic(stderr, "usage: fart update verify [--meta json]\n");
+                return diagnostic(
+                    stderr,
+                    "usage: fart update verify [--meta <tuf.json|json>]\n",
+                );
             };
             match res {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),

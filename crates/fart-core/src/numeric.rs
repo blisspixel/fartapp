@@ -20,11 +20,25 @@ pub(super) fn sum_products_over<const N: usize>(
     divisor: f64,
 ) -> f64 {
     let terms: Vec<_> = values.map(|term| product_parts(&term)).collect();
-    let exponent = terms.iter().map(|term| term.1).max().unwrap_or(0);
+    if terms.iter().any(|term| !term.0.is_finite()) {
+        return f64::NAN;
+    }
+    let exponent = terms
+        .iter()
+        .filter(|term| term.0 != 0.0)
+        .map(|term| term.1)
+        .max()
+        .unwrap_or(0);
     let fraction = super::stable_sum(
         terms
             .into_iter()
-            .map(|term| scale(term.0, term.1 - exponent))
+            .map(|term| {
+                if term.0 == 0.0 {
+                    0.0
+                } else {
+                    scale(term.0, term.1 - exponent)
+                }
+            })
             .collect(),
     );
     let (divisor_fraction, divisor_exponent) = split(divisor);
@@ -37,7 +51,11 @@ fn product_parts(values: &[f64]) -> (f64, i32) {
         let (part, power) = split(value);
         let (normalized, normalization_power) = split(fraction * part);
         fraction = normalized;
-        exponent += power + normalization_power;
+        if fraction == 0.0 {
+            exponent = 0;
+        } else {
+            exponent += power + normalization_power;
+        }
     }
     (fraction, exponent)
 }

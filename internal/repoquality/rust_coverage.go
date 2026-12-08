@@ -106,7 +106,7 @@ type rustCoverageExport struct {
 type rustLineCounts struct{ count, covered int64 }
 
 // CheckRustCoverage checks LLVM per-file source line evidence against the actual
-// four-crate source tree. Exported totals and percentages are never trusted.
+// workspace crate source tree. Exported totals and percentages are never trusted.
 // Every source file requires evidence, including files inside src/test, vendor,
 // or generated directories. A zero-line file is allowed; a zero-line crate is
 // not. The 4 MiB strict policy JSON limit requires a summary export.

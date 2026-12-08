@@ -198,7 +198,10 @@ impl GeneralizedPlayService {
     /// Start a new generalized play session on challenge `challenge_id`.
     pub fn new(session_id: &str, challenge_id: &str) -> Result<Self, String> {
         if !campaign_challenges().iter().any(|c| c.id == challenge_id) {
-            return Err(format!("unknown challenge: {challenge_id}"));
+            return Err(format!(
+                "unknown challenge: {:?}",
+                challenge_id.chars().take(64).collect::<String>()
+            ));
         }
         let session_salt = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
         Ok(Self {
@@ -274,6 +277,9 @@ impl GeneralizedPlayService {
         overpressure_pa: f64,
     ) -> Result<Value, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if idempotency_key.is_empty() || idempotency_key.len() > 128 {
+            return Err("invalid_idempotency_key");
+        }
         if !(overpressure_pa.is_finite() && overpressure_pa > 0.0 && overpressure_pa <= 5e6) {
             return Err("invalid_overpressure");
         }
@@ -308,6 +314,9 @@ impl GeneralizedPlayService {
         note: &str,
     ) -> Result<usize, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if note.len() > 1024 {
+            return Err("notebook_entry_too_large");
+        }
         if self.notebook.len() >= MAX_SESSION_ITEMS {
             return Err("notebook_budget_exceeded");
         }
@@ -318,6 +327,9 @@ impl GeneralizedPlayService {
     /// Save a deterministic checkpoint.
     pub fn checkpoint(&mut self, handle_token: &str, name: &str) -> Result<String, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if name.is_empty() || name.len() > 128 {
+            return Err("invalid_checkpoint_name");
+        }
         if self.checkpoints.len() >= MAX_SESSION_ITEMS && !self.checkpoints.contains_key(name) {
             return Err("checkpoint_budget_exceeded");
         }
@@ -396,6 +408,9 @@ impl GeneralizedPlayService {
         task_id: &str,
     ) -> Result<TaskState, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if task_id.is_empty() || task_id.len() > 128 {
+            return Err("invalid_task_id");
+        }
         if matches!(
             self.tasks.get(task_id),
             Some(TaskState::Cancelled | TaskState::Completed)
@@ -431,11 +446,16 @@ impl GeneralizedPlayService {
         task_id: &str,
     ) -> Result<SignedEvaluation, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if task_id.is_empty() || task_id.len() > 128 {
+            return Err("invalid_task_id");
+        }
         if self.eval_attempts >= MAX_EVALUATION_ATTEMPTS {
             return Err("evaluation_budget_exceeded");
         }
-        if self.tasks.get(task_id) == Some(&TaskState::Cancelled) {
-            return Err("task_already_cancelled");
+        match self.tasks.get(task_id) {
+            Some(TaskState::Cancelled) => return Err("task_already_cancelled"),
+            Some(TaskState::Completed) => return Err("task_already_completed"),
+            _ => {}
         }
         if self.tasks.len() >= MAX_SESSION_ITEMS && !self.tasks.contains_key(task_id) {
             return Err("task_budget_exceeded");
@@ -550,6 +570,17 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         })
         .to_string();
     }
+    if obj
+        .keys()
+        .any(|k| !matches!(k.as_str(), "jsonrpc" | "id" | "method" | "params"))
+    {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {"code": -32600, "message": "invalid request: unknown top-level field"}
+        })
+        .to_string();
+    }
     let Some(method) = obj.get("method").and_then(Value::as_str) else {
         return json!({
             "jsonrpc": "2.0",
@@ -559,8 +590,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         .to_string();
     };
     let params = match obj.get("params") {
-        None => json!({}),
-        Some(v) if v.is_object() => v.clone(),
+        None => serde_json::Map::new(),
+        Some(Value::Object(map)) => map.clone(),
         Some(_) => {
             return json!({
                 "jsonrpc": "2.0",
@@ -598,22 +629,68 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
             ]
         })),
         "tools/call" => {
-            let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params
-                .get("arguments")
-                .cloned()
-                .unwrap_or_else(|| json!({}));
+            if params
+                .keys()
+                .any(|k| !matches!(k.as_str(), "name" | "arguments"))
+            {
+                return json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": {"code": -32602, "message": "invalid params: unknown field"}
+                })
+                .to_string();
+            }
+            let Some(name) = params.get("name").and_then(Value::as_str) else {
+                return json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "error": {"code": -32602, "message": "invalid params: missing string tool name"}
+                })
+                .to_string();
+            };
+            let args = match params.get("arguments") {
+                None => serde_json::Map::new(),
+                Some(Value::Object(map)) => map.clone(),
+                Some(_) => {
+                    return json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "error": {"code": -32602, "message": "invalid arguments: expected object"}
+                    })
+                    .to_string();
+                }
+            };
             match name {
-                "reference_inspect" => match inspect_reference_pfft_json() {
-                    Ok(v) => Ok(json!({
-                        "content": [{"type": "text", "text": v.to_string()}]
-                    })),
-                    Err(_) => Err((-32603, "reference inspect failed")),
-                },
-                "model_list" => Ok(json!({
-                    "content": [{"type": "text", "text": model_registry_json()}]
-                })),
+                "reference_inspect" => {
+                    if !args.is_empty() {
+                        Err((-32602, "unknown tool argument"))
+                    } else {
+                        match inspect_reference_pfft_json() {
+                            Ok(v) => Ok(json!({
+                                "content": [{"type": "text", "text": v.to_string()}]
+                            })),
+                            Err(_) => Err((-32603, "reference inspect failed")),
+                        }
+                    }
+                }
+                "model_list" => {
+                    if !args.is_empty() {
+                        Err((-32602, "unknown tool argument"))
+                    } else {
+                        Ok(json!({
+                            "content": [{"type": "text", "text": model_registry_json().to_string()}]
+                        }))
+                    }
+                }
                 "capability_inspect" => {
+                    if args.keys().any(|k| k != "law_context") {
+                        return json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {"code": -32602, "message": "unknown argument for capability_inspect"}
+                        })
+                        .to_string();
+                    }
                     let ctx = match args.get("law_context") {
                         None => "earth.continuum.si@v0alpha1",
                         Some(Value::String(s)) => s.as_str(),
@@ -636,19 +713,25 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     };
                     match LawContextRef::new(cid, ver) {
                         Ok(r) => Ok(json!({
-                            "content": [{"type": "text", "text": inspect_capabilities(&r)}]
+                            "content": [{"type": "text", "text": inspect_capabilities(&r).to_string()}]
                         })),
                         Err(_) => Err((-32602, "invalid law_context")),
                     }
                 }
                 "challenge_list" => {
-                    let public_list: Vec<Value> = campaign_challenges()
-                        .into_iter()
-                        .map(|c| json!({"id": c.id, "title": c.title, "objective": c.objective}))
-                        .collect();
-                    Ok(json!({
-                        "content": [{"type": "text", "text": Value::Array(public_list).to_string()}]
-                    }))
+                    if !args.is_empty() {
+                        Err((-32602, "unknown tool argument"))
+                    } else {
+                        let public_list: Vec<Value> = campaign_challenges()
+                            .into_iter()
+                            .map(
+                                |c| json!({"id": c.id, "title": c.title, "objective": c.objective}),
+                            )
+                            .collect();
+                        Ok(json!({
+                            "content": [{"type": "text", "text": Value::Array(public_list).to_string()}]
+                        }))
+                    }
                 }
                 _ => Err((-32601, "unknown tool")),
             }
