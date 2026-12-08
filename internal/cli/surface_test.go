@@ -88,7 +88,7 @@ func TestReadmeMatchesParityCatalog(t *testing.T) {
 		}
 	}
 	for _, phrase := range []string{
-		"go install github.com/blisspixel/fartapp/cmd/fartapp@v0.8.0-alpha.9",
+		"go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.1",
 		"go install ./cmd/fartapp",
 		"cargo install --locked --path crates/fart-cli",
 		"fartapp completion bash",
@@ -502,6 +502,10 @@ func TestIntensityWavReceiptOnTerminal(t *testing.T) {
 	})
 	if strings.Contains(failedClaim, "Conservation of Ass") {
 		t.Fatalf("unexpected deadpan label on failed claim: %s", failedClaim)
+	}
+	escaped := formatIntensityReceipt("bad\x1b[31m.wav", 1.5, "1234567890abcdef", 1, nil)
+	if strings.Contains(escaped, "\x1b") {
+		t.Fatalf("intensity receipt leaked raw ANSI escape: %q", escaped)
 	}
 }
 

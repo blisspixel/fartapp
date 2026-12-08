@@ -77,17 +77,14 @@ fn bare_invocation_version_and_foreign_commands_are_explicit() {
     assert!(
         String::from_utf8(stdout)
             .unwrap()
-            .contains("experimental native Rust CLI")
+            .contains("native Rust CLI")
     );
 
     let (code, stdout, stderr) = run(&["--version"], b"");
     assert_eq!(code, 0);
     assert!(stderr.is_empty());
     let text = String::from_utf8(stdout).unwrap();
-    assert!(
-        text.contains("fart v0.8.0-alpha.9 commit unknown"),
-        "{text}"
-    );
+    assert!(text.contains("fart v0.9.0-rc.1 commit unknown"), "{text}");
 
     let (code, stdout, stderr) = run(&["law"], b"");
     assert_eq!(code, 2);
@@ -160,7 +157,7 @@ fn all_help_routes_are_explicit_and_do_not_read_input() {
             assert!(text.contains("play"));
             assert!(!text.contains("permanent toy"));
         } else {
-            assert!(text.contains("experimental native Rust CLI"));
+            assert!(text.contains("native Rust CLI"));
         }
         assert!(stderr.is_empty());
     }

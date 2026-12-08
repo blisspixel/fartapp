@@ -69,11 +69,13 @@ impl RecordNonce256 {
     }
 
     /// Deterministically derive a distinct enactment nonce from a scenario seed
-    /// and an explicit enactment sequence counter (never mutating the seed itself).
+    /// and an explicit enactment sequence counter (never mutating the seed itself
+    /// and free of `u64` multiplication overflow across the full `0..=u64::MAX` range).
     pub fn for_enactment(seed: Seed256, enactment_index: u64) -> Self {
-        let rng = Philox4x32::from_seed_and_tag(seed, "fart.record-nonce/v1");
-        let w0 = rng.block(enactment_index * 2);
-        let w1 = rng.block(enactment_index * 2 + 1);
+        let rng0 = Philox4x32::from_seed_and_tag(seed, "fart.record-nonce.0/v1");
+        let rng1 = Philox4x32::from_seed_and_tag(seed, "fart.record-nonce.1/v1");
+        let w0 = rng0.block(enactment_index);
+        let w1 = rng1.block(enactment_index);
         let mut out = [0u8; 32];
         for (i, w) in w0.into_iter().chain(w1).enumerate() {
             out[i * 4..(i + 1) * 4].copy_from_slice(&w.to_le_bytes());

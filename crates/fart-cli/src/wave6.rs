@@ -48,11 +48,14 @@ pub(super) fn run_broadcast_cmd(
             }
         } else if a == "--enactment" {
             i += 1;
-            enactment = args
+            let Some(v) = args
                 .get(i)
                 .and_then(|v| v.to_str())
                 .and_then(|v| v.parse::<u64>().ok())
-                .unwrap_or(0);
+            else {
+                return diagnostic(stderr, "invalid --enactment; expected u64\n");
+            };
+            enactment = v;
         } else if a == "--locale" {
             i += 1;
             locale = args
@@ -62,14 +65,23 @@ pub(super) fn run_broadcast_cmd(
                 .to_owned();
         } else if a == "--output" {
             i += 1;
-            out_path = args.get(i).map(OsString::as_os_str);
+            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+                return diagnostic(stderr, "--output requires a file path\n");
+            };
+            out_path = Some(p);
         } else if a == "--force" {
             force = true;
         } else if a == "--format" {
             i += 1;
-            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
         } else if a == "--format=json" {
             as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
         } else {
             return diagnostic(
                 stderr,
@@ -134,9 +146,15 @@ pub(super) fn run_chill_cmd(
                 .to_owned();
         } else if a == "--format" {
             i += 1;
-            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
         } else if a == "--format=json" {
             as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
         } else {
             return diagnostic(
                 stderr,
@@ -179,16 +197,25 @@ pub(super) fn run_freestyle_cmd(
                 .to_owned();
         } else if a == "--steps" {
             i += 1;
-            steps = args
+            match args
                 .get(i)
                 .and_then(|v| v.to_str())
                 .and_then(|v| v.parse::<usize>().ok())
-                .unwrap_or(4);
+            {
+                Some(n) if (2..=16).contains(&n) => steps = n,
+                _ => return diagnostic(stderr, "invalid --steps; use 2..16\n"),
+            }
         } else if a == "--format" {
             i += 1;
-            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
         } else if a == "--format=json" {
             as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
         } else {
             return diagnostic(
                 stderr,
@@ -243,11 +270,14 @@ pub(super) fn run_ensemble_cmd(
             }
         } else if a == "--members" {
             i += 1;
-            members = args
+            match args
                 .get(i)
                 .and_then(|v| v.to_str())
                 .and_then(|v| v.parse::<usize>().ok())
-                .unwrap_or(4);
+            {
+                Some(n) if (2..=32).contains(&n) => members = n,
+                _ => return diagnostic(stderr, "invalid --members; use 2..32\n"),
+            }
         } else if a == "--seed" {
             i += 1;
             match parse_seed(args.get(i).and_then(|v| v.to_str()).unwrap_or("")) {
@@ -258,9 +288,15 @@ pub(super) fn run_ensemble_cmd(
             disjoint = true;
         } else if a == "--format" {
             i += 1;
-            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
         } else if a == "--format=json" {
             as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
         } else {
             return diagnostic(stderr, "unexpected argument for fart ensemble\n");
         }

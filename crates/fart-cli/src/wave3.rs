@@ -164,18 +164,33 @@ pub(super) fn run_reference(
         );
     }
     let mut json_mode = false;
-    for arg in &args[1..] {
-        match arg.to_str() {
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].to_str() {
             Some("-h" | "--help") => return output(help::REFERENCE.as_bytes(), stdout, stderr),
             Some("--format=json") => json_mode = true,
             Some("--format=text") => json_mode = false,
+            Some("--format") => {
+                i += 1;
+                match args.get(i).and_then(|v| v.to_str()) {
+                    Some("json") => json_mode = true,
+                    Some("text") => json_mode = false,
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "usage: fart reference inspect [--format text|json]\n",
+                        );
+                    }
+                }
+            }
             _ => {
                 return diagnostic(
                     stderr,
-                    "usage: fart reference inspect [--format=text|json]\n",
+                    "usage: fart reference inspect [--format text|json]\n",
                 );
             }
         }
+        i += 1;
     }
     let Ok(val) = inspect_reference_pfft_json() else {
         return diagnostic(stderr, "reference inspect failed\n");

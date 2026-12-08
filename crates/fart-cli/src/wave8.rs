@@ -64,7 +64,10 @@ pub(super) fn run_artifact_cmd(
                 .to_owned();
         } else if a == "--output" {
             i += 1;
-            out_path = args.get(i).map(OsString::as_os_str);
+            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+                return diagnostic(stderr, "--output requires a file path\n");
+            };
+            out_path = Some(p);
         } else if a == "--force" {
             force = true;
         } else {
@@ -79,17 +82,17 @@ pub(super) fn run_artifact_cmd(
                 Ok(v) => v,
                 Err(e) => return diagnostic(stderr, &format!("plumeprint failed: {e}\n")),
             };
-            if let Some(dest) = out_path
-                && let Err(e) = write_artifact_atomic(Path::new(dest), p.svg.as_bytes(), force)
-            {
-                return diagnostic(stderr, &format!("artifact write failed: {e}\n"));
-            }
             let body = match format.as_str() {
                 "json" => format!("{}\n", p.to_json()),
                 "svg" => format!("{}\n", p.svg),
                 "text" => p.terminal_glyph,
                 _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
             };
+            if let Some(dest) = out_path
+                && let Err(e) = write_artifact_atomic(Path::new(dest), p.svg.as_bytes(), force)
+            {
+                return diagnostic(stderr, &format!("artifact write failed: {e}\n"));
+            }
             output(body.as_bytes(), stdout, stderr)
         }
         "grow" | "verify" => {
@@ -147,7 +150,9 @@ pub(super) fn run_card_cmd(
     let mut i = 1;
     while i < args.len() {
         let a = args[i].to_str().unwrap_or("");
-        if a == "--preset" {
+        if a == "-h" || a == "--help" {
+            return output(help::CARD.as_bytes(), stdout, stderr);
+        } else if a == "--preset" {
             i += 1;
             match args
                 .get(i)
@@ -166,7 +171,10 @@ pub(super) fn run_card_cmd(
                 .to_owned();
         } else if a == "--output" {
             i += 1;
-            out_path = args.get(i).map(OsString::as_os_str);
+            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+                return diagnostic(stderr, "--output requires a file path\n");
+            };
+            out_path = Some(p);
         } else if a == "--force" {
             force = true;
         } else {
@@ -178,16 +186,16 @@ pub(super) fn run_card_cmd(
         Ok(c) => c,
         Err(e) => return diagnostic(stderr, &format!("card failed: {e}\n")),
     };
-    if let Some(dest) = out_path
-        && let Err(e) = write_artifact_atomic(Path::new(dest), card.svg.as_bytes(), force)
-    {
-        return diagnostic(stderr, &format!("card write failed: {e}\n"));
-    }
     let body = match format.as_str() {
         "json" => format!("{}\n", card.to_json()),
         "svg" => format!("{}\n", card.svg),
         "text" => format!("{}\n", card.alt_text),
         _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
     };
+    if let Some(dest) = out_path
+        && let Err(e) = write_artifact_atomic(Path::new(dest), card.svg.as_bytes(), force)
+    {
+        return diagnostic(stderr, &format!("card write failed: {e}\n"));
+    }
     output(body.as_bytes(), stdout, stderr)
 }

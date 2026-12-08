@@ -108,12 +108,38 @@ impl Default for TuiConfig {
     }
 }
 
-/// Strip ANSI CSI/OSC escape sequences and C0/C1 control characters so hostile
-/// untrusted strings can never inject terminal control codes.
+/// Strip ANSI CSI/OSC/DCS/SOS/PM/APC escape sequences, C0/C1 control chars,
+/// and Unicode BiDi override/isolate controls so hostile untrusted strings can
+/// never inject terminal control codes or spoof display order.
 pub fn sanitize_terminal_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
+        if c == '\u{009B}' {
+            // 8-bit C1 CSI sequence ends at byte 0x40..=0x7E.
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            c,
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}'
+        ) {
+            // 8-bit C1 DCS/SOS/OSC/PM/APC ends at BEL, ST (ESC \), or 8-bit ST (\u{009C}).
+            while let Some(next) = chars.next() {
+                if next == '\x07' || next == '\u{009C}' {
+                    break;
+                }
+                if next == '\x1b' && chars.peek() == Some(&'\\') {
+                    chars.next();
+                    break;
+                }
+            }
+            continue;
+        }
         if c == '\x1b' {
             match chars.peek().copied() {
                 Some('[') => {
@@ -125,11 +151,11 @@ pub fn sanitize_terminal_text(input: &str) -> String {
                         }
                     }
                 }
-                Some(']') => {
+                Some(']' | 'P' | 'X' | '^' | '_') => {
                     chars.next();
-                    // OSC sequence ends at BEL (\x07) or ST (ESC \).
+                    // OSC/DCS/SOS/PM/APC ends at BEL (\x07), ST (ESC \), or 8-bit ST.
                     while let Some(next) = chars.next() {
-                        if next == '\x07' {
+                        if next == '\x07' || next == '\u{009C}' {
                             break;
                         }
                         if next == '\x1b' && chars.peek() == Some(&'\\') {
@@ -140,6 +166,16 @@ pub fn sanitize_terminal_text(input: &str) -> String {
                 }
                 _ => {}
             }
+            continue;
+        }
+        if matches!(
+            c,
+            '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{061C}'
+        ) {
             continue;
         }
         if c.is_control() {
@@ -153,6 +189,11 @@ pub fn sanitize_terminal_text(input: &str) -> String {
     out
 }
 
+/// Maximum cell-buffer width to guard against unbounded allocation DoS.
+pub const MAX_BUFFER_WIDTH: usize = 512;
+/// Maximum cell-buffer height to guard against unbounded allocation DoS.
+pub const MAX_BUFFER_HEIGHT: usize = 256;
+
 /// Deterministic 2D character cell buffer for snapshot testing and native TTY output.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CellBuffer {
@@ -162,14 +203,18 @@ pub struct CellBuffer {
 }
 
 impl CellBuffer {
-    /// Allocate a space-filled `width x height` cell buffer.
+    /// Allocate a space-filled `width x height` cell buffer, bounded cleanly to
+    /// `1..=MAX_BUFFER_WIDTH` by `1..=MAX_BUFFER_HEIGHT`.
     pub fn new(width: usize, height: usize) -> Self {
-        let w = width.max(1);
-        let h = height.max(1);
+        let w = width.clamp(1, MAX_BUFFER_WIDTH);
+        let h = height.clamp(1, MAX_BUFFER_HEIGHT);
+        let total = w
+            .checked_mul(h)
+            .unwrap_or(MAX_BUFFER_WIDTH * MAX_BUFFER_HEIGHT);
         Self {
             width: w,
             height: h,
-            cells: vec![' '; w * h],
+            cells: vec![' '; total],
         }
     }
 
@@ -183,24 +228,66 @@ impl CellBuffer {
         self.height
     }
 
-    /// Set a single character cell if within bounds.
+    /// Set a single character cell if within bounds (replacing control/BiDi chars with space).
     pub fn set(&mut self, col: usize, row: usize, ch: char) {
         if col < self.width && row < self.height {
-            self.cells[row * self.width + col] = ch;
+            let safe = if ch.is_control()
+                || matches!(
+                    ch,
+                    '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{061C}'
+                ) {
+                ' '
+            } else {
+                ch
+            };
+            self.cells[row * self.width + col] = safe;
         }
     }
 
     /// Write sanitized single-line text clipped cleanly to the row width.
     pub fn put_str(&mut self, col: usize, row: usize, text: &str) {
-        if row >= self.height || col >= self.width {
+        self.put_str_clipped(col, row, self.width.saturating_sub(col), text, true);
+    }
+
+    /// Write sanitized single-line text strictly clipped inside `max_cols`
+    /// (with ellipsis when truncated) so text never overwrites box borders.
+    pub fn put_str_clipped(
+        &mut self,
+        col: usize,
+        row: usize,
+        max_cols: usize,
+        text: &str,
+        unicode: bool,
+    ) {
+        if row >= self.height || col >= self.width || max_cols == 0 {
             return;
         }
-        let clean = sanitize_terminal_text(text);
-        for (i, ch) in clean.chars().enumerate() {
-            if col + i >= self.width {
-                break;
+        let avail = max_cols.min(self.width.saturating_sub(col));
+        let clean: Vec<char> = sanitize_terminal_text(text).chars().collect();
+        if clean.len() <= avail {
+            for (i, ch) in clean.into_iter().enumerate() {
+                self.set(col + i, row, ch);
             }
-            self.set(col + i, row, ch);
+        } else if avail == 1 {
+            self.set(col, row, if unicode { '…' } else { '.' });
+        } else if unicode {
+            for (i, ch) in clean.into_iter().take(avail - 1).enumerate() {
+                self.set(col + i, row, ch);
+            }
+            self.set(col + avail - 1, row, '…');
+        } else {
+            let keep = avail.saturating_sub(2);
+            for (i, ch) in clean.into_iter().take(keep).enumerate() {
+                self.set(col + i, row, ch);
+            }
+            if avail >= 2 {
+                self.set(col + keep, row, '.');
+                self.set(col + keep + 1, row, '.');
+            }
         }
     }
 
@@ -229,7 +316,12 @@ impl CellBuffer {
             self.set(x2, cy, vt);
         }
         if x + 2 < x2 {
-            self.put_str(x + 2, y, &format!(" {title} "));
+            let max_title_cols = x2.saturating_sub(x + 2);
+            let clean_title: String = sanitize_terminal_text(&format!(" {title} "))
+                .chars()
+                .take(max_title_cols)
+                .collect();
+            self.put_str(x + 2, y, &clean_title);
         }
     }
 
@@ -303,80 +395,117 @@ pub fn render_sparkline(values: &[f64], unicode: bool) -> String {
 /// Render one complete deterministic Terminal Lab frame (either append-only
 /// screen-reader transcript or spatial htop-style `CellBuffer`).
 pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
-    let band = LayoutBand::from_width(config.width);
     let cli_eq = config.scene.cli_equivalent();
+    let mut buf = CellBuffer::new(config.width, config.height);
+    let w = buf.width();
+    let h = buf.height();
+    let band = LayoutBand::from_width(w);
 
     if config.screen_reader {
         return render_screen_reader(config.scene, band, cli_eq);
     }
 
-    let mut buf = CellBuffer::new(config.width, config.height);
-    let glyph_label = if config.unicode {
-        "Unicode"
-    } else {
-        "ASCII-fallback"
+    let u = config.unicode;
+    let glyph_label = if u { "Unicode" } else { "ASCII" };
+    let scene_badge = match config.scene {
+        TuiScene::ReferencePfft => "RP-1",
+        TuiScene::NoOccurrence => "NO-OCC",
+        TuiScene::Chill => "CHILL",
     };
-    buf.put_str(
-        0,
-        0,
-        &format!(
-            "F.A.R.T. Lab 2.0 Terminal Lab | layout={} | {} | CLI: {}",
-            band.as_str(),
-            glyph_label,
-            cli_eq
-        ),
-    );
+    let left_hdr = format!("F.A.R.T. LAB 2.0 [{scene_badge}]");
+    let right_hdr = format!("{w}x{h} {} {glyph_label}", band.as_str());
+    buf.put_str_clipped(0, 0, w, &left_hdr, u);
+    if w > left_hdr.len() + right_hdr.len() + 2 {
+        buf.put_str_clipped(w - right_hdr.len(), 0, right_hdr.len(), &right_hdr, u);
+    }
 
-    if band == LayoutBand::Minimum || config.height < 10 {
-        buf.put_str(
-            0,
-            2,
-            "Minimum viewport: resize >= 50x10 or use --screen-reader.",
-        );
-        buf.put_str(0, 3, &format!("CLI equivalent: {cli_eq}"));
+    if band == LayoutBand::Minimum || h < 10 {
+        buf.put_str_clipped(0, 2, w, "Minimum viewport (need >= 50x10).", u);
+        if h > 3 {
+            buf.put_str_clipped(0, 3, w, "Resize or pass --screen-reader.", u);
+        }
+        if h > 5 {
+            buf.put_str_clipped(0, 5, w, &format!("CLI: {cli_eq}"), u);
+        }
         return Ok(buf.to_string_lines());
     }
 
+    let put_in_box =
+        |buf: &mut CellBuffer, bx: usize, bw: usize, row: usize, max_row: usize, text: &str| {
+            if row < max_row && bw > 4 {
+                buf.put_str_clipped(bx + 2, row, bw - 4, text, u);
+            }
+        };
+
+    let body_h = h - 2; // rows 1..=(h-2); row h-1 is dedicated footer bar
+    let box_bottom = 1 + body_h - 1; // exclusive inner bottom border row
+
     match config.scene {
         TuiScene::NoOccurrence => {
-            buf.draw_box(
+            buf.draw_box(0, 1, w, body_h, "No-Occurrence Conformance Scene", u);
+            put_in_box(
+                &mut buf,
                 0,
-                1,
-                config.width,
-                config.height - 2,
-                "No-Occurrence Conformance Scene",
-                config.unicode,
+                w,
+                3,
+                box_bottom,
+                "Status: deliberate no-occurrence conformance case",
             );
-            buf.put_str(2, 3, "Status: deliberate no-occurrence conformance case");
-            buf.put_str(2, 4, "Declared capabilities: outer-report only");
-            buf.put_str(
-                2,
-                6,
-                "Omitted (not fabricated): gas, geometry, acoustics, emitter, solver, narrative",
+            put_in_box(
+                &mut buf,
+                0,
+                w,
+                4,
+                box_bottom,
+                "Declared capabilities: outer-report only",
             );
-            buf.put_str(2, 8, &format!("CLI equivalent: {cli_eq}"));
+            put_in_box(&mut buf, 0, w, 6, box_bottom, "Omitted (not fabricated):");
+            put_in_box(
+                &mut buf,
+                0,
+                w,
+                7,
+                box_bottom,
+                "  gas, geometry, acoustics, emitter, solver, narrative",
+            );
+            put_in_box(
+                &mut buf,
+                0,
+                w,
+                9,
+                box_bottom,
+                &format!("CLI equivalent: {cli_eq}"),
+            );
         }
         TuiScene::Chill => {
             let stream = run_chill_stream(Seed256::from_u64(4004), 3, "en")?;
-            buf.draw_box(
+            buf.draw_box(0, 1, w, body_h, "Chill Mode (Scoreless, Offline)", u);
+            put_in_box(
+                &mut buf,
                 0,
-                1,
-                config.width,
-                config.height - 2,
-                "Chill Mode (Scoreless, Offline)",
-                config.unicode,
-            );
-            buf.put_str(
-                2,
+                w,
                 3,
-                "Policy: ephemeral | Scoring: disabled | Radio: optional",
+                box_bottom,
+                "Policy: ephemeral | Scoring: disabled | Offline",
+            );
+            put_in_box(
+                &mut buf,
+                0,
+                w,
+                5,
+                box_bottom,
+                "#    Habitat                Stop        Elapsed    Digest",
             );
             for (idx, ep) in stream.episodes.iter().enumerate() {
-                buf.put_str(
-                    2,
-                    5 + idx * 2,
+                let row = 6 + idx;
+                put_in_box(
+                    &mut buf,
+                    0,
+                    w,
+                    row,
+                    box_bottom,
                     &format!(
-                        "[{}] {} | stop={} | {:.4}s | {}",
+                        "[{:>2}] {:<22} {:<11} {:>7.4} s  {}",
                         idx + 1,
                         ep.world.habitat.as_deref().unwrap_or("vacuum"),
                         ep.stop,
@@ -385,6 +514,14 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     ),
                 );
             }
+            put_in_box(
+                &mut buf,
+                0,
+                w,
+                10,
+                box_bottom,
+                "Re-enactments are distinct encounters; no score retained.",
+            );
         }
         TuiScene::ReferencePfft => {
             let rep = run_quick(&QuickRunRequest {
@@ -392,97 +529,429 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                 ..Default::default()
             })?;
             let plume = build_plumeprint(AcousticPreset::ReferencePfft)?;
-            let spark_vals = [
-                1.0, 0.86, 0.72, 0.59, 0.47, 0.36, 0.26, 0.17, 0.09, 0.03, 0.0,
-            ];
-            let spark = render_sparkline(&spark_vals, config.unicode);
+            let make_spark = |len: usize| -> String {
+                let n = len.max(6);
+                let vals: Vec<f64> = (0..n)
+                    .map(|i| {
+                        let frac = i as f64 / (n - 1) as f64;
+                        (1.0 - frac).powi(2)
+                    })
+                    .collect();
+                render_sparkline(&vals, u)
+            };
 
-            if matches!(band, LayoutBand::Wide | LayoutBand::Standard) {
-                let left_w = config.width / 2;
-                let right_w = config.width - left_w;
+            if band == LayoutBand::Wide && body_h >= 18 {
+                // Full 2x2 htop-style quadrant layout.
+                let left_w = w / 2;
+                let right_w = w - left_w;
+                let top_h = body_h / 2;
+                let bot_h = body_h - top_h;
+                let top_bot = 1 + top_h - 1;
+                let bot_y = 1 + top_h;
+                let bot_bot = bot_y + bot_h - 1;
+                let spark = make_spark(left_w.saturating_sub(20).clamp(12, 28));
+
+                buf.draw_box(0, 1, left_w, top_h, "RP-1 Live Instrument", u);
+                buf.draw_box(left_w, 1, right_w, top_h, "Ledger & Plumeprint", u);
+                buf.draw_box(0, bot_y, left_w, bot_h, "Acoustics & Safe Listening", u);
                 buf.draw_box(
-                    0,
-                    1,
                     left_w,
-                    config.height - 2,
-                    "RP-1 Live Instrument",
-                    config.unicode,
-                );
-                buf.draw_box(
-                    left_w,
-                    1,
+                    bot_y,
                     right_w,
-                    config.height - 2,
-                    "Ledger & Plumeprint",
-                    config.unicode,
+                    bot_h,
+                    "Conservation of Ass & Audit",
+                    u,
                 );
-                buf.put_str(
-                    2,
+
+                // Top-left: Blowdown + milestones + sparkline + regime
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
                     3,
+                    top_bot,
+                    &format!(
+                        "Elapsed (acc): {:.6} s  (legacy: {:.6} s)",
+                        rep.accurate_elapsed_s, rep.legacy_elapsed_s
+                    ),
+                );
+                if let Some(ms) = &rep.milestones {
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
+                        4,
+                        top_bot,
+                        &format!(
+                            "Milestones:    t90={:.4}s  t99={:.4}s  t999={:.4}s",
+                            ms.t_90_s.unwrap_or(0.0),
+                            ms.t_99_s.unwrap_or(0.0),
+                            ms.t_999_s.unwrap_or(0.0)
+                        ),
+                    );
+                }
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    5,
+                    top_bot,
+                    &format!("Flow decay:    {spark}"),
+                );
+                if let Some(reg) = &rep.flow_regime {
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
+                        7,
+                        top_bot,
+                        &format!(
+                            "Regime:        Re_D={:.0}  L/D={:.1}  M0={:.3}",
+                            reg.reynolds_d, reg.formation_number_l_d, reg.initial_mach
+                        ),
+                    );
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
+                        8,
+                        top_bot,
+                        &format!(
+                            "Wave/Vortex:   f_H*t={:.1}  ring_frac={:.4}",
+                            reg.helmholtz_periods, reg.gharib_ring_fraction
+                        ),
+                    );
+                }
+
+                // Top-right: Plumeprint glyph + exterior plume
+                put_in_box(
+                    &mut buf,
+                    left_w,
+                    right_w,
+                    3,
+                    top_bot,
+                    &format!(
+                        "Reach x10%: {:.2} m | Jet power: {:.2e} W",
+                        rep.exterior.tenth_velocity_reach_m, rep.exterior.initial_jet_power_w
+                    ),
+                );
+                for (i, line) in plume.terminal_glyph.lines().enumerate() {
+                    let row = 4 + i;
+                    if row >= top_bot {
+                        break;
+                    }
+                    put_in_box(&mut buf, left_w, right_w, row, top_bot, line);
+                }
+
+                // Bottom-left: Acoustics & Safe Listening
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    bot_y + 2,
+                    bot_bot,
+                    &format!(
+                        "Oscillator:    {:.1} Hz flutter ({})",
+                        rep.oscillator.fundamental_flutter_hz, rep.oscillator.model_id
+                    ),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    bot_y + 3,
+                    bot_bot,
+                    &format!(
+                        "Radiation:     {:.1} dB SPL at {:.2} m",
+                        rep.oscillator.estimated_spl_db.unwrap_or(0.0),
+                        rep.oscillator.observer_distance_m
+                    ),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    bot_y + 4,
+                    bot_bot,
+                    &format!(
+                        "ITU-T H.872:   compliant={}  peak={:.1} dBFS  rms={:.1} dBFS",
+                        rep.listening.compliant,
+                        rep.listening.true_peak_dbfs,
+                        rep.listening.rms_dbfs
+                    ),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    bot_y + 5,
+                    bot_bot,
+                    &format!(
+                        "WAV SHA-256:   {} ({:.3} s)",
+                        &rep.wav_sha256[..16],
+                        rep.listening.duration_s
+                    ),
+                );
+
+                // Bottom-right: Conservation Audit + uncertainty + digest + nonclaim
+                if let Some(audit) = &rep.physics_audit {
+                    let st = if audit.textbook_mass_flow_passed {
+                        "PASS"
+                    } else {
+                        "FAIL"
+                    };
+                    put_in_box(
+                        &mut buf,
+                        left_w,
+                        right_w,
+                        bot_y + 2,
+                        bot_bot,
+                        &format!(
+                            "Textbook Phi(r): {st} (rel err {:.1e})",
+                            audit.textbook_mass_flow_rel_err
+                        ),
+                    );
+                }
+                if let Some(br) = rep
+                    .flow_regime
+                    .as_ref()
+                    .and_then(|r| r.uncertainty_bracket.as_ref())
+                {
+                    put_in_box(
+                        &mut buf,
+                        left_w,
+                        right_w,
+                        bot_y + 3,
+                        bot_bot,
+                        &format!(
+                            "Cd uncertainty:  [{:.4} .. {:.4}] s",
+                            br.min_elapsed_s, br.max_elapsed_s
+                        ),
+                    );
+                }
+                put_in_box(
+                    &mut buf,
+                    left_w,
+                    right_w,
+                    bot_y + 4,
+                    bot_bot,
+                    &format!("Physics+Audio:   {}", &rep.physics_audio_digest[..16]),
+                );
+                if let Some(cap) = &rep.humor.caption {
+                    put_in_box(
+                        &mut buf,
+                        left_w,
+                        right_w,
+                        bot_y + 5,
+                        bot_bot,
+                        &format!("Cue:             {cap}"),
+                    );
+                }
+                put_in_box(
+                    &mut buf,
+                    left_w,
+                    right_w,
+                    bot_y + 6,
+                    bot_bot,
+                    "Nonclaim:        Verified continuum model; no bio claim.",
+                );
+            } else if matches!(band, LayoutBand::Wide | LayoutBand::Standard) {
+                let left_w = w / 2;
+                let right_w = w - left_w;
+                let spark = make_spark(left_w.saturating_sub(18).clamp(10, 20));
+                buf.draw_box(0, 1, left_w, body_h, "RP-1 Live Instrument", u);
+                buf.draw_box(left_w, 1, right_w, body_h, "Ledger & Plumeprint", u);
+
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    3,
+                    box_bottom,
                     &format!("Elapsed (acc): {:.6} s", rep.accurate_elapsed_s),
                 );
-                buf.put_str(
-                    2,
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
                     4,
+                    box_bottom,
                     &format!("Elapsed (leg): {:.6} s", rep.legacy_elapsed_s),
                 );
-                buf.put_str(2, 5, &format!("Flow decay:    {spark}"));
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    5,
+                    box_bottom,
+                    &format!("Flow decay:    {spark}"),
+                );
                 if let Some(reg) = &rep.flow_regime {
-                    buf.put_str(
-                        2,
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
                         7,
+                        box_bottom,
                         &format!(
                             "Re_D={:.0}  L/D={:.1}",
                             reg.reynolds_d, reg.formation_number_l_d
                         ),
                     );
-                    buf.put_str(
-                        2,
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
                         8,
+                        box_bottom,
                         &format!(
                             "f_H*t={:.1}  ring={:.4}",
                             reg.helmholtz_periods, reg.gharib_ring_fraction
                         ),
                     );
                 }
-                buf.put_str(
-                    2,
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
                     10,
+                    box_bottom,
+                    &format!(
+                        "Acoustics:     {:.1} Hz, {:.1} dB",
+                        rep.oscillator.fundamental_flutter_hz,
+                        rep.oscillator.estimated_spl_db.unwrap_or(0.0)
+                    ),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    11,
+                    box_bottom,
                     &format!("ITU-T H.872:   compliant={}", rep.listening.compliant),
                 );
-                buf.put_str(
-                    left_w + 2,
+                if let Some(audit) = &rep.physics_audit {
+                    let st = if audit.textbook_mass_flow_passed {
+                        "PASS"
+                    } else {
+                        "FAIL"
+                    };
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        left_w,
+                        12,
+                        box_bottom,
+                        &format!(
+                            "Phi(r) audit:  {st} ({:.1e})",
+                            audit.textbook_mass_flow_rel_err
+                        ),
+                    );
+                }
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    14,
+                    box_bottom,
+                    "Nonclaim: verified model only.",
+                );
+
+                put_in_box(
+                    &mut buf,
+                    left_w,
+                    right_w,
                     3,
+                    box_bottom,
                     &format!("Digest: {}", &rep.physics_audio_digest[..16]),
                 );
-                for (i, line) in plume
-                    .terminal_glyph
-                    .lines()
-                    .take(config.height.saturating_sub(7))
-                    .enumerate()
-                {
-                    buf.put_str(left_w + 2, 5 + i, line);
+                for (i, line) in plume.terminal_glyph.lines().enumerate() {
+                    let row = 5 + i;
+                    if row >= box_bottom {
+                        break;
+                    }
+                    put_in_box(&mut buf, left_w, right_w, row, box_bottom, line);
                 }
             } else {
-                buf.draw_box(
+                let spark = make_spark(w.saturating_sub(16).clamp(10, 18));
+                buf.draw_box(0, 1, w, body_h, "RP-1 Compact", u);
+                put_in_box(
+                    &mut buf,
                     0,
-                    1,
-                    config.width,
-                    config.height - 2,
-                    "RP-1 Compact",
-                    config.unicode,
+                    w,
+                    3,
+                    box_bottom,
+                    &format!(
+                        "Elapsed: {:.6} s (leg {:.6} s)",
+                        rep.accurate_elapsed_s, rep.legacy_elapsed_s
+                    ),
                 );
-                buf.put_str(2, 3, &format!("Elapsed: {:.6} s", rep.accurate_elapsed_s));
-                buf.put_str(2, 4, &format!("Decay:   {spark}"));
-                buf.put_str(2, 5, &format!("H.872:   {}", rep.listening.compliant));
-                buf.put_str(
-                    2,
-                    6,
-                    &format!("Digest:  {}", &rep.physics_audio_digest[..12]),
+                if let Some(ms) = &rep.milestones
+                    && let Some(t99) = ms.t_99_s
+                {
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        w,
+                        4,
+                        box_bottom,
+                        &format!("t_0.99:  {t99:.6} s"),
+                    );
+                }
+                put_in_box(&mut buf, 0, w, 5, box_bottom, &format!("Decay:   {spark}"));
+                if let Some(reg) = &rep.flow_regime {
+                    put_in_box(
+                        &mut buf,
+                        0,
+                        w,
+                        6,
+                        box_bottom,
+                        &format!(
+                            "Regime:  Re_D={:.0} L/D={:.1} ring={:.3}",
+                            reg.reynolds_d, reg.formation_number_l_d, reg.gharib_ring_fraction
+                        ),
+                    );
+                }
+                put_in_box(
+                    &mut buf,
+                    0,
+                    w,
+                    7,
+                    box_bottom,
+                    &format!(
+                        "Audio:   {:.0} Hz | {:.1} dB | H.872={}",
+                        rep.oscillator.fundamental_flutter_hz,
+                        rep.oscillator.estimated_spl_db.unwrap_or(0.0),
+                        rep.listening.compliant
+                    ),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    w,
+                    8,
+                    box_bottom,
+                    &format!("Digest:  {}", &rep.physics_audio_digest[..16]),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    w,
+                    9,
+                    box_bottom,
+                    "Nonclaim: verified model only; no bio claim.",
                 );
             }
         }
     }
+
+    // Dedicated bottom status bar with full copyable CLI equivalent.
+    let footer = if w >= cli_eq.len() + 42 {
+        format!("CLI: {cli_eq}  |  --scene rp1|no-occurrence|chill")
+    } else {
+        format!("CLI: {cli_eq}")
+    };
+    buf.put_str_clipped(0, h - 1, w, &footer, u);
 
     Ok(buf.to_string_lines())
 }
@@ -497,7 +966,7 @@ fn render_screen_reader(scene: TuiScene, band: LayoutBand, cli_eq: &str) -> Resu
             out.push_str("Scene: no-occurrence conformance case. No gas, geometry, sound, or emitter panes invented.\n");
         }
         TuiScene::Chill => {
-            let stream = run_chill_stream(Seed256::from_u64(4004), 2, "en")?;
+            let stream = run_chill_stream(Seed256::from_u64(4004), 3, "en")?;
             out.push_str(&stream.to_text());
         }
         TuiScene::ReferencePfft => {
@@ -508,5 +977,10 @@ fn render_screen_reader(scene: TuiScene, band: LayoutBand, cli_eq: &str) -> Resu
             out.push_str(&rep.to_text());
         }
     }
-    Ok(out)
+    let sanitized: String = out
+        .lines()
+        .map(sanitize_terminal_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(format!("{sanitized}\n"))
 }

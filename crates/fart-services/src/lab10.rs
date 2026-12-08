@@ -179,13 +179,36 @@ pub fn render_depth_view(view: DepthView) -> Result<String, String> {
         ..Default::default()
     })?;
     Ok(match view {
-        DepthView::Explorer => format!(
-            "Explorer View (Reference Pfft)\nA tiny puff of air (0.93 kPa above room pressure) finishes in {:.3} seconds and stays calm and subsonic.\nSafe audio digest: {}\n",
-            rep.accurate_elapsed_s,
-            &rep.wav_sha256[..12]
-        ),
+        DepthView::Explorer => {
+            let dp_kpa = rep.morphology.overpressure_pa / 1000.0;
+            let regime = if rep
+                .flow_regime
+                .as_ref()
+                .is_some_and(|r| r.initial_mach >= 0.999)
+            {
+                "choked"
+            } else {
+                "subsonic"
+            };
+            let spl = rep.oscillator.estimated_spl_db.unwrap_or(0.0);
+            format!(
+                "Explorer View (Reference Pfft / ref:rp1:v1)\n\n  \
+A gentle puff ({dp_kpa:.2} kPa above room pressure) finishes in {:.3} s\n  \
+and stays calm and {regime} ({:.0} Hz flutter, ~{spl:.1} dB SPL at {:.1} m).\n  \
+Safe listening: {} (compliant={}).\n  \
+Audio digest:   {}\n\n  \
+Note: verified continuum model only — not a biological measurement.\n  \
+Go deeper: fart doctor --view lab | fart doctor --view research\n",
+                rep.accurate_elapsed_s,
+                rep.oscillator.fundamental_flutter_hz,
+                rep.oscillator.observer_distance_m,
+                rep.listening.standard,
+                rep.listening.compliant,
+                &rep.wav_sha256[..12]
+            )
+        }
         DepthView::Lab => rep.to_text(),
-        DepthView::Research => rep.to_json(),
+        DepthView::Research => format!("{}\n", rep.to_json()),
     })
 }
 
@@ -261,36 +284,126 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
 }
 
 /// TUF-structured offline update verifier checking role hierarchy
-/// (`root -> timestamp -> snapshot -> targets`), anti-rollback version floor,
-/// expiry tick, and SHA-256 target digest verification.
+/// (`root -> timestamp -> snapshot -> targets`), strict JSON syntax (no
+/// duplicate keys or unknown roles), anti-rollback version floor, expiry tick,
+/// optional cross-role canonical digest links, and SHA-256 target digest.
+/// Note: cryptographic Ed25519 signature verification is NOT claimed offline
+/// without pinned public keys (`cryptographic_signatures_verified: false`).
 pub fn verify_tuf_update_bundle(
     metadata_json: &str,
     payload_bytes: &[u8],
     min_version: u64,
     current_tick: u64,
 ) -> Result<String, String> {
-    let doc: Value =
-        serde_json::from_str(metadata_json).map_err(|_| "invalid TUF metadata JSON".to_owned())?;
-    for role in ["root", "timestamp", "snapshot", "targets"] {
-        if doc.get(role).is_none() {
-            return Err(format!("missing required TUF role: {role}"));
+    if metadata_json.len() > 65_536 {
+        return Err("TUF metadata exceeds 64 KiB limit".to_owned());
+    }
+    let doc = crate::json::document(
+        metadata_json.as_bytes(),
+        crate::json::Limits {
+            nodes: 1024,
+            array: 64,
+            journal: 64,
+        },
+    )
+    .map_err(|d| format!("invalid TUF metadata JSON: {}", d.reason_code))?;
+    let root_map = doc
+        .as_object()
+        .ok_or_else(|| "TUF metadata root must be a JSON object".to_owned())?;
+    for key in root_map.keys() {
+        if !matches!(key.as_str(), "root" | "timestamp" | "snapshot" | "targets") {
+            return Err("unknown TUF metadata role".to_owned());
         }
     }
+    for role in ["root", "timestamp", "snapshot", "targets"] {
+        if !root_map.get(role).is_some_and(Value::is_object) {
+            return Err(format!("missing or non-object required TUF role: {role}"));
+        }
+    }
+    for (role, allowed) in [
+        ("root", &["version", "expires_tick"][..]),
+        (
+            "timestamp",
+            &["version", "expires_tick", "snapshot_sha256"][..],
+        ),
+        (
+            "snapshot",
+            &["version", "expires_tick", "targets_sha256"][..],
+        ),
+        ("targets", &["version", "expires_tick", "sha256"][..]),
+    ] {
+        if let Some(obj) = root_map.get(role).and_then(Value::as_object) {
+            for k in obj.keys() {
+                if !allowed.contains(&k.as_str()) {
+                    return Err(format!("unknown field inside TUF {role} role"));
+                }
+            }
+        }
+    }
+    let root_ver = doc["root"]["version"]
+        .as_u64()
+        .filter(|&v| v >= 1)
+        .ok_or_else(|| "missing or zero root.version".to_owned())?;
+    let snap_ver = doc["snapshot"]["version"]
+        .as_u64()
+        .filter(|&v| v >= 1)
+        .ok_or_else(|| "missing or zero snapshot.version".to_owned())?;
     let version = doc["targets"]["version"]
         .as_u64()
-        .ok_or("missing targets.version")?;
+        .filter(|&v| v >= 1)
+        .ok_or_else(|| "missing or zero targets.version".to_owned())?;
     if version < min_version {
         return Err("rollback rejected: targets.version below monotonic floor".to_owned());
     }
     let expires = doc["timestamp"]["expires_tick"]
         .as_u64()
-        .ok_or("missing timestamp.expires_tick")?;
+        .ok_or_else(|| "missing timestamp.expires_tick".to_owned())?;
     if current_tick > expires {
         return Err("expired TUF timestamp metadata".to_owned());
     }
+    let is_lower_sha256 = |s: &str| {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    match doc["timestamp"].get("snapshot_sha256") {
+        None => {}
+        Some(Value::String(expected_snap_sha)) if is_lower_sha256(expected_snap_sha) => {
+            let canon = serde_json_canonicalizer::to_string(&doc["snapshot"])
+                .map_err(|_| "snapshot canonicalization failed".to_owned())?;
+            let mut h = Sha256::new();
+            h.update(canon.as_bytes());
+            let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            if actual != *expected_snap_sha {
+                return Err("timestamp->snapshot SHA-256 link mismatch".to_owned());
+            }
+        }
+        Some(_) => {
+            return Err("timestamp.snapshot_sha256 must be 64 lowercase hex characters".to_owned());
+        }
+    }
+    match doc["snapshot"].get("targets_sha256") {
+        None => {}
+        Some(Value::String(expected_tgt_sha)) if is_lower_sha256(expected_tgt_sha) => {
+            let canon = serde_json_canonicalizer::to_string(&doc["targets"])
+                .map_err(|_| "targets canonicalization failed".to_owned())?;
+            let mut h = Sha256::new();
+            h.update(canon.as_bytes());
+            let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            if actual != *expected_tgt_sha {
+                return Err("snapshot->targets SHA-256 link mismatch".to_owned());
+            }
+        }
+        Some(_) => {
+            return Err("snapshot.targets_sha256 must be 64 lowercase hex characters".to_owned());
+        }
+    }
     let expected_sha = doc["targets"]["sha256"]
         .as_str()
-        .ok_or("missing targets.sha256")?;
+        .ok_or_else(|| "missing targets.sha256".to_owned())?;
+    if !is_lower_sha256(expected_sha) {
+        return Err("targets.sha256 must be 64 lowercase hex characters".to_owned());
+    }
     let mut h = Sha256::new();
     h.update(payload_bytes);
     let actual_sha: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
@@ -299,7 +412,11 @@ pub fn verify_tuf_update_bundle(
     }
     Ok(json!({
         "schema": "fart.tuf-update-verification/v1",
+        "verification_mode": "structural-anti-rollback-and-digest-only",
+        "cryptographic_signatures_verified": false,
         "verified": true,
+        "root_version": root_ver,
+        "snapshot_version": snap_ver,
         "version": version,
         "sha256": actual_sha,
         "anti_rollback_passed": true

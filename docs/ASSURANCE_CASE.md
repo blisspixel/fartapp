@@ -43,9 +43,10 @@ is bound to an executable gate:
 ## 3. Dependency inventory and supply-chain discipline
 
 - **Go (`go.mod`):** Zero third-party modules (`stdlib` only).
-- **Rust (`Cargo.lock`, `.cargo/deny.toml`):** Strictly allowlisted 17-crate
-  graph enforced in CI by `cargo deny --locked check` (licenses, advisories,
-  bans, and sources).
+- **Rust (`Cargo.lock`, `.cargo/deny.toml`):** Strictly allowlisted minimal
+  dependency graph (22 external crates / 28 workspace+external packages in
+  `Cargo.lock`) enforced in CI by `cargo deny --locked check` (licenses,
+  advisories, bans, and sources).
 - **Zero browser runtimes or cloud audio APIs:** No Electron, WebView, Chromium,
   or paid voice API dependencies exist anywhere in the workspace.
 - **GitHub Actions (`.github/workflows/`):** All actions pinned to immutable

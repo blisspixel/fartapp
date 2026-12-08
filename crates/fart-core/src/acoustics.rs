@@ -223,10 +223,37 @@ impl SourceMorphology {
 
     /// Build the corresponding validated `BlowdownConfig` for this morphology.
     pub fn to_blowdown_config(&self) -> Result<BlowdownConfig, String> {
+        if !(self.ambient_pressure_pa.is_finite()
+            && self.ambient_pressure_pa >= 0.0
+            && self.overpressure_pa.is_finite()
+            && self.overpressure_pa > 0.0
+            && self.reservoir_volume_m3.is_finite()
+            && self.reservoir_volume_m3 > 0.0
+            && self.ambient_temperature_k.is_finite()
+            && self.ambient_temperature_k > 0.0
+            && self.aperture_area_m2.is_finite()
+            && self.aperture_area_m2 > 0.0
+            && self.discharge_coefficient.is_finite()
+            && self.discharge_coefficient > 0.0
+            && self.discharge_coefficient <= 1.0)
+        {
+            return Err("invalid_source_morphology_parameters".to_owned());
+        }
         let r_air = 287.05;
         let cv_air = 717.625;
-        let pb = self.ambient_pressure_pa.max(1.0);
-        let p0 = pb + self.overpressure_pa.max(1.0);
+        // Preserve full internal reservoir pressure even when exterior ambient_pressure_pa == 0
+        // (vacuum discharge uses a 1 Pa continuum back-pressure floor without collapsing m0).
+        let pb = if self.ambient_pressure_pa > 0.0 {
+            self.ambient_pressure_pa
+        } else {
+            1.0
+        };
+        let p_ref = if self.ambient_pressure_pa > 0.0 {
+            self.ambient_pressure_pa
+        } else {
+            101_325.0
+        };
+        let p0 = p_ref + self.overpressure_pa;
         let m0 = p0 * self.reservoir_volume_m3 / (r_air * self.ambient_temperature_k);
         let comp = Component::new(
             "n2_air_surrogate",
@@ -436,6 +463,27 @@ pub fn synthesize_procedural_audio(
     let dt = 1.0 / fs as f64;
     let dist = morphology.observer_distance_m.max(0.05);
 
+    if !(morphology.valve_mass_kg.is_finite()
+        && morphology.valve_mass_kg > 0.0
+        && morphology.stiffness_k1_n_m.is_finite()
+        && morphology.stiffness_k1_n_m > 0.0
+        && morphology.stiffness_k2_n_m.is_finite()
+        && morphology.stiffness_k2_n_m > 0.0
+        && morphology.coupling_stiffness_n_m.is_finite()
+        && morphology.coupling_stiffness_n_m >= 0.0
+        && morphology.damping_ratio.is_finite()
+        && morphology.damping_ratio >= 0.0
+        && morphology.pressure_area_m2.is_finite()
+        && morphology.pressure_area_m2 >= 0.0
+        && morphology.observer_distance_m.is_finite()
+        && morphology.observer_distance_m > 0.0
+        && morphology.ambient_pressure_pa.is_finite()
+        && morphology.ambient_pressure_pa >= 0.0
+        && morphology.ambient_density_kg_m3.is_finite()
+        && morphology.ambient_density_kg_m3 >= 0.0)
+    {
+        return Err("invalid_oscillator_morphology_parameters".to_owned());
+    }
     let mu = morphology.valve_mass_kg.max(1e-7);
     let w1 = (morphology.stiffness_k1_n_m / mu).sqrt();
     let w2 = (morphology.stiffness_k2_n_m / mu).sqrt();
@@ -540,7 +588,9 @@ pub fn synthesize_procedural_audio(
 
         *slot = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
 
-        fluid_work += dp * morphology.pressure_area_m2 * v1.abs() * dt;
+        fluid_work += (dp * morphology.pressure_area_m2 * v1
+            + (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2 * v2)
+            * dt;
         struct_diss += (c1 * v1 * v1 + c2 * v2 * v2) * dt;
         fluid_diss +=
             (0.5 * q_mass * (q_vol / morphology.aperture_area_m2.max(1e-9)).powi(2) * 1e-4) * dt;
@@ -631,6 +681,28 @@ pub fn apply_itu_t_h872_limiter(
     sample_rate_hz: u32,
 ) -> SafeListeningReceipt {
     let n = samples.len();
+    if sample_rate_hz == 0 || !samples.iter().all(|s| s.is_finite()) {
+        for s in samples.iter_mut() {
+            if !s.is_finite() {
+                *s = 0.0;
+            }
+        }
+        return SafeListeningReceipt {
+            standard: "ITU-T H.872".to_owned(),
+            audio_mode: mode,
+            sample_rate_hz,
+            duration_s: if sample_rate_hz > 0 {
+                n as f64 / sample_rate_hz as f64
+            } else {
+                0.0
+            },
+            true_peak_dbfs: -144.0,
+            rms_dbfs: -144.0,
+            limiter_engaged: true,
+            compliant: false,
+            nonclaim: "invalid non-finite sample buffer or zero sample rate refused by ITU-T H.872 limiter".to_owned(),
+        };
+    }
     let fade = (n / 10).min(128);
     if fade > 0 {
         for i in 0..fade {
@@ -642,8 +714,9 @@ pub fn apply_itu_t_h872_limiter(
     let peak_limit = 10.0_f64.powf(SAFE_PEAK_CEILING_DBFS / 20.0);
     let rms_limit = 10.0_f64.powf(SAFE_RMS_CEILING_DBFS / 20.0);
     let mut peak = samples.iter().map(|s| s.abs()).fold(0.0_f64, f64::max);
-    let mut rms = if n > 0 {
-        (samples.iter().map(|s| s * s).sum::<f64>() / n as f64).sqrt()
+    // Peak-scaled RMS avoids s*s overflow for huge finite samples (> 1e154).
+    let mut rms = if n > 0 && peak > 0.0 {
+        (samples.iter().map(|s| (*s / peak).powi(2)).sum::<f64>() / n as f64).sqrt() * peak
     } else {
         0.0
     };
@@ -700,9 +773,11 @@ pub fn apply_itu_t_h872_limiter(
 
 /// Pure-Rust deterministic 16-bit mono RIFF/WAVE encoder (zero external crates).
 pub fn encode_wav_pcm16(samples: &[f64], sample_rate_hz: u32) -> Vec<u8> {
-    let data_bytes = (samples.len() * 2) as u32;
-    let riff_size = 36 + data_bytes;
-    let byte_rate = sample_rate_hz * 2;
+    let max_samples = (u32::MAX as usize - 44) / 2;
+    let clamped_len = samples.len().min(max_samples);
+    let data_bytes = u32::try_from(clamped_len * 2).unwrap_or(0);
+    let riff_size = 36u32.saturating_add(data_bytes);
+    let byte_rate = sample_rate_hz.saturating_mul(2);
     let mut buf = Vec::with_capacity(44 + data_bytes as usize);
     buf.extend_from_slice(b"RIFF");
     buf.extend_from_slice(&riff_size.to_le_bytes());
@@ -717,8 +792,13 @@ pub fn encode_wav_pcm16(samples: &[f64], sample_rate_hz: u32) -> Vec<u8> {
     buf.extend_from_slice(&16u16.to_le_bytes());
     buf.extend_from_slice(b"data");
     buf.extend_from_slice(&data_bytes.to_le_bytes());
-    for &s in samples {
-        let q = (s.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+    for &s in &samples[..clamped_len] {
+        let clamped = if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = (clamped * 32767.0).round() as i16;
         buf.extend_from_slice(&q.to_le_bytes());
     }
     buf

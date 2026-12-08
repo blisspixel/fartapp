@@ -34,12 +34,19 @@ pub fn simulate_rayleigh_plesset_bubble(
     polytropic_gamma: f64,
     initial_radius_ratio: f64,
 ) -> Result<RayleighPlessetResult, &'static str> {
-    if !(r0_m > 0.0
+    if !(r0_m.is_finite()
+        && r0_m > 0.0
+        && ambient_pressure_pa.is_finite()
         && ambient_pressure_pa > 0.0
+        && liquid_density_kg_m3.is_finite()
         && liquid_density_kg_m3 > 0.0
+        && surface_tension_n_m.is_finite()
         && surface_tension_n_m >= 0.0
+        && liquid_viscosity_pa_s.is_finite()
         && liquid_viscosity_pa_s >= 0.0
+        && polytropic_gamma.is_finite()
         && polytropic_gamma > 1.0
+        && initial_radius_ratio.is_finite()
         && initial_radius_ratio > 0.2
         && initial_radius_ratio < 3.0)
     {
@@ -47,6 +54,9 @@ pub fn simulate_rayleigh_plesset_bubble(
     }
     let f_minnaert = (1.0 / (2.0 * std::f64::consts::PI * r0_m))
         * (3.0 * polytropic_gamma * ambient_pressure_pa / liquid_density_kg_m3).sqrt();
+    if !(f_minnaert.is_finite() && f_minnaert > 0.0) {
+        return Err("non_finite_minnaert_frequency");
+    }
     let period = 1.0 / f_minnaert;
     let steps = 400usize;
     let dt = (2.0 * period) / steps as f64;
@@ -65,7 +75,11 @@ pub fn simulate_rayleigh_plesset_bubble(
             / liquid_density_kg_m3;
         let rddot = (rhs - 1.5 * rdot * rdot) / r;
         rdot += rddot * dt;
-        r = (r + rdot * dt).max(r0_m * 0.1);
+        let next_r = r + rdot * dt;
+        if !(rdot.is_finite() && next_r.is_finite() && next_r > r0_m * 0.05) {
+            return Err("rayleigh_plesset_collapse_or_divergence");
+        }
+        r = next_r;
         min_r = min_r.min(r);
         max_r = max_r.max(r);
     }
@@ -100,11 +114,19 @@ pub struct ChemistryHazardReport {
 }
 
 /// Evaluate all 8 chemistry/phase/detection/hazard layers independently.
-pub fn evaluate_chemistry_and_hazard(
+/// Refuses non-finite or negative concentrations explicitly.
+pub fn try_evaluate_chemistry_and_hazard(
     odorant_ppm: f64,
     hazard_species_ppm: f64,
-) -> ChemistryHazardReport {
-    ChemistryHazardReport {
+) -> Result<ChemistryHazardReport, &'static str> {
+    if !(odorant_ppm.is_finite()
+        && odorant_ppm >= 0.0
+        && hazard_species_ppm.is_finite()
+        && hazard_species_ppm >= 0.0)
+    {
+        return Err("chemistry concentrations must be finite and non-negative");
+    }
+    Ok(ChemistryHazardReport {
         layers: [
             "bulk_mixture_thermodynamics",
             "trace_species_inventory",
@@ -120,7 +142,34 @@ pub fn evaluate_chemistry_and_hazard(
         observer_detectable: odorant_ppm >= 0.01,
         hazard_flagged: hazard_species_ppm >= 50.0,
         separation_invariant: "detectable does not imply hazardous; undetectable does not imply safe",
-    }
+    })
+}
+
+/// Evaluate all 8 chemistry/phase/detection/hazard layers independently for valid non-negative inputs.
+pub fn evaluate_chemistry_and_hazard(
+    odorant_ppm: f64,
+    hazard_species_ppm: f64,
+) -> ChemistryHazardReport {
+    try_evaluate_chemistry_and_hazard(odorant_ppm, hazard_species_ppm).unwrap_or(
+        ChemistryHazardReport {
+            layers: [
+                "bulk_mixture_thermodynamics",
+                "trace_species_inventory",
+                "phase_equilibrium_condensation",
+                "aerosol_droplet_chemistry",
+                "reaction_networks",
+                "exterior_chemistry",
+                "observer_detection",
+                "hazard_assessment",
+            ],
+            odorant_ppm: 0.0,
+            hazard_species_ppm: 0.0,
+            observer_detectable: false,
+            hazard_flagged: false,
+            separation_invariant:
+                "detectable does not imply hazardous; undetectable does not imply safe",
+        },
+    )
 }
 
 /// Universal & extreme regime evaluation result.
@@ -150,9 +199,9 @@ pub fn evaluate_extreme_pack(
     if !scale_param.is_finite() || scale_param <= 0.0 {
         return Err("scale_param must be finite and positive");
     }
-    match pack {
+    let res = match pack {
         "rarefied" => {
-            // Knudsen number Kn = mean_free_path / characteristic_length (scale_param = D in m, lambda = 6.8e-5 m).
+            // Knudsen number Kn = mean_free_path / characteristic_length at low-pressure reference (~100 Pa, lambda = 6.8e-5 m).
             let kn = 6.8e-5 / scale_param;
             let cls = if kn < 0.01 {
                 "continuum"
@@ -163,100 +212,106 @@ pub fn evaluate_extreme_pack(
             } else {
                 "free_molecular"
             };
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.rarefied-knudsen/v1",
                 classification: cls.to_owned(),
                 primary_metric_name: "knudsen_number",
                 primary_metric_value: kn,
                 biological_model_disabled: false,
-                boundary_note: "continuum Navier-Stokes loses validity above Kn ~ 0.1".to_owned(),
-            })
+                boundary_note: "low-pressure ~100 Pa reference (lambda = 6.8e-5 m); continuum Navier-Stokes loses validity above Kn ~ 0.1".to_owned(),
+            }
         }
         "orbital" => {
             // Tsiolkovsky delta-v for cold-gas thruster (I_sp = 70 s, mass ratio = 1 + scale_param).
             let dv = 70.0 * 9.80665 * (1.0 + scale_param).ln();
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.orbital-vacuum-recoil/v1",
                 classification: "vacuum_recoil_no_sound".to_owned(),
                 primary_metric_name: "delta_v_m_per_s",
                 primary_metric_value: dv,
                 biological_model_disabled: false,
                 boundary_note: "recoil impulse transfers momentum in orbital vacuum; zero acoustic wave".to_owned(),
-            })
+            }
         }
         "planetary" => {
             // Earth-like escape velocity scaled by planet mass ratio `scale_param`.
             let v_esc = 11_186.0 * scale_param.sqrt();
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.planetary-atmosphere/v1",
                 classification: "gravitational_bound_atmosphere".to_owned(),
                 primary_metric_name: "escape_velocity_m_per_s",
                 primary_metric_value: v_esc,
                 biological_model_disabled: true,
                 boundary_note: "planetary bulk escape disables biological source assumptions".to_owned(),
-            })
+            }
         }
         "plasma-mhd" => {
             // Plasma beta = 2 * mu_0 * p / B^2 with p = 1000 Pa, B = scale_param (Tesla).
             let mu0 = 4.0 * std::f64::consts::PI * 1e-7;
             let beta = 2.0 * mu0 * 1000.0 / (scale_param * scale_param);
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.plasma-mhd/v1",
                 classification: if beta < 1.0 { "magnetically_dominated" } else { "pressure_dominated" }.to_owned(),
                 primary_metric_name: "plasma_beta",
                 primary_metric_value: beta,
                 biological_model_disabled: true,
                 boundary_note: "ionized MHD replaces neutral ideal-gas chemistry".to_owned(),
-            })
+            }
         }
         "stellar" => {
             // Eddington luminosity in watts for `scale_param` solar masses.
             let l_edd = 1.26e31 * scale_param;
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.stellar-coronal/v1",
                 classification: "SOLAR_FART_STELLAR_SOURCE".to_owned(),
                 primary_metric_name: "eddington_luminosity_w",
                 primary_metric_value: l_edd,
                 biological_model_disabled: true,
                 boundary_note: "stellar source pack explicitly disables biological model".to_owned(),
-            })
+            }
         }
         "relativistic" => {
-            // Lorentz factor gamma_L for beta = v/c clamped strictly < 1.
-            let beta = scale_param.min(0.999_999);
-            let gamma_l = (1.0 - beta * beta).sqrt().recip();
-            Ok(ExtremePackResult {
+            // Special relativity strictly refuses superluminal beta = v/c >= 1.
+            if scale_param >= 1.0 {
+                return Err("relativistic beta = v/c must lie strictly inside (0, 1)");
+            }
+            let gamma_l = (1.0 - scale_param * scale_param).sqrt().recip();
+            ExtremePackResult {
                 pack_id: "pack.special-relativistic/v1",
                 classification: if gamma_l > 1.1 { "relativistic_jet" } else { "weakly_relativistic" }.to_owned(),
                 primary_metric_name: "lorentz_factor",
                 primary_metric_value: gamma_l,
                 biological_model_disabled: true,
                 boundary_note: "special-relativistic momentum & energy replace Galilean fluid relations".to_owned(),
-            })
+            }
         }
         "alternate-dimensional" => {
             // Explicit axioms: topology T^1 x R^(3,1), Lorentzian signature (-,+,+,+,+),
             // Kaluza-Klein compactification radius R_c = scale_param (m).
             let kk_mass_gap_inv_m = 1.0 / scale_param;
-            Ok(ExtremePackResult {
+            ExtremePackResult {
                 pack_id: "pack.alternate-dimensional-kk/v1",
                 classification: "explicit_axiomatic_compactification".to_owned(),
                 primary_metric_name: "kk_first_mode_wavenumber_inv_m",
                 primary_metric_value: kk_mass_gap_inv_m,
                 biological_model_disabled: true,
                 boundary_note: "topology=R^(3,1)xS^1, signature=(-,+,+,+,+), action=5D-Einstein-Hilbert; not a generic string-theory slider and carries zero empirical validation claim".to_owned(),
-            })
+            }
         }
-        "cosmological" => Ok(ExtremePackResult {
+        "cosmological" => ExtremePackResult {
             pack_id: "pack.cosmological-initial-data/v1",
             classification: "DISCHARGE BOUNDARY INVALID: CASE RECLASSIFIED AS COSMOLOGICAL INITIAL DATA".to_owned(),
             primary_metric_name: "hubble_parameter_s_inv",
             primary_metric_value: 2.2e-18 * scale_param,
             biological_model_disabled: true,
             boundary_note: "no emitter, nozzle, exterior plume, sound field, or damage radius exists in cosmological initial data".to_owned(),
-        }),
-        _ => Err("unknown extreme pack; use rarefied, orbital, planetary, plasma-mhd, stellar, relativistic, alternate-dimensional, or cosmological"),
+        },
+        _ => return Err("unknown extreme pack; use rarefied, orbital, planetary, plasma-mhd, stellar, relativistic, alternate-dimensional, or cosmological"),
+    };
+    if !res.primary_metric_value.is_finite() {
+        return Err("non_finite_extreme_pack_metric");
     }
+    Ok(res)
 }
 
 /// Apocalypse Mode source energy budget vs gravitational binding energy.

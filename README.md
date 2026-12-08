@@ -23,14 +23,14 @@ not one universal equation. See [Bounded universality](docs/UNIVERSALITY.md).
 ## Status
 
 Current workspace release:
-[v0.8.0-alpha.9](https://github.com/blisspixel/fartapp/releases/tag/v0.8.0-alpha.9)
+[v0.9.0-rc.1](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.1)
 (full 1.0 CLI Lab, 2.0 Terminal Lab, 3.0 Native Reference Enclosure bridge, and
 Post-3.0 Expansion Packs landed on `main`).
 
 The premise is deeply silly. The engineering is dead serious: zero prerecorded
 audio, zero browser shells or Electron, zero external Go modules, a tiny
-audited 17-crate Rust dependency tree (`unsafe_code = "forbid"`), >92% Go and
->95% Rust test coverage, and strict separation between code verification,
+audited Rust dependency tree (`cargo deny`, `unsafe_code = "forbid"`), >92% Go
+and >95% Rust test coverage, and strict separation between code verification,
 solution verification, and empirical validation.
 
 | Implemented across Go (`fartapp`) & Rust (`fart`) | Explicitly NOT claimed |
@@ -65,9 +65,22 @@ software account. The supporting catalog and authority experiments are summarize
 
 ## Quick start
 
-The primary examples use Linux and macOS shell conventions. Both languages
-are built and tested on Linux, macOS, and Windows in required CI jobs.
-Repository checks run in Go; PowerShell is not a build or runtime prerequisite.
+Both Go (`fartapp`) and Rust (`fart`) are built and tested on Linux, macOS, and
+Windows in required CI jobs. Repository policy checks run in Go; PowerShell is
+not a build or runtime prerequisite.
+
+### Fastest 30-second tour (native Rust `fart`)
+
+```console
+cargo build --locked --release -p fart-cli
+mkdir -p artifacts
+./target/release/fart 3
+./target/release/fart quick --preset reference --wav artifacts/rp1.wav
+./target/release/fart tui --scene rp1 --width 100 --height 24
+./target/release/fart doctor
+```
+
+### Independent Go oracle (`fartapp`)
 
 ```console
 go build -o artifacts/bin/fartapp ./cmd/fartapp
@@ -105,19 +118,24 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.8.0-alpha.9
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.1
 ```
 
 `fartapp version` prints the module version from that install. A commit is
 printed only when the build recorded one.
 
 When a release publishes archives, they are attached to that GitHub release.
-Shell completion for the Go CLI:
+Shell completions and manual page:
 
 ```console
 fartapp completion bash
 fartapp completion zsh
 fartapp completion fish
+fart config bash
+fart config zsh
+fart config fish
+fart config powershell
+fart config manpage
 ```
 
 One shared catalog names every command. `fartapp <command>` and `fart <command>`
@@ -223,11 +241,16 @@ registry (`model`, `capability`), certified `.fart` case archives (`archive`),
 interactive procedural-acoustics quick run (`quick`), and bounded local
 experiments (`play`):
 
-```sh
+```console
 cargo build --locked --release -p fart-cli
+mkdir -p artifacts
+
+# Quick Play, acoustics & vacuum silence
 ./target/release/fart quick --preset reference --wav artifacts/rp1.wav
 ./target/release/fart quick --preset big-butt --no-joke --format json
 ./target/release/fart quick --vacuum --format text
+
+# Worlds, ensembles, Symphony & offline radio
 ./target/release/fart broadcast --seed 1001 --locale fr --output artifacts/ep.fartshow
 ./target/release/fart chill --seed 4004 --count 3
 ./target/release/fart freestyle --challenge wind-tunnel --format json
@@ -235,27 +258,32 @@ cargo build --locked --release -p fart-cli
 ./target/release/fart translate --mode council
 ./target/release/fart symphony ident --wav artifacts/pressure-standard.wav
 ./target/release/fart radio tune --station drift --seed 937
-./target/release/fart mcp describe
-./target/release/fart a2a card
+
+# 2D/3D artifacts, cards & agent adapters
 ./target/release/fart artifact grow --preset reference --format glb --output artifacts/rp1.glb
 ./target/release/fart card witness --preset reference --format svg --output artifacts/witness.svg
+./target/release/fart mcp describe
+./target/release/fart a2a card
+
+# Verified FV field solvers, surrogate, TUI, Godot enclosure & expansions
 ./target/release/fart field benchmark --name sod-shock-tube --flux hllc
 ./target/release/fart field certify --rho 15 --points 7
 ./target/release/fart field 3d --dims 6,6,6 --steps 4
 ./target/release/fart field mpi --nx 16 --ranks 4 --steps 6
 ./target/release/fart surrogate predict --pi 0.95 --gamma 1.4
 ./target/release/fart doctor
-./target/release/fart tui --scene rp1 --width 100 --height 24
+./target/release/fart tui --scene rp1 --width 120 --height 36
 ./target/release/fart enclosure inspect --mode reference
 ./target/release/fart enclosure inspect --mode broadcast
 ./target/release/fart expand bubble --radius-mm 2.0
 ./target/release/fart expand pack cosmological --scale 1.0
 ./target/release/fart expand consortium
 ./target/release/fart expand apocalypse planetary --energy-j 1e33
+
+# Verified restriction & replayable local play sessions
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json
 ./target/release/fart restriction history testdata/restriction/gamma15-choked-history.json
 ./target/release/fart play run testdata/play/reservoir-session.jsonl
-mkdir -p artifacts
 ./target/release/fart play run testdata/play/reservoir-session.jsonl --format transcript > artifacts/session.json
 ./target/release/fart play replay artifacts/session.json --format json
 ./target/release/fart play reconstruct artifacts/session.json --format json
@@ -310,8 +338,8 @@ dependency direction, and why conventional manifests stay at the root.
 
 Agents can use the portable [fartapp-lab skill](skills/fartapp-lab/SKILL.md).
 The [integration guide](docs/AGENT_INTEGRATION.md) records its executable
-evidence, current protocol versions, and the gates for future MCP and A2A
-adapters.
+evidence, current protocol versions, and the MCP `2026-07-28` and A2A `1.0`
+adapters (`fart mcp`, `fart a2a`).
 
 ## One calculation, no canned farts
 
@@ -319,8 +347,8 @@ For a familiar continuum specialization, a fart event can be modeled as a
 pressure-driven discharge from a deformable reservoir through a compliant
 interface into an external medium. That one definition opens real
 thermodynamics, compressible flow, turbulence, fluid-structure interaction,
-acoustics, multiphase transport, chemistry, orbital mechanics, and eventually
-relativistic and cosmological model packs.
+acoustics, multiphase transport, chemistry, orbital mechanics, through
+relativistic and cosmological model packs (`fart expand pack`).
 
 The wider platform begins more cautiously:
 
@@ -475,9 +503,9 @@ Every scientific feature must state:
 - the exact implementation, precision, backend, and fixture revision needed to
   interpret the result.
 
-The quality floor is 90 percent aggregate Go statement coverage and 80 percent
-for every package, with stricter tests for numerical, protocol, archive, and
-security code. Functional tests are not enough. The project also requires
+The quality floor is 90 percent aggregate coverage and 80 percent for every Go
+package and Rust crate, with stricter tests for numerical, protocol, archive,
+and security code. Functional tests are not enough. The project also requires
 properties, fuzzing, race checks, static analysis, cross-platform builds,
 independent analytical fixtures, and progressively stronger numerical and
 physical validation. It does not imply NASA, university, standards-body, or
@@ -490,10 +518,10 @@ laboratory approval. See [quality](docs/QUALITY.md),
 | --- | --- |
 | Science | [Simulation](docs/SIMULATION.md), [models and ML](docs/MODELS.md), [research](docs/RESEARCH.md), [verification](docs/VERIFICATION.md), [compute](docs/COMPUTE.md), [Kokkos C-ABI](docs/KOKKOS_BACKEND.md), [metrology](docs/METROLOGY.md) |
 | Protocols | [RFC Index](docs/RFC_INDEX.md), [universality](docs/UNIVERSALITY.md), [capability reports](docs/CAPABILITY_REPORT.md), [scenario probe](docs/SCENARIO_PROBE.md), [localization](docs/LOCALIZATION.md), [agent threat model](docs/AGENT_THREAT_MODEL.md) |
-| Product | [Interfaces](docs/INTERFACES.md), [native enclosure](docs/NATIVE_ENCLOSURE.md), [gameplay](docs/GAMEPLAY.md), [audio](docs/AUDIO.md), [agent play](docs/AGENT_PLAY.md), [snowflakes](docs/SNOWFLAKES.md) |
+| Product | [Interfaces](docs/INTERFACES.md), [design language](docs/DESIGN_LANGUAGE.md), [native enclosure](docs/NATIVE_ENCLOSURE.md), [gameplay](docs/GAMEPLAY.md), [audio](docs/AUDIO.md), [agent play](docs/AGENT_PLAY.md), [snowflakes](docs/SNOWFLAKES.md) |
 | Culture | [Culture](docs/CULTURE.md), [consortium](docs/CONSORTIUM.md), [French standards debate](docs/DEBAT_NORMATIF.fr.md), [design review](docs/DESIGN_REVIEW.md), [lab-director review](docs/LAB_DIRECTOR_REVIEW.md) |
 | Public project | [Brand](docs/BRAND.md), [brand & community kit](docs/BRAND_AND_COMMUNITY.md), [community](docs/COMMUNITY.md), [merchandise](docs/MERCHANDISE.md), [media policy](docs/media/README.md), [media manifest](docs/media/manifest.json), [trademark policy](TRADEMARKS.md) |
-| Engineering | [Roadmap](ROADMAP.md), [assurance case](docs/ASSURANCE_CASE.md), [performance budgets](docs/PERFORMANCE_BUDGETS.md), [release & compatibility](docs/RELEASE_AND_COMPATIBILITY.md), [quality](docs/QUALITY.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md) |
+| Engineering | [Roadmap](ROADMAP.md), [project layout](docs/PROJECT_LAYOUT.md), [Rust core](docs/RUST_CORE.md), [assurance case](docs/ASSURANCE_CASE.md), [performance budgets](docs/PERFORMANCE_BUDGETS.md), [release & compatibility](docs/RELEASE_AND_COMPATIBILITY.md), [quality](docs/QUALITY.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md) |
 
 ## Contributing and license
 

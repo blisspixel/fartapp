@@ -69,21 +69,33 @@ pub(super) fn run_symphony_cmd(
                 .unwrap_or(-1.0);
         } else if a == "--sample-rate" {
             i += 1;
-            sample_rate = args
+            match args
                 .get(i)
                 .and_then(|v| v.to_str())
                 .and_then(|v| v.parse::<u32>().ok())
-                .unwrap_or(16_000);
+            {
+                Some(sr) if (8_000..=48_000).contains(&sr) => sample_rate = sr,
+                _ => return diagnostic(stderr, "invalid --sample-rate; use 8000..48000\n"),
+            }
         } else if a == "--wav" {
             i += 1;
-            wav_path = args.get(i).map(OsString::as_os_str);
+            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+                return diagnostic(stderr, "--wav requires a file path\n");
+            };
+            wav_path = Some(p);
         } else if a == "--force" {
             force = true;
         } else if a == "--format" {
             i += 1;
-            as_json = matches!(args.get(i).and_then(|v| v.to_str()), Some("json"));
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some("json") => as_json = true,
+                Some("text") => as_json = false,
+                _ => return diagnostic(stderr, "invalid --format; use text or json\n"),
+            }
         } else if a == "--format=json" {
             as_json = true;
+        } else if a == "--format=text" {
+            as_json = false;
         } else {
             return diagnostic(stderr, "unexpected argument for fart symphony\n");
         }
@@ -122,6 +134,9 @@ pub(super) fn run_radio_cmd(
     }
     match args[0].to_str() {
         Some("list") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart radio list\n");
+            }
             let mut text =
                 String::from("Offline procedural radio stations (zero external APIs):\n");
             for st in offline_radio_stations() {
@@ -183,21 +198,52 @@ pub(super) fn run_mcp_cmd(
     }
     match args[0].to_str() {
         Some("describe") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart mcp describe\n");
+            }
             let line = format!(
                 "{{\"protocolVersion\":\"{MCP_PROTOCOL_VERSION}\",\"transport\":\"stdio\",\"offline\":true}}\n"
             );
             output(line.as_bytes(), stdout, stderr)
         }
         Some("stdio") => {
-            let reader = BufReader::new(stdin);
-            for line_res in reader.lines() {
-                let Ok(line) = line_res else {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart mcp stdio\n");
+            }
+            const MAX_LINE_BYTES: usize = 65_536;
+            const MAX_STREAM_BYTES: usize = 1_048_576;
+            const MAX_MESSAGES: usize = 128;
+            let mut reader = BufReader::new(stdin);
+            let mut total_bytes = 0usize;
+            let mut msg_count = 0usize;
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                let mut limited = (&mut reader).take((MAX_LINE_BYTES + 1) as u64);
+                let Ok(n) = limited.read_until(b'\n', &mut buf) else {
                     return diagnostic(stderr, "mcp stdio read failed\n");
+                };
+                if n == 0 {
+                    break;
+                }
+                if n > MAX_LINE_BYTES {
+                    return diagnostic(stderr, "mcp stdio line exceeds 64 KiB limit\n");
+                }
+                total_bytes += n;
+                if total_bytes > MAX_STREAM_BYTES {
+                    return diagnostic(stderr, "mcp stdio stream exceeds 1 MiB limit\n");
+                }
+                let Ok(line) = std::str::from_utf8(&buf) else {
+                    return diagnostic(stderr, "mcp stdio input must be valid UTF-8\n");
                 };
                 if line.trim().is_empty() {
                     continue;
                 }
-                let reply = handle_mcp_jsonrpc(&line);
+                msg_count += 1;
+                if msg_count > MAX_MESSAGES {
+                    return diagnostic(stderr, "mcp stdio message count exceeds 128 limit\n");
+                }
+                let reply = handle_mcp_jsonrpc(line);
                 if output(format!("{reply}\n").as_bytes(), stdout, stderr) != 0 {
                     return 1;
                 }

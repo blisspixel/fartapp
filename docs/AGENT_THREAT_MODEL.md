@@ -23,7 +23,7 @@ matched-baseline evaluation methodology for F.A.R.T. Lab.
 | Ground-truth leakage to challenger or spectator | `ChallengeSpec::hidden_target_overpressure_pa` is private; `get_masked_delta` whitelists public fields only and strips unknown field masks | `crates/fart-services/tests/wave7_audio_agents.rs`, `wave13_assurance.rs` |
 | Unauthorized mutation by spectator or expired agent | Role-bound `PlayHandle` tokens check logical `expires_at_tick` and reject `PlayRole::Spectator` on every write or evaluation call | `GeneralizedPlayService::verify_handle` |
 | Replay / double-spend of challenge attempts | Strict `idempotency_key` deduplication returns cached receipts without duplicating state transitions | `GeneralizedPlayService::commit_overpressure` |
-| Unbounded payload or archive exhaustion | Fixed byte ceilings (64 KiB per command, 1 MiB session stream, 8 MiB archive) enforced before parsing; hostile archive fuzz tests | `crates/fart-services/tests/wave13_assurance.rs` |
+| Unbounded payload or archive exhaustion | Fixed byte ceilings (64 KiB per command/MCP line, 1 MiB session/MCP stream, 8 MiB play transcript, 16 MiB `.fart` archive) enforced before parsing; hostile archive fuzz tests | `crates/fart-services/tests/wave13_assurance.rs` |
 | Prompt injection / prose-to-solver bypass | `fart ask --dry-run` compiles prose into an inspectable proposal + SHA-256 receipt without ever mutating state or executing a solver | `crates/fart-services/src/ask.rs` |
 | Native UI automation abuse | `fart-gdext` automation driver is opt-in, visibly flagged (`automation_indicator_visible`), and refused when disabled | `crates/fart-gdext/tests/enclosure.rs` |
 

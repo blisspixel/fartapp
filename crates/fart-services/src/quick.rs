@@ -3,8 +3,7 @@
 //! independent physics diagnostics, procedural physical/diagnostic audio, and
 //! atomic no-clobber WAV publication.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 
 pub use fart_core::acoustics::{AcousticPreset, AudioRenderMode, DEFAULT_SAMPLE_RATE_HZ};
@@ -249,44 +248,80 @@ impl QuickRunReport {
             self.preset_patch.preset_id, self.preset_patch.base_reference
         ));
         if let Some(cap) = &self.humor.caption {
-            out.push_str(&format!("Note: {cap}\n"));
+            out.push_str(&format!("Cue: {cap}\n"));
         }
+        out.push_str("\nBlowdown\n");
         out.push_str(&format!(
-            "Elapsed (accurate): {:.6} s (legacy: {:.6} s)\n",
+            "  Elapsed (accurate): {:.6} s  (legacy: {:.6} s)\n",
             self.accurate_elapsed_s, self.legacy_elapsed_s
         ));
         if let Some(ms) = &self.milestones
             && let Some(t99) = ms.t_99_s
         {
-            out.push_str(&format!("Physical t_0.99: {:.6} s\n", t99));
+            if let Some(br) = self
+                .flow_regime
+                .as_ref()
+                .and_then(|r| r.uncertainty_bracket.as_ref())
+            {
+                out.push_str(&format!(
+                    "  Physical t_0.99:    {t99:.6} s  (Cd bracket: {:.3}..{:.3} s)\n",
+                    br.min_elapsed_s, br.max_elapsed_s
+                ));
+            } else {
+                out.push_str(&format!("  Physical t_0.99:    {t99:.6} s\n"));
+            }
         }
         if let Some(regime) = &self.flow_regime {
             out.push_str(&format!(
-                "Regime: Re_D={:.0}, L/D={:.1}, ring_frac={:.4}, f_H*t={:.1}\n",
+                "  Regime:             Re_D={:.0}, L/D={:.1}, ring={:.4}, f_H*t={:.1}\n",
                 regime.reynolds_d,
                 regime.formation_number_l_d,
                 regime.gharib_ring_fraction,
                 regime.helmholtz_periods
             ));
         }
+        if let Some(audit) = &self.physics_audit {
+            let status = if audit.textbook_mass_flow_passed {
+                "PASS"
+            } else {
+                "FAIL"
+            };
+            out.push_str(&format!(
+                "  Physics audit:      {status} (Phi(r) rel err {:.1e})\n",
+                audit.textbook_mass_flow_rel_err
+            ));
+        }
+        out.push_str("\nAcoustics & Audio\n");
         if self.oscillator.vacuum_silence {
-            out.push_str("Acoustics: vacuum silence (no acoustic medium)\n");
+            out.push_str("  Radiation:          vacuum silence (no acoustic medium)\n");
         } else {
             out.push_str(&format!(
-                "Acoustics: flutter {:.1} Hz, {:.1} dB SPL at {:.2} m ({})\n",
+                "  Radiation:          {:.1} Hz flutter, {:.1} dB SPL at {:.2} m\n",
                 self.oscillator.fundamental_flutter_hz,
                 self.oscillator.estimated_spl_db.unwrap_or(0.0),
-                self.oscillator.observer_distance_m,
-                self.listening.standard
+                self.oscillator.observer_distance_m
             ));
         }
         out.push_str(&format!(
-            "Audio: {:.3} s, peak {:.1} dBFS, rms {:.1} dBFS, sha256 {}\n",
-            self.listening.duration_s,
-            self.listening.true_peak_dbfs,
-            self.listening.rms_dbfs,
+            "  Safe listening:     {} compliant={} ({:.3} s)\n",
+            self.listening.standard, self.listening.compliant, self.listening.duration_s
+        ));
+        out.push_str(&format!(
+            "  Levels:             peak {:.1} dBFS, rms {:.1} dBFS\n",
+            self.listening.true_peak_dbfs, self.listening.rms_dbfs
+        ));
+        out.push_str("\nEvidence\n");
+        out.push_str(&format!(
+            "  Physics+Audio SHA:  {}  (invariant to --no-joke)\n",
+            &self.physics_audio_digest[..16]
+        ));
+        out.push_str(&format!(
+            "  WAV SHA-256:        {}\n",
             &self.wav_sha256[..12]
         ));
+        out.push_str(
+            "  Nonclaim:           Verified continuum model; no empirical bio claim.\n                      Full precision in --format json.\n",
+        );
         out
     }
 }
@@ -301,37 +336,7 @@ pub fn write_wav_atomic(destination: &Path, wav_bytes: &[u8], force: bool) -> Re
             return Err("destination already exists (use --force to replace)".to_owned());
         }
     }
-    let parent = destination
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let digest = sha256_hex(wav_bytes);
-    let tmp = parent.join(format!(
-        ".fart-wav-{}-{}.tmp",
-        std::process::id(),
-        &digest[..12]
-    ));
-    let res = (|| -> Result<(), String> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
-        f.write_all(wav_bytes).map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-        drop(f);
-        if force {
-            fs::rename(&tmp, destination).map_err(|e| e.to_string())?;
-        } else {
-            fs::hard_link(&tmp, destination).map_err(|e| e.to_string())?;
-            let _ = fs::remove_file(&tmp);
-        }
-        Ok(())
-    })();
-    if res.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    res
+    crate::artifact::write_artifact_atomic(destination, wav_bytes, force)
 }
 
 fn patch_json(p: &PresetPatch) -> Value {
@@ -426,6 +431,18 @@ fn build_humor_cue(
             }
             "small-butt" => {
                 format!("High-tension soprano vent (~{flutter_hz:.0} Hz); dignity unverified.")
+            }
+            "intensity-1" => {
+                format!("Level 1 whisper-puff (~{flutter_hz:.0} Hz); polite laminar restraint.")
+            }
+            "intensity-2" => {
+                format!("Level 2 respectable toot (~{flutter_hz:.0} Hz); strictly subsonic.")
+            }
+            "intensity-3" => {
+                format!("Level 3 calibrated braaap (~{flutter_hz:.0} Hz); ledger balanced.")
+            }
+            "intensity-4" => {
+                format!("Level 4 energetic blorp (~{flutter_hz:.0} Hz); approaching choked cheek.")
             }
             "intensity-5" => {
                 "Full choked discharge; Conservation of Ass holds within roundoff.".to_owned()
