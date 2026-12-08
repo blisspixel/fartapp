@@ -41,6 +41,21 @@ fn all_layouts_scenes_unicode_ascii_and_screen_reader_snapshots_work() {
                     assert!(frame.contains("Omitted (not fabricated)"));
                     assert!(!frame.contains("Flow decay"));
                 }
+                // Border integrity: every boxed frame keeps its corner glyphs intact.
+                if w >= 50 && h >= 10 {
+                    let lines: Vec<&str> = frame.lines().collect();
+                    let top = lines[1];
+                    let bot = lines[h - 2];
+                    let (tl, tr, bl, br) = if unicode {
+                        ('┌', '┐', '└', '┘')
+                    } else {
+                        ('+', '+', '+', '+')
+                    };
+                    assert_eq!(top.chars().next(), Some(tl));
+                    assert_eq!(top.chars().last(), Some(tr));
+                    assert_eq!(bot.chars().next(), Some(bl));
+                    assert_eq!(bot.chars().last(), Some(br));
+                }
             }
         }
     }
@@ -72,12 +87,26 @@ fn all_layouts_scenes_unicode_ascii_and_screen_reader_snapshots_work() {
 
 #[test]
 fn hostile_escape_sanitization_cell_buffer_and_raii_terminal_restoration_hold() {
-    let hostile = "safe\x1b[31mred\x1b]0;pwned\x07\r\n\ttext\x1b]2;osc\x1b\\end";
+    let hostile = "safe\x1b[31mred\x1b]0;pwned\x07\x1bPdcs_payload\x1b\\\u{202E}bidi\r\n\ttext\x1b]2;osc\x1b\\end";
     let clean = sanitize_terminal_text(hostile);
     assert!(!clean.contains('\x1b'));
     assert!(!clean.contains('\r'));
     assert!(!clean.contains('\x07'));
+    assert!(!clean.contains("dcs_payload"));
+    assert!(!clean.contains('\u{202E}'));
     assert!(clean.contains("safe") && clean.contains("end"));
+
+    // Huge CellBuffer dimensions clamp safely without overflow or OOM.
+    let bounded = CellBuffer::new(usize::MAX, usize::MAX);
+    assert_eq!(bounded.width(), fart_tui::MAX_BUFFER_WIDTH);
+    assert_eq!(bounded.height(), fart_tui::MAX_BUFFER_HEIGHT);
+
+    // Wide box titles clip cleanly inside the right border corner.
+    let mut box_buf = CellBuffer::new(20, 4);
+    box_buf.draw_box(0, 0, 10, 4, "VERY_LONG_BOX_TITLE", false);
+    let first_line = box_buf.to_string_lines().lines().next().unwrap().to_owned();
+    assert_eq!(first_line.chars().nth(9), Some('+'));
+    assert_eq!(first_line.chars().nth(10), Some(' '));
 
     let mut buf = CellBuffer::new(20, 5);
     assert_eq!(buf.width(), 20);

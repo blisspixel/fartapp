@@ -67,4 +67,10 @@ fn reference_enclosure_tiled_chamber_chill_no_occurrence_and_automation_work() {
     assert!(f1.automation_indicator_visible);
     assert_eq!(f2.presentation_revision, 2);
     assert_eq!(f3.mode, EnclosureMode::NativeChill);
+
+    // JSON escaping protects against quotes, backslashes, and control characters in frame fields.
+    let mut hostile = f1;
+    hostile.projection_label = "label \"quoted\" \\ \n\t\x07".to_owned();
+    let escaped = NativeEnclosureBridge::frame_to_json(&hostile);
+    assert!(escaped.contains("\\\"quoted\\\" \\\\ \\n\\t\\u0007"));
 }

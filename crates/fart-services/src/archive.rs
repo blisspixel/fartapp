@@ -8,6 +8,32 @@ use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static ARCHIVE_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn scrub_sensitive_value(v: &mut Value) {
+    match v {
+        Value::Object(map) => {
+            map.retain(|k, _| {
+                let kl = k.to_ascii_lowercase();
+                !matches!(
+                    kl.as_str(),
+                    "host_metadata" | "local_path" | "host_path" | "username" | "hostname"
+                )
+            });
+            for val in map.values_mut() {
+                scrub_sensitive_value(val);
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr.iter_mut() {
+                scrub_sensitive_value(item);
+            }
+        }
+        _ => {}
+    }
+}
 
 use serde_json::{Map, Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
@@ -212,6 +238,11 @@ pub fn build_archive(
         manifest.insert(name.clone(), digest);
         members.insert(name, value);
     }
+    if members.is_empty() {
+        return Err(ArchiveError::InvalidSchema(
+            "empty_members_after_policy_filter",
+        ));
+    }
     let mut archive = FartArchive {
         recording_policy,
         lineage,
@@ -317,6 +348,7 @@ impl FartArchive {
         let actor_role = root
             .get("actor_role")
             .and_then(Value::as_str)
+            .filter(|s| !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control))
             .ok_or(ArchiveError::InvalidSchema("missing_actor_role"))?
             .to_owned();
         let privacy_safe = root
@@ -349,6 +381,7 @@ impl FartArchive {
             record_id: lin_obj
                 .get("record_id")
                 .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
                 .ok_or(ArchiveError::InvalidSchema("missing_record_id"))?
                 .to_owned(),
             occurrence_id: opt_str("occurrence_id")?,
@@ -462,20 +495,38 @@ impl FartArchive {
         }
     }
 
-    /// Produce a privacy-safe copy stripping any `host_metadata` or `local_path`
-    /// members and recomputing canonical digests.
+    /// Produce a privacy-safe copy recursively stripping sensitive keys across
+    /// all members, verifying the canonical export against `privacy_lint`, and
+    /// recomputing canonical digests.
     pub fn export_privacy_safe(&self) -> Result<Self, ArchiveError> {
         let mut filtered = self.members.clone();
-        filtered.remove("host_metadata");
-        filtered.remove("local_path");
-        build_archive(
+        for key in [
+            "host_metadata",
+            "local_path",
+            "host_path",
+            "username",
+            "hostname",
+        ] {
+            filtered.remove(key);
+        }
+        for val in filtered.values_mut() {
+            scrub_sensitive_value(val);
+        }
+        let out = build_archive(
             self.recording_policy,
             self.lineage.clone(),
             self.claims,
             self.actor_role.clone(),
             true,
             filtered,
-        )
+        )?;
+        let encoded = out.to_canonical_bytes()?;
+        let as_str = std::str::from_utf8(&encoded)
+            .map_err(|_| ArchiveError::InvalidSyntax("non_utf8_canonical"))?;
+        if !crate::artifact::privacy_lint(as_str) {
+            return Err(ArchiveError::InvalidSchema("privacy_lint_failed"));
+        }
+        Ok(out)
     }
 
     /// Atomically publish this archive to `destination` via same-directory
@@ -489,6 +540,14 @@ impl FartArchive {
     ) -> Result<(), ArchiveError> {
         if self.recording_policy == RecordingPolicy::Ephemeral {
             return Err(ArchiveError::InvalidSchema("cannot_write_ephemeral_policy"));
+        }
+        let raw_dest = destination.to_string_lossy();
+        if destination.as_os_str().is_empty()
+            || destination.file_name().is_none()
+            || raw_dest.ends_with('/')
+            || raw_dest.ends_with('\\')
+        {
+            return Err(ArchiveError::Io("invalid destination path".to_owned()));
         }
         if cancelled() {
             return Err(ArchiveError::Cancelled);
@@ -507,14 +566,23 @@ impl FartArchive {
         }
         let bytes = self.to_canonical_bytes()?;
         let pid = std::process::id();
-        let temp_name = format!(".fart-{pid}-{}.tmp", &self.archive_digest[..12]);
+        let seq = ARCHIVE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let prefix: String = self.archive_digest.chars().take(12).collect();
+        let temp_name = format!(".fart-{pid}-{seq}-{prefix}.tmp");
         let temp_path = parent.join(temp_name);
+        let mut created = false;
         let write_result = (|| -> Result<(), ArchiveError> {
-            let mut file: File = OpenOptions::new()
-                .write(true)
-                .create_new(true)
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut file: File = opts
                 .open(&temp_path)
                 .map_err(|e| ArchiveError::Io(e.to_string()))?;
+            created = true;
             if cancelled() {
                 return Err(ArchiveError::Cancelled);
             }
@@ -528,6 +596,7 @@ impl FartArchive {
             }
             if force {
                 fs::rename(&temp_path, destination).map_err(|e| ArchiveError::Io(e.to_string()))?;
+                created = false;
             } else {
                 fs::hard_link(&temp_path, destination).map_err(|e| {
                     if e.kind() == std::io::ErrorKind::AlreadyExists {
@@ -537,10 +606,11 @@ impl FartArchive {
                     }
                 })?;
                 let _ = fs::remove_file(&temp_path);
+                created = false;
             }
             Ok(())
         })();
-        if write_result.is_err() {
+        if write_result.is_err() && created {
             let _ = fs::remove_file(&temp_path);
         }
         write_result
@@ -602,8 +672,18 @@ pub fn capture_walk_report_archive(
     report_json: &str,
     policy: RecordingPolicy,
 ) -> Result<FartArchive, ArchiveError> {
-    let report_val: Value = serde_json::from_str(report_json)
-        .map_err(|_| ArchiveError::InvalidSyntax("invalid_walk_report_json"))?;
+    if report_json.len() > MAX_ARCHIVE_BYTES {
+        return Err(ArchiveError::TooLarge);
+    }
+    let report_val = document(
+        report_json.as_bytes(),
+        Limits {
+            nodes: 131_072,
+            array: 4097,
+            journal: 1024,
+        },
+    )
+    .map_err(|d| ArchiveError::InvalidSyntax(d.reason_code))?;
     let mut members = BTreeMap::new();
     members.insert("report".to_owned(), report_val);
     build_archive(
@@ -646,15 +726,25 @@ pub fn migrate_legacy_evidence(bytes: &[u8]) -> Result<FartArchive, ArchiveError
     let root = doc
         .as_object()
         .ok_or(ArchiveError::InvalidSchema("root_not_object"))?;
+    for k in root.keys() {
+        if !matches!(
+            k.as_str(),
+            "schema" | "request" | "report" | "notes" | "witness" | "case" | "evidence_limits"
+        ) {
+            return Err(ArchiveError::InvalidSchema("unknown_legacy_evidence_field"));
+        }
+    }
     if root.get("schema").and_then(Value::as_str) != Some(LEGACY_EVIDENCE_SCHEMA) {
         return Err(ArchiveError::InvalidSchema("not_legacy_walk_evidence"));
     }
     let request = root
         .get("request")
+        .filter(|v| v.is_object())
         .cloned()
         .ok_or(ArchiveError::InvalidSchema("missing_legacy_request"))?;
     let report = root
         .get("report")
+        .filter(|v| v.is_object())
         .cloned()
         .ok_or(ArchiveError::InvalidSchema("missing_legacy_report"))?;
     let mut members = BTreeMap::new();
@@ -681,14 +771,14 @@ pub fn migrate_legacy_evidence(bytes: &[u8]) -> Result<FartArchive, ArchiveError
         },
         ClaimSeparation {
             replayable: true,
-            internally_consistent: true,
+            internally_consistent: false,
             code_verified: false,
             solution_verified: false,
             empirically_validated: false,
             fictional_law_consistent: false,
         },
         "operator",
-        true,
+        false,
         members,
     )
 }

@@ -14,9 +14,21 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/blisspixel/fartapp/internal/walkcase"
 )
+
+func safeDisplayPath(path string) string {
+	for _, r := range path {
+		if unicode.IsControl(r) || r == 0x1b || r == 0x7f ||
+			(r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) ||
+			r == 0x200E || r == 0x200F || r == 0x061C {
+			return strconv.QuoteToASCII(path)
+		}
+	}
+	return path
+}
 
 const (
 	sonifyMappingID      = "diagnostic.flow-pitch"
@@ -181,7 +193,7 @@ func formatSonify(meta sonifyReport) string {
 		fmt.Fprintf(&output, "Choked samples: %d-%d\n", *meta.ChokedStartSample, *meta.ChokedEndSample)
 	}
 	if meta.Output != "" {
-		fmt.Fprintf(&output, "Output: %s\n", meta.Output)
+		fmt.Fprintf(&output, "Output: %s\n", safeDisplayPath(meta.Output))
 	}
 	if meta.Player == "not-found" {
 		output.WriteString("Player: none of pw-play, paplay, or afplay is on PATH\n")
@@ -223,8 +235,9 @@ func formatIntensityReceipt(path string, durationS float64, sha256Hex string, le
 	if len(shortDigest) > 12 {
 		shortDigest = shortDigest[:12]
 	}
+	safePath := safeDisplayPath(path)
 	receipt := fmt.Sprintf("wrote %s  %s  sha256 %s  regenerate: fartapp %d --wav %s",
-		path, durationStr, shortDigest, level, path)
+		safePath, durationStr, shortDigest, level, safePath)
 	for _, claim := range claims {
 		if claim.ID == "walk.mass-ledger" && claim.Status == "satisfied-within-roundoff" {
 			receipt += "  Conservation of Ass: satisfied within roundoff"
@@ -516,7 +529,7 @@ func playWAV(path string, stderr io.Writer) (string, int) {
 	command.Stdout = io.Discard
 	command.Stderr = io.Discard
 	if err := command.Run(); err != nil {
-		writeDiagnostic(stderr, "play %s: %s\n", path, strconv.QuoteToASCII(boundDiagnostic(err.Error())))
+		writeDiagnostic(stderr, "play %s: %s\n", safeDisplayPath(path), strconv.QuoteToASCII(boundDiagnostic(err.Error())))
 		return player, 1
 	}
 	return player, 0

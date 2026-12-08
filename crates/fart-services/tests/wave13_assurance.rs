@@ -206,3 +206,116 @@ fn lab10_field_3d_and_mpi_facades_pass() {
     assert!(jm.contains("\"schema\":\"fart.field-mpi-profile/v1\""));
     assert!(jm.contains("\"verified\":true"));
 }
+
+#[test]
+fn wave15_security_regressions_in_services() {
+    use fart_services::agent_play::handle_mcp_jsonrpc;
+    use fart_services::artifact::{
+        export_ascii_stl, export_glb, export_orthographic_svg, grow_fartflake, privacy_lint,
+    };
+    use fart_services::lab10::verify_tuf_update_bundle;
+
+    // 1. GeneralizedPlayService auth-before-idempotency, conflict detection, and saturating ticks.
+    let mut svc = GeneralizedPlayService::new("sec-s1", "G0").expect("session");
+    let op = svc.issue_handle(PlayRole::Operator, 5);
+    let spec = svc.issue_handle(PlayRole::Spectator, 5);
+    svc.commit_overpressure(&op.token, "k1", 930.0)
+        .expect("operator commit");
+    // Unauthenticated & spectator callers must NEVER retrieve cached receipts!
+    assert_eq!(
+        svc.commit_overpressure("FORGED", "k1", 930.0),
+        Err("unknown_play_handle")
+    );
+    assert_eq!(
+        svc.commit_overpressure(&spec.token, "k1", 930.0),
+        Err("spectator_cannot_mutate")
+    );
+    // Conflicting parameter on same idempotency key is rejected.
+    assert_eq!(
+        svc.commit_overpressure(&op.token, "k1", 1200.0),
+        Err("idempotency_key_conflict")
+    );
+    // Saturating tick advance never wraps around to resurrect expired handles.
+    svc.advance_ticks(u64::MAX);
+    assert_eq!(
+        svc.commit_overpressure(&op.token, "k2", 930.0),
+        Err("expired_play_handle")
+    );
+
+    // 2. Hardened MCP JSON-RPC rejects non-2.0, duplicate keys, and non-object requests.
+    assert!(handle_mcp_jsonrpc("[]").contains("-32600"));
+    assert!(
+        handle_mcp_jsonrpc("{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"tools/list\"}")
+            .contains("-32600")
+    );
+    assert!(
+        handle_mcp_jsonrpc("{\"jsonrpc\":\"2.0\",\"jsonrpc\":\"2.0\",\"id\":1}").contains("-32700")
+    );
+
+    // 3. Hardened TUF verifier rejects null roles, unknown roles, duplicate keys, and zero version.
+    let payload = b"fart-release-self-check";
+    let null_role = r#"{"root":null,"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+    assert!(verify_tuf_update_bundle(null_role, payload, 1, 50).is_err());
+    let dup_key = r#"{"root":{"version":1},"root":{"version":2},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+    assert!(verify_tuf_update_bundle(dup_key, payload, 1, 50).is_err());
+    let zero_ver = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":0,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+    assert!(verify_tuf_update_bundle(zero_ver, payload, 0, 50).is_err());
+    let bad_snap_type = r#"{"root":{"version":1},"timestamp":{"expires_tick":100,"snapshot_sha256":123},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+    assert!(verify_tuf_update_bundle(bad_snap_type, payload, 1, 50).is_err());
+    let unknown_inner = r#"{"root":{"version":1,"extra":true},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+    assert!(verify_tuf_update_bundle(unknown_inner, payload, 1, 50).is_err());
+
+    // 4. Privacy lint catches case-insensitive host paths & secrets without false positives on "task-1".
+    assert!(!privacy_lint("leaked c:\\users\\alice\\secret.txt"));
+    assert!(!privacy_lint("leaked e:/private/key.pem"));
+    assert!(!privacy_lint("token ghp_1234567890"));
+    assert!(!privacy_lint("token sk-1234567890abcdef"));
+    assert!(!privacy_lint("file:///etc/passwd"));
+    assert!(privacy_lint(
+        "{\"task_id\":\"task-1\",\"desk\":\"forecast\"}"
+    ));
+    assert!(privacy_lint(
+        "F.A.R.T. Lab ref:rp1:v1 verified continuum model"
+    ));
+
+    // 5. Artifact exporters XML-escape alt text and tolerate OOB triangle indices without panicking.
+    let mut mesh = grow_fartflake(AcousticPreset::ReferencePfft, false).expect("mesh");
+    mesh.alt_text = "probe <script>\"&'".to_owned();
+    mesh.preset_id = "bad\nname".to_owned();
+    mesh.triangles.push([9999, 0, 1]);
+    let svg = export_orthographic_svg(&mesh);
+    assert!(svg.contains("&lt;script&gt;&quot;&amp;&apos;"));
+    let stl = export_ascii_stl(&mesh);
+    assert!(stl.starts_with("solid fartflake_bad_name\n"));
+    let glb = export_glb(&mesh);
+    assert!(glb.starts_with(b"glTF"));
+
+    // 6. Archive WitnessOnly single-history filter & recursive privacy scrub.
+    let mut only_hist = BTreeMap::new();
+    only_hist.insert("history".to_owned(), json!([1, 2, 3]));
+    assert!(
+        build_archive(
+            RecordingPolicy::WitnessOnly,
+            ArchiveLineage {
+                record_id: "r1".to_owned(),
+                occurrence_id: None,
+                trace_id: None,
+                parent_record_id: None,
+                reenactment_of: None,
+                journal_order_is_software_only: true,
+            },
+            ClaimSeparation {
+                replayable: true,
+                internally_consistent: true,
+                code_verified: true,
+                solution_verified: true,
+                empirically_validated: false,
+                fictional_law_consistent: false,
+            },
+            "operator",
+            false,
+            only_hist,
+        )
+        .is_err()
+    );
+}

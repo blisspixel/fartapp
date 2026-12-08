@@ -109,10 +109,14 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
     assert!(delta.get("hidden_target_overpressure_pa").is_none());
     assert_eq!(delta["viewer_role"], "spectator");
 
-    // Idempotent commit + notebook + checkpoint + branch isolation.
+    // Idempotent commit + conflict detection + notebook + checkpoint + branch isolation.
     let r1 = svc.commit_overpressure(&op.token, "k1", 1850.0).unwrap();
-    let r2 = svc.commit_overpressure(&op.token, "k1", 9999.0).unwrap();
+    let r2 = svc.commit_overpressure(&op.token, "k1", 1850.0).unwrap();
     assert_eq!(r1, r2);
+    assert_eq!(
+        svc.commit_overpressure(&op.token, "k1", 9999.0),
+        Err("idempotency_key_conflict")
+    );
     assert_eq!(
         svc.commit_overpressure(&op.token, "k_bad", -1.0),
         Err("invalid_overpressure")
@@ -122,8 +126,13 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         1
     );
     assert_eq!(svc.checkpoint(&op.token, "cp1").unwrap(), "cp1");
+    assert_eq!(
+        svc.branch_from_checkpoint(&spec.token, "cp1", "s1-spec-branch")
+            .unwrap_err(),
+        "spectator_cannot_mutate"
+    );
     let branched = svc
-        .branch_from_checkpoint(&spec.token, "cp1", "s1-branch")
+        .branch_from_checkpoint(&op.token, "cp1", "s1-branch")
         .unwrap();
     let _ = branched;
     assert!(

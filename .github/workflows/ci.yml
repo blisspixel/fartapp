@@ -195,6 +195,11 @@ jobs:
       - name: Build release executable
         run: cargo build --locked --release --workspace
 
+      - name: Compile-check C11 C-ABI reference
+        run: |
+          mkdir -p artifacts
+          cc -std=c11 -Wall -Wextra -Werror -Iinclude -c native/kokkos/fart_field_cabi_ref.c -o artifacts/fart_field_cabi_ref.o
+
       - name: Install pinned Rust quality tools
         run: |
           cargo install --locked --version 0.20.2 cargo-deny

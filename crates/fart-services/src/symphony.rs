@@ -244,8 +244,9 @@ pub fn render_symphony_piece(
     };
     let mut events = Vec::new();
     let step_count = res.samples.len().clamp(4, 12);
+    let denom = step_count.saturating_sub(1).max(1);
     for i in 0..step_count {
-        let idx = (i * (res.samples.len().saturating_sub(1))) / step_count.max(1);
+        let idx = (i * (res.samples.len().saturating_sub(1))) / denom;
         let sample = &res.samples[idx];
         let base_freq =
             (tuning_a4_hz / 2.0) * (1.0 + (sample.pressure_pa - 101_325.0).max(0.0) / 1000.0);
@@ -267,7 +268,11 @@ pub fn render_symphony_piece(
         }
     }
 
-    let duration_s = 1.6_f64;
+    let duration_s = events
+        .iter()
+        .map(|ev| ev.onset_s + ev.duration_s)
+        .fold(1.6_f64, f64::max)
+        + 0.05;
     let count = (duration_s * fs as f64).round() as usize;
     let mut samples = vec![0.0_f64; count];
     for ev in &events {

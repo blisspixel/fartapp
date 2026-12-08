@@ -84,12 +84,16 @@ pub(super) fn run_expand_cmd(
     }
     match args[0].to_str() {
         Some("bubble") => {
-            let r_mm = args
-                .get(2)
-                .filter(|_| args.get(1).is_some_and(|a| a == "--radius-mm"))
-                .and_then(|v| v.to_str())
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(2.0);
+            let r_mm = if args.len() == 1 {
+                2.0
+            } else if args.len() == 3 && args[1] == "--radius-mm" {
+                let Some(v) = args[2].to_str().and_then(|s| s.parse::<f64>().ok()) else {
+                    return diagnostic(stderr, "invalid --radius-mm for fart expand bubble\n");
+                };
+                v
+            } else {
+                return diagnostic(stderr, "usage: fart expand bubble [--radius-mm <f64>]\n");
+            };
             match bubble_json(r_mm) {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
                 Err(e) => diagnostic(stderr, &format!("bubble failed: {e}\n")),
@@ -103,19 +107,31 @@ pub(super) fn run_expand_cmd(
                 match args[i].to_str() {
                     Some("--odor-ppm") => {
                         i += 1;
-                        odor = args
+                        let Some(v) = args
                             .get(i)
                             .and_then(|v| v.to_str())
                             .and_then(|v| v.parse().ok())
-                            .unwrap_or(0.0);
+                        else {
+                            return diagnostic(
+                                stderr,
+                                "invalid --odor-ppm for fart expand chemistry\n",
+                            );
+                        };
+                        odor = v;
                     }
                     Some("--hazard-ppm") => {
                         i += 1;
-                        hazard = args
+                        let Some(v) = args
                             .get(i)
                             .and_then(|v| v.to_str())
                             .and_then(|v| v.parse().ok())
-                            .unwrap_or(0.0);
+                        else {
+                            return diagnostic(
+                                stderr,
+                                "invalid --hazard-ppm for fart expand chemistry\n",
+                            );
+                        };
+                        hazard = v;
                     }
                     _ => {
                         return diagnostic(
@@ -126,37 +142,54 @@ pub(super) fn run_expand_cmd(
                 }
                 i += 1;
             }
-            output(
-                format!("{}\n", chemistry_hazard_json(odor, hazard)).as_bytes(),
-                stdout,
-                stderr,
-            )
+            match chemistry_hazard_json(odor, hazard) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("chemistry failed: {e}\n")),
+            }
         }
         Some("pack") => {
-            let name = args.get(1).and_then(|v| v.to_str()).unwrap_or("");
-            let scale = args
-                .get(3)
-                .filter(|_| args.get(2).is_some_and(|a| a == "--scale"))
-                .and_then(|v| v.to_str())
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(1.0);
+            let Some(name) = args.get(1).and_then(|v| v.to_str()) else {
+                return diagnostic(stderr, "usage: fart expand pack <name> [--scale <f64>]\n");
+            };
+            let scale = if args.len() == 2 {
+                1.0
+            } else if args.len() == 4 && args[2] == "--scale" {
+                let Some(v) = args[3].to_str().and_then(|s| s.parse::<f64>().ok()) else {
+                    return diagnostic(stderr, "invalid --scale for fart expand pack\n");
+                };
+                v
+            } else {
+                return diagnostic(stderr, "usage: fart expand pack <name> [--scale <f64>]\n");
+            };
             match extreme_pack_json(name, scale) {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
                 Err(e) => diagnostic(stderr, &format!("expand pack failed: {e}\n")),
             }
         }
-        Some("consortium") => match run_g5_consortium_json() {
-            Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
-            Err(e) => diagnostic(stderr, &format!("consortium failed: {e}\n")),
-        },
+        Some("consortium") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart expand consortium\n");
+            }
+            match run_g5_consortium_json() {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("consortium failed: {e}\n")),
+            }
+        }
         Some("apocalypse") => {
             let tier = args.get(1).and_then(|v| v.to_str()).unwrap_or("planetary");
-            let energy = args
-                .get(3)
-                .filter(|_| args.get(2).is_some_and(|a| a == "--energy-j"))
-                .and_then(|v| v.to_str())
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(1.0);
+            let energy = if args.len() <= 2 {
+                1.0
+            } else if args.len() == 4 && args[2] == "--energy-j" {
+                let Some(v) = args[3].to_str().and_then(|s| s.parse::<f64>().ok()) else {
+                    return diagnostic(stderr, "invalid --energy-j for fart expand apocalypse\n");
+                };
+                v
+            } else {
+                return diagnostic(
+                    stderr,
+                    "usage: fart expand apocalypse <tier> [--energy-j <f64>]\n",
+                );
+            };
             match apocalypse_budget_json(tier, energy) {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
                 Err(e) => diagnostic(stderr, &format!("apocalypse failed: {e}\n")),

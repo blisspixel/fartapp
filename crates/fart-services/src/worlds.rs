@@ -4,8 +4,7 @@
 //! 10,000-seed deterministic expressive-range harness.
 
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 
 use fart_core::acoustics::SourceMorphology;
@@ -456,18 +455,22 @@ impl BroadcastEpisode {
 
     /// Render accessible plain-text broadcast transcript.
     pub fn to_text(&self) -> String {
+        let habitat = self.world.habitat.as_deref().unwrap_or("vacuum");
+        let stake = self.world.social_stake.as_deref().unwrap_or("none");
         format!(
-            "{}\nSeed: {}  Nonce: {}\nLaw: {}  Storylet: {}\nResult: stop={} elapsed={:.6}s mass={:.4e}kg choked={}\n{}\nCase digest: {}\n",
+            "{}\n\nWorld\n  Law context:  {}\n  Habitat:      {habitat}  (stake: {stake})\n  Storylet:     {}\n  Locale:       {} ({})\n\nAccount\n  Stop:         {}  (choked={})\n  Elapsed:      {:.6} s\n  Mass out:     {:.4e} kg\n  Caption:      {}\n\nIdentity\n  Seed:         {}  Nonce: {}\n  Case digest:  {}\n  Nonclaim:     Deterministic world model; re-enactments are distinct encounters.\n",
             self.banner,
-            &self.scenario_seed.to_hex()[..16],
-            &self.record_nonce.to_hex()[..16],
             self.world.law_context,
             self.world.storylet_id,
+            self.locale,
+            self.direction,
             self.stop,
+            self.choked_occurred,
             self.elapsed_s,
             self.mass_out_kg,
-            self.choked_occurred,
             self.caption,
+            &self.scenario_seed.to_hex()[..16],
+            &self.record_nonce.to_hex()[..16],
             &self.case_result_digest[..16],
         )
     }
@@ -483,36 +486,7 @@ impl BroadcastEpisode {
             }
         }
         let payload = format!("{}\n", self.to_json());
-        let parent = dest
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or_else(|| Path::new("."));
-        let tmp = parent.join(format!(
-            ".fartshow-{}-{}.tmp",
-            std::process::id(),
-            &self.record_identity_digest[..12]
-        ));
-        let res = (|| -> Result<(), String> {
-            let mut f = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&tmp)
-                .map_err(|e| e.to_string())?;
-            f.write_all(payload.as_bytes()).map_err(|e| e.to_string())?;
-            f.sync_all().map_err(|e| e.to_string())?;
-            drop(f);
-            if force {
-                fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
-            } else {
-                fs::hard_link(&tmp, dest).map_err(|e| e.to_string())?;
-                let _ = fs::remove_file(&tmp);
-            }
-            Ok(())
-        })();
-        if res.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        res
+        crate::artifact::write_artifact_atomic(dest, payload.as_bytes(), force)
     }
 }
 
@@ -568,22 +542,26 @@ impl ChillStream {
         .to_string()
     }
 
-    /// Render sparse plain-text chill stream output.
+    /// Render sparse aligned plain-text chill stream output.
     pub fn to_text(&self) -> String {
         let mut out = format!(
-            "F.A.R.T. Lab Chill Stream (scoreless, offline, policy={})\n",
+            "F.A.R.T. Lab Chill Stream (scoreless, offline, policy={})\n\n  #    Habitat                 Stop        Elapsed    Choked  Case digest\n",
             self.recording_policy
         );
         for (i, ep) in self.episodes.iter().enumerate() {
+            let hab = ep.world.habitat.as_deref().unwrap_or("vacuum");
+            let choked = if ep.choked_occurred { "yes" } else { "no" };
             out.push_str(&format!(
-                "  [{}] {} | {} | {:.4}s | {}\n",
+                "  [{:>2}] {:<23} {:<11} {:>7.4} s  {:<6}  {}\n",
                 i + 1,
-                ep.world.habitat.as_deref().unwrap_or("vacuum"),
+                hab,
                 ep.stop,
                 ep.elapsed_s,
+                choked,
                 &ep.case_result_digest[..12]
             ));
         }
+        out.push_str("\nNo score kept; every encounter is ephemeral.\n");
         out
     }
 }
@@ -633,13 +611,18 @@ pub fn run_expressive_range_sweep(count: usize) -> ExpressiveRangeReport {
         }
     }
 
+    let (overpressure_range_pa, area_range_m2) = if count == 0 {
+        ([0.0, 0.0], [0.0, 0.0])
+    } else {
+        ([min_dp, max_dp], [min_a, max_a])
+    };
     ExpressiveRangeReport {
         total_seeds: count,
         completed,
         refused,
         habitat_counts,
-        overpressure_range_pa: [min_dp, max_dp],
-        area_range_m2: [min_a, max_a],
+        overpressure_range_pa,
+        area_range_m2,
     }
 }
 

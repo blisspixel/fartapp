@@ -6,6 +6,7 @@
 //! adapter.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use fart_core::acoustics::SourceMorphology;
 use fart_core::blowdown::simulate_legacy;
@@ -15,6 +16,10 @@ use sha2::{Digest, Sha256};
 
 use crate::capability::{LawContextRef, inspect_capabilities, model_registry_json};
 use crate::walk::inspect_reference_pfft_json;
+
+static SESSION_NONCE_COUNTER: AtomicU64 = AtomicU64::new(1);
+const MAX_SESSION_ITEMS: usize = 256;
+const MAX_EVALUATION_ATTEMPTS: usize = 64;
 
 /// MCP protocol version targeted by the stdio JSON-RPC adapter.
 pub const MCP_PROTOCOL_VERSION: &str = "2026-07-28";
@@ -107,28 +112,28 @@ pub fn campaign_challenges() -> Vec<ChallengeSpec> {
         ChallengeSpec {
             id: "G1",
             title: "G1: Area-Time Inverse Scaling",
-            objective: "Calibrate overpressure to achieve a 2.5 kPa low-Mach puff.",
+            objective: "Calibrate overpressure to achieve a gentle low-Mach laboratory puff.",
             hidden_target_overpressure_pa: 2_500.0,
             tolerance_rel: 0.08,
         },
         ChallengeSpec {
             id: "G2",
             title: "G2: Critical Choking Boundary",
-            objective: "Cross into sonic choking just above 95 kPa gauge overpressure.",
+            objective: "Cross cleanly into the sonic choking regime just above the critical pressure ratio.",
             hidden_target_overpressure_pa: 95_000.0,
             tolerance_rel: 0.08,
         },
         ChallengeSpec {
             id: "G3",
             title: "G3: Multi-Model Disagreement Audit",
-            objective: "Reconcile isothermal vs adiabatic duration bounds near 12 kPa.",
+            objective: "Reconcile isothermal vs adiabatic duration bounds in the moderate-overpressure subsonic regime.",
             hidden_target_overpressure_pa: 12_000.0,
             tolerance_rel: 0.06,
         },
         ChallengeSpec {
             id: "G4",
             title: "G4: Intercontextual Emission Council",
-            objective: "Maintain Pareto-optimal physical fidelity near 4.2 kPa overpressure.",
+            objective: "Maintain Pareto-optimal physical fidelity in the calibrated acoustic correspondence band.",
             hidden_target_overpressure_pa: 4_200.0,
             tolerance_rel: 0.05,
         },
@@ -176,15 +181,17 @@ pub struct SignedEvaluation {
 #[derive(Debug, Clone)]
 pub struct GeneralizedPlayService {
     session_id: String,
+    session_salt: u64,
     tick: u64,
     revision: u64,
+    eval_attempts: usize,
     active_challenge: String,
     overpressure_pa: f64,
     notebook: Vec<String>,
     handles: BTreeMap<String, PlayHandle>,
     checkpoints: BTreeMap<String, PlayCheckpoint>,
     tasks: BTreeMap<String, TaskState>,
-    idempotency_receipts: BTreeMap<String, Value>,
+    idempotency_receipts: BTreeMap<String, (f64, Value)>,
 }
 
 impl GeneralizedPlayService {
@@ -193,10 +200,13 @@ impl GeneralizedPlayService {
         if !campaign_challenges().iter().any(|c| c.id == challenge_id) {
             return Err(format!("unknown challenge: {challenge_id}"));
         }
+        let session_salt = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
         Ok(Self {
             session_id: session_id.to_owned(),
+            session_salt,
             tick: 0,
             revision: 0,
+            eval_attempts: 0,
             active_challenge: challenge_id.to_owned(),
             overpressure_pa: 930.0,
             notebook: Vec::new(),
@@ -209,26 +219,40 @@ impl GeneralizedPlayService {
 
     /// Issue an expiring role-bound `PlayHandle` valid for `ttl_ticks` ticks.
     pub fn issue_handle(&mut self, role: PlayRole, ttl_ticks: u64) -> PlayHandle {
-        self.tick += 1;
+        self.tick = self.tick.saturating_add(1);
+        let salt = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
         let token = format!(
             "ph:{}:{}:{}",
             self.session_id,
             role.as_str(),
-            &sha256_hex(format!("{}:{}:{}", self.session_id, role.as_str(), self.tick).as_bytes())
-                [..12]
+            &sha256_hex(
+                format!(
+                    "{}:{}:{}:{}:{}",
+                    self.session_id,
+                    self.session_salt,
+                    salt,
+                    role.as_str(),
+                    self.tick
+                )
+                .as_bytes()
+            )[..16]
         );
         let handle = PlayHandle {
             token: token.clone(),
             role,
-            expires_at_tick: self.tick + ttl_ticks.max(1),
+            expires_at_tick: self.tick.saturating_add(ttl_ticks.max(1)),
         };
-        self.handles.insert(token, handle.clone());
+        // Prune expired handles before enforcing the bounded map cap.
+        self.handles.retain(|_, h| self.tick <= h.expires_at_tick);
+        if self.handles.len() < MAX_SESSION_ITEMS {
+            self.handles.insert(token, handle.clone());
+        }
         handle
     }
 
-    /// Advance the deterministic session clock (used to verify handle expiry).
+    /// Advance the deterministic session clock (saturating to prevent expiry wrap-around).
     pub fn advance_ticks(&mut self, delta: u64) {
-        self.tick += delta;
+        self.tick = self.tick.saturating_add(delta);
     }
 
     fn verify_handle(&self, token: &str, require_write: bool) -> Result<&PlayHandle, &'static str> {
@@ -242,21 +266,27 @@ impl GeneralizedPlayService {
         Ok(h)
     }
 
-    /// Commit a parameter update with strict idempotency key and write-role check.
+    /// Commit a parameter update with strict auth-first idempotency check and write-role check.
     pub fn commit_overpressure(
         &mut self,
         handle_token: &str,
         idempotency_key: &str,
         overpressure_pa: f64,
     ) -> Result<Value, &'static str> {
-        if let Some(prev) = self.idempotency_receipts.get(idempotency_key) {
-            return Ok(prev.clone());
-        }
         self.verify_handle(handle_token, true)?;
         if !(overpressure_pa.is_finite() && overpressure_pa > 0.0 && overpressure_pa <= 5e6) {
             return Err("invalid_overpressure");
         }
-        self.revision += 1;
+        if let Some((prev_pa, prev_receipt)) = self.idempotency_receipts.get(idempotency_key) {
+            if prev_pa.to_bits() != overpressure_pa.to_bits() {
+                return Err("idempotency_key_conflict");
+            }
+            return Ok(prev_receipt.clone());
+        }
+        if self.idempotency_receipts.len() >= MAX_SESSION_ITEMS {
+            return Err("idempotency_budget_exceeded");
+        }
+        self.revision = self.revision.saturating_add(1);
         self.overpressure_pa = overpressure_pa;
         let receipt = json!({
             "status": "committed",
@@ -264,8 +294,10 @@ impl GeneralizedPlayService {
             "overpressure_pa": self.overpressure_pa,
             "idempotency_key": idempotency_key
         });
-        self.idempotency_receipts
-            .insert(idempotency_key.to_owned(), receipt.clone());
+        self.idempotency_receipts.insert(
+            idempotency_key.to_owned(),
+            (overpressure_pa, receipt.clone()),
+        );
         Ok(receipt)
     }
 
@@ -276,6 +308,9 @@ impl GeneralizedPlayService {
         note: &str,
     ) -> Result<usize, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if self.notebook.len() >= MAX_SESSION_ITEMS {
+            return Err("notebook_budget_exceeded");
+        }
         self.notebook.push(note.to_owned());
         Ok(self.notebook.len())
     }
@@ -283,6 +318,9 @@ impl GeneralizedPlayService {
     /// Save a deterministic checkpoint.
     pub fn checkpoint(&mut self, handle_token: &str, name: &str) -> Result<String, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if self.checkpoints.len() >= MAX_SESSION_ITEMS && !self.checkpoints.contains_key(name) {
+            return Err("checkpoint_budget_exceeded");
+        }
         let cp = PlayCheckpoint {
             checkpoint_id: name.to_owned(),
             revision: self.revision,
@@ -300,15 +338,17 @@ impl GeneralizedPlayService {
         checkpoint_id: &str,
         new_session_id: &str,
     ) -> Result<Self, &'static str> {
-        self.verify_handle(handle_token, false)?;
+        self.verify_handle(handle_token, true)?;
         let cp = self
             .checkpoints
             .get(checkpoint_id)
             .ok_or("unknown_checkpoint")?;
         Ok(Self {
             session_id: new_session_id.to_owned(),
+            session_salt: SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed),
             tick: self.tick,
             revision: cp.revision,
+            eval_attempts: self.eval_attempts,
             active_challenge: self.active_challenge.clone(),
             overpressure_pa: cp.overpressure_pa,
             notebook: cp.notebook.clone(),
@@ -349,18 +389,27 @@ impl GeneralizedPlayService {
         Ok(Value::Object(obj))
     }
 
-    /// Submit an async evaluation task (or cancel an existing one).
+    /// Submit an async evaluation task (or refuse re-submission of a cancelled/completed task).
     pub fn submit_task(
         &mut self,
         handle_token: &str,
         task_id: &str,
     ) -> Result<TaskState, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if matches!(
+            self.tasks.get(task_id),
+            Some(TaskState::Cancelled | TaskState::Completed)
+        ) {
+            return Err("task_already_terminal");
+        }
+        if self.tasks.len() >= MAX_SESSION_ITEMS && !self.tasks.contains_key(task_id) {
+            return Err("task_budget_exceeded");
+        }
         self.tasks.insert(task_id.to_owned(), TaskState::Submitted);
         Ok(TaskState::Submitted)
     }
 
-    /// Cooperatively cancel a task.
+    /// Cooperatively cancel a non-completed task.
     pub fn cancel_task(
         &mut self,
         handle_token: &str,
@@ -368,6 +417,9 @@ impl GeneralizedPlayService {
     ) -> Result<TaskState, &'static str> {
         self.verify_handle(handle_token, true)?;
         let slot = self.tasks.get_mut(task_id).ok_or("unknown_task")?;
+        if *slot == TaskState::Completed {
+            return Err("task_already_completed");
+        }
         *slot = TaskState::Cancelled;
         Ok(TaskState::Cancelled)
     }
@@ -379,9 +431,16 @@ impl GeneralizedPlayService {
         task_id: &str,
     ) -> Result<SignedEvaluation, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if self.eval_attempts >= MAX_EVALUATION_ATTEMPTS {
+            return Err("evaluation_budget_exceeded");
+        }
         if self.tasks.get(task_id) == Some(&TaskState::Cancelled) {
             return Err("task_already_cancelled");
         }
+        if self.tasks.len() >= MAX_SESSION_ITEMS && !self.tasks.contains_key(task_id) {
+            return Err("task_budget_exceeded");
+        }
+        self.eval_attempts += 1;
         self.tasks.insert(task_id.to_owned(), TaskState::Working);
         let challenge = campaign_challenges()
             .into_iter()
@@ -438,7 +497,22 @@ impl GeneralizedPlayService {
 /// Handle a single MCP `2026-07-28` JSON-RPC 2.0 request over stdio cleanly
 /// and deterministically (zero hidden network/OS ambient state).
 pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
-    let parsed: Result<Value, _> = serde_json::from_str(raw_line);
+    if raw_line.len() > crate::MAX_INPUT_BYTES {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": Value::Null,
+            "error": {"code": -32600, "message": "request exceeds 64 KiB limit"}
+        })
+        .to_string();
+    }
+    let parsed = crate::json::document(
+        raw_line.as_bytes(),
+        crate::json::Limits {
+            nodes: 1024,
+            array: 64,
+            journal: 64,
+        },
+    );
     let Ok(req) = parsed else {
         return json!({
             "jsonrpc": "2.0",
@@ -447,9 +521,55 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         })
         .to_string();
     };
-    let id = req.get("id").cloned().unwrap_or(Value::Null);
-    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+    let Some(obj) = req.as_object() else {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": Value::Null,
+            "error": {"code": -32600, "message": "invalid request: expected object"}
+        })
+        .to_string();
+    };
+    let id = match obj.get("id") {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::Number(n)) => Value::Number(n.clone()),
+        Some(Value::String(s)) if s.len() <= 128 => Value::String(s.clone()),
+        _ => {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": Value::Null,
+                "error": {"code": -32600, "message": "invalid request id"}
+            })
+            .to_string();
+        }
+    };
+    if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {"code": -32600, "message": "invalid request: jsonrpc must be 2.0"}
+        })
+        .to_string();
+    }
+    let Some(method) = obj.get("method").and_then(Value::as_str) else {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {"code": -32600, "message": "invalid request: missing string method"}
+        })
+        .to_string();
+    };
+    let params = match obj.get("params") {
+        None => json!({}),
+        Some(v) if v.is_object() => v.clone(),
+        Some(_) => {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {"code": -32602, "message": "invalid params: expected object"}
+            })
+            .to_string();
+        }
+    };
 
     let result: Result<Value, (i32, &str)> = match method {
         "initialize" => Ok(json!({
@@ -494,10 +614,18 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     "content": [{"type": "text", "text": model_registry_json()}]
                 })),
                 "capability_inspect" => {
-                    let ctx = args
-                        .get("law_context")
-                        .and_then(Value::as_str)
-                        .unwrap_or("earth.continuum.si@v0alpha1");
+                    let ctx = match args.get("law_context") {
+                        None => "earth.continuum.si@v0alpha1",
+                        Some(Value::String(s)) => s.as_str(),
+                        Some(_) => {
+                            return json!({
+                                "jsonrpc": "2.0",
+                                "id": id,
+                                "error": {"code": -32602, "message": "law_context must be a string"}
+                            })
+                            .to_string();
+                        }
+                    };
                     let Some((cid, ver)) = ctx.split_once('@') else {
                         return json!({
                             "jsonrpc": "2.0",

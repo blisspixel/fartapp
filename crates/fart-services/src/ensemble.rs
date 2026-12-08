@@ -176,6 +176,21 @@ pub fn run_ensemble(
         let cfg = morph.to_blowdown_config();
         match cfg {
             Ok(c) => {
+                let c = if class == EnsembleClass::Structural && i % 2 == 1 {
+                    fart_domain::blowdown::BlowdownConfig::new(
+                        c.reservoir().clone(),
+                        fart_domain::Closure::RigidAdiabatic,
+                        c.back_pressure(),
+                        c.area_law(),
+                        c.discharge_coefficient(),
+                        c.max_withdrawal_fraction_per_step(),
+                        c.max_steps(),
+                        c.max_time_s(),
+                    )
+                    .unwrap_or(c)
+                } else {
+                    c
+                };
                 let res = if class == EnsembleClass::Numerical && i % 2 == 1 {
                     AccuracyOptions::new(1e-8, 0.0, 20_000)
                         .and_then(|opts| simulate_accurate(&c, opts).map(|(r, _)| r))
@@ -241,7 +256,12 @@ pub fn run_ensemble(
         if shared_observables.iter().any(|s| s == "elapsed_s") && !times.is_empty() {
             let min = times[0];
             let max = *times.last().unwrap();
-            let med = times[times.len() / 2];
+            let mid = times.len() / 2;
+            let med = if times.len().is_multiple_of(2) {
+                0.5 * (times[mid - 1] + times[mid])
+            } else {
+                times[mid]
+            };
             (Some([min, med, max]), Some(max - min))
         } else {
             (None, None)

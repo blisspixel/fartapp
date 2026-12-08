@@ -388,28 +388,29 @@ impl NativeEnclosureBridge {
         }
     }
 
-    /// Format a compact JSON representation for headless inspection and Godot IPC.
+    /// Format a compact, properly escaped RFC 8259 JSON representation for
+    /// headless inspection and Godot IPC.
     pub fn frame_to_json(frame: &EnclosureFrame) -> String {
         let digest = frame
             .source_physics_digest
             .as_deref()
-            .map(|d| format!("\"{d}\""))
+            .map(json_quote)
             .unwrap_or_else(|| "null".to_owned());
         let staging_json = match &frame.staging {
             Some(s) => format!(
-                "{{\"spatial_stage\":\"{}\",\"character_cue\":\"{}\",\"translation_card_ref\":\"{}\",\"callback_ref\":\"{}\",\"replay_exhibit_ref\":\"{}\",\"native_only_narrative_truth\":{}}}",
-                s.spatial_stage,
-                s.character_cue,
-                s.translation_card_ref,
-                s.callback_ref,
-                s.replay_exhibit_ref,
+                "{{\"spatial_stage\":{},\"character_cue\":{},\"translation_card_ref\":{},\"callback_ref\":{},\"replay_exhibit_ref\":{},\"native_only_narrative_truth\":{}}}",
+                json_quote(&s.spatial_stage),
+                json_quote(&s.character_cue),
+                json_quote(&s.translation_card_ref),
+                json_quote(&s.callback_ref),
+                json_quote(&s.replay_exhibit_ref),
                 s.native_only_narrative_truth
             ),
             None => "null".to_owned(),
         };
         format!(
-            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":\"{}\",\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"staging\":{},\"projection_label\":\"{}\"}}",
-            frame.mode.as_str(),
+            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":{},\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"staging\":{},\"projection_label\":{}}}",
+            json_quote(frame.mode.as_str()),
             frame.presentation_revision,
             digest,
             frame.spatial_room_active,
@@ -417,7 +418,27 @@ impl NativeEnclosureBridge {
             frame.automation_indicator_visible,
             frame.accessibility_tree.len(),
             staging_json,
-            frame.projection_label
+            json_quote(&frame.projection_label)
         )
     }
+}
+
+fn json_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }

@@ -53,7 +53,13 @@ fn run_capture(
             return output(help::ARCHIVE.as_bytes(), stdout, stderr);
         } else if a == "--output" {
             i += 1;
-            dest = args.get(i).map(OsString::as_os_str);
+            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+                return diagnostic(stderr, "--output requires a file path\n");
+            };
+            if p.to_str().is_some_and(|s| s.starts_with('-')) {
+                return diagnostic(stderr, "--output requires a file path\n");
+            }
+            dest = Some(p);
         } else if a == "--policy" {
             i += 1;
             let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
@@ -68,6 +74,8 @@ fn run_capture(
             };
         } else if a == "--force" {
             force = true;
+        } else if a.starts_with('-') && a != "-" {
+            return diagnostic(stderr, "unknown option for archive capture\n");
         } else if source.is_none() {
             source = Some(args[i].as_os_str());
         } else {

@@ -305,19 +305,74 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
     let root = doc
         .as_object()
         .ok_or_else(|| Diagnostic::new("schema", "/", "document_shape_invalid"))?;
+    reject_unknown_keys(
+        root,
+        &[
+            "schema",
+            "model",
+            "quantity_system",
+            "law_context",
+            "closure",
+            "reservoir",
+            "restriction",
+            "step",
+            "branch",
+            "expected_witness",
+        ],
+        "",
+    )?;
     let schema = req_str(root, "schema", "/schema")?;
     if schema != WALK_REQUEST_SCHEMA {
         return Err(Diagnostic::new("schema", "/schema", "unsupported_schema"));
     }
-    let law_obj = req_obj(root, "law_context", "/law_context")?;
-    let law_id = req_str(law_obj, "id", "/law_context/id")?;
-    let law_ver = req_str(law_obj, "version", "/law_context/version")?;
-    if law_id != "earth.continuum.si" || law_ver != "v0alpha1" {
-        return Err(Diagnostic::new(
-            "model",
-            "/law_context",
-            "incompatible_law_context",
-        ));
+    if let Some(model_val) = root.get("model") {
+        let model_obj = model_val
+            .as_object()
+            .ok_or_else(|| Diagnostic::new("schema", "/model", "invalid_type"))?;
+        reject_unknown_keys(model_obj, &["id", "version"], "/model")?;
+        let mid = req_str(model_obj, "id", "/model/id")?;
+        let mver = req_str(model_obj, "version", "/model/version")?;
+        if mid != "continuum.quasi-steady-coupled-blowdown" || mver != "v0alpha1" {
+            return Err(Diagnostic::new(
+                "model",
+                "/model",
+                "unsupported_model_revision",
+            ));
+        }
+    }
+    if let Some(qs_val) = root.get("quantity_system") {
+        let qs = qs_val
+            .as_str()
+            .ok_or_else(|| Diagnostic::new("schema", "/quantity_system", "invalid_type"))?;
+        if qs != "si" {
+            return Err(Diagnostic::new(
+                "schema",
+                "/quantity_system",
+                "unsupported_quantity_system",
+            ));
+        }
+    }
+    if let Some(law_val) = root.get("law_context") {
+        let law_obj = law_val
+            .as_object()
+            .ok_or_else(|| Diagnostic::new("schema", "/law_context", "invalid_type"))?;
+        reject_unknown_keys(law_obj, &["id", "version"], "/law_context")?;
+        let law_id = req_str(law_obj, "id", "/law_context/id")?;
+        let law_ver = req_str(law_obj, "version", "/law_context/version")?;
+        if law_ver.is_empty() {
+            return Err(Diagnostic::new(
+                "schema",
+                "/law_context/version",
+                "exact_law_revision_required",
+            ));
+        }
+        if law_id != "earth.continuum.si" || law_ver != "v0alpha1" {
+            return Err(Diagnostic::new(
+                "model",
+                "/law_context",
+                "incompatible_law_context",
+            ));
+        }
     }
     let closure = match req_str(root, "closure", "/closure")? {
         "rigid-adiabatic" => Closure::RigidAdiabatic,
@@ -325,6 +380,11 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
         _ => return Err(Diagnostic::new("schema", "/closure", "unsupported_closure")),
     };
     let res_obj = req_obj(root, "reservoir", "/reservoir")?;
+    reject_unknown_keys(
+        res_obj,
+        &["volume_m3", "temperature_k", "components"],
+        "/reservoir",
+    )?;
     let vol = Volume::new(req_f64(res_obj, "volume_m3", "/reservoir/volume_m3")?)
         .map_err(|e| Diagnostic::new("model", "/reservoir/volume_m3", e.reason()))?;
     let temp = Temperature::new(req_f64(
@@ -342,6 +402,16 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
         let obj = item
             .as_object()
             .ok_or_else(|| Diagnostic::new("schema", "/reservoir/components", "invalid_type"))?;
+        reject_unknown_keys(
+            obj,
+            &[
+                "id",
+                "mass_kg",
+                "specific_gas_constant_j_per_kg_k",
+                "isochoric_heat_capacity_j_per_kg_k",
+            ],
+            &format!("/reservoir/components/{idx}"),
+        )?;
         let id = req_str(obj, "id", "/reservoir/components")?;
         let m = Mass::new(req_f64(obj, "mass_kg", "/reservoir/components")?).map_err(|e| {
             Diagnostic::new("model", &format!("/reservoir/components/{idx}"), e.reason())
@@ -371,6 +441,11 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
         .map_err(|e| Diagnostic::new("model", "/reservoir", e.reason()))?;
 
     let rest_obj = req_obj(root, "restriction", "/restriction")?;
+    reject_unknown_keys(
+        rest_obj,
+        &["back_pressure_pa", "discharge_coefficient", "area"],
+        "/restriction",
+    )?;
     let back = Pressure::new(req_f64(
         rest_obj,
         "back_pressure_pa",
@@ -386,6 +461,7 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
     let area_obj = req_obj(rest_obj, "area", "/restriction/area")?;
     let area_law = match req_str(area_obj, "law", "/restriction/area/law")? {
         "prescribed" => {
+            reject_unknown_keys(area_obj, &["law", "prescribed_m2"], "/restriction/area")?;
             let a = Area::new(req_f64(
                 area_obj,
                 "prescribed_m2",
@@ -395,6 +471,11 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
             AreaLaw::prescribed(a)
         }
         "linear-compliance" => {
+            reject_unknown_keys(
+                area_obj,
+                &["law", "prescribed_m2", "compliance_m2_per_pa", "maximum_m2"],
+                "/restriction/area",
+            )?;
             let a0 = Area::new(req_f64(
                 area_obj,
                 "prescribed_m2",
@@ -432,22 +513,55 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
     };
 
     let step_obj = req_obj(root, "step", "/step")?;
+    reject_unknown_keys(
+        step_obj,
+        &[
+            "max_withdrawal_fraction_per_step",
+            "max_steps",
+            "max_time_s",
+        ],
+        "/step",
+    )?;
     let max_frac = req_f64(
         step_obj,
         "max_withdrawal_fraction_per_step",
         "/step/max_withdrawal_fraction_per_step",
     )?;
-    let max_steps = step_obj
+    let max_steps_u64 = step_obj
         .get("max_steps")
         .and_then(Value::as_u64)
-        .ok_or_else(|| Diagnostic::new("schema", "/step/max_steps", "invalid_type"))?
-        as usize;
-    let max_time = req_f64(step_obj, "max_time_s", "/step/max_time_s")?;
+        .ok_or_else(|| Diagnostic::new("schema", "/step/max_steps", "invalid_type"))?;
+    let max_steps = usize::try_from(max_steps_u64)
+        .map_err(|_| Diagnostic::new("model", "/step/max_steps", "invalid_step_policy"))?;
+    let max_time = match step_obj.get("max_time_s") {
+        None => 0.0,
+        Some(v) => v
+            .as_f64()
+            .ok_or_else(|| Diagnostic::new("schema", "/step/max_time_s", "invalid_type"))?,
+    };
 
     BlowdownConfig::new(
         state, closure, back, area_law, cd, max_frac, max_steps, max_time,
     )
     .map_err(blowdown_diag)
+}
+
+fn reject_unknown_keys(
+    map: &Map<String, Value>,
+    allowed: &[&str],
+    prefix: &str,
+) -> Result<(), Diagnostic> {
+    for key in map.keys() {
+        if !allowed.contains(&key.as_str()) {
+            let path = if prefix.is_empty() {
+                format!("/{key}")
+            } else {
+                format!("{prefix}/{key}")
+            };
+            return Err(Diagnostic::new("schema", &path, "unknown_member"));
+        }
+    }
+    Ok(())
 }
 
 fn req_obj<'a>(

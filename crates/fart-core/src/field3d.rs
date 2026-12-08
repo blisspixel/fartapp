@@ -44,10 +44,11 @@ impl Cons3D {
         (gamma * p / self.rho.max(1e-18)).sqrt()
     }
 
-    /// Euler flux along axis `0=X`, `1=Y`, `2=Z`.
+    /// Euler flux along axis `0=X`, `1=Y`, `2=Z` (any `axis >= 2` maps to Z).
     pub fn flux_axis(self, axis: usize, gamma: f64) -> [f64; 5] {
+        let a = axis.min(2);
         let p = self.pressure(gamma);
-        let vn = match axis {
+        let vn = match a {
             0 => self.mx / self.rho,
             1 => self.my / self.rho,
             _ => self.mz / self.rho,
@@ -59,7 +60,7 @@ impl Cons3D {
             self.mz * vn,
             (self.energy + p) * vn,
         ];
-        f[1 + axis] += p;
+        f[1 + a] += p;
         f
     }
 }
@@ -160,6 +161,20 @@ impl Grid3D {
         let nx = self.nx;
         let ny = self.ny;
         let nz = self.nz;
+        let expected = nx.checked_mul(ny).and_then(|v| v.checked_mul(nz));
+        if nx == 0
+            || ny == 0
+            || nz == 0
+            || expected != Some(self.cells.len())
+            || !(dt.is_finite()
+                && dt > 0.0
+                && self.dx.is_finite()
+                && self.dx > 0.0
+                && self.gamma.is_finite()
+                && self.gamma > 1.0)
+        {
+            return;
+        }
         let g = self.gamma;
         let scale = dt / self.dx;
         let mut next = self.cells.clone();
@@ -284,6 +299,13 @@ impl Grid3D {
     /// Count cells flagged for adaptive mesh refinement where relative pressure
     /// gradient exceeds `threshold`.
     pub fn adaptive_refinement_cells(&self, threshold: f64) -> usize {
+        let expected = self
+            .nx
+            .checked_mul(self.ny)
+            .and_then(|v| v.checked_mul(self.nz));
+        if self.nx == 0 || self.ny == 0 || self.nz == 0 || expected != Some(self.cells.len()) {
+            return 0;
+        }
         let mut flagged = 0usize;
         for z in 0..self.nz {
             for y in 0..self.ny {
@@ -415,8 +437,17 @@ pub fn verify_mpi_decomposition_and_checkpoint(
     ranks: usize,
     steps: usize,
 ) -> Result<MpiDecompositionReport, &'static str> {
-    if !(2..=4).contains(&ranks) || !nx.is_multiple_of(ranks) || !(2..=24).contains(&steps) {
-        return Err("ranks must be 2..=4 dividing nx evenly and steps in 2..=24");
+    if !(4..=64).contains(&nx)
+        || !(4..=16).contains(&ny)
+        || !(4..=16).contains(&nz)
+        || !(2..=4).contains(&ranks)
+        || nx < ranks
+        || !nx.is_multiple_of(ranks)
+        || !(2..=24).contains(&steps)
+    {
+        return Err(
+            "nx must be 4..=64 (divisible by ranks in 2..=4), ny/nz in 4..=16, steps in 2..=24",
+        );
     }
     let dx = 0.1;
     let gamma = 1.4;

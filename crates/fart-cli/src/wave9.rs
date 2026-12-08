@@ -81,11 +81,16 @@ pub(super) fn run_field_cmd(
                 Err(e) => diagnostic(stderr, &format!("quadrature certify failed: {e}\n")),
             }
         }
-        Some("abi") => output(
-            format!("{}\n", field_abi_contract_json()).as_bytes(),
-            stdout,
-            stderr,
-        ),
+        Some("abi") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart field abi\n");
+            }
+            output(
+                format!("{}\n", field_abi_contract_json()).as_bytes(),
+                stdout,
+                stderr,
+            )
+        }
         Some("3d") => {
             let (mut nx, mut ny, mut nz, mut steps) = (6usize, 6usize, 6usize, 4usize);
             let mut i = 1;
@@ -94,20 +99,25 @@ pub(super) fn run_field_cmd(
                 if a == "--dims" {
                     i += 1;
                     let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
-                    let parts: Vec<usize> = raw.split(',').filter_map(|p| p.parse().ok()).collect();
-                    if parts.len() != 3 {
+                    let tokens: Vec<&str> = raw.split(',').collect();
+                    let parts: Option<Vec<usize>> =
+                        tokens.iter().map(|p| p.parse::<usize>().ok()).collect();
+                    let Some(parts) = parts.filter(|p| p.len() == 3) else {
                         return diagnostic(stderr, "invalid --dims; use nx,ny,nz\n");
-                    }
+                    };
                     nx = parts[0];
                     ny = parts[1];
                     nz = parts[2];
                 } else if a == "--steps" {
                     i += 1;
-                    steps = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse().ok())
-                        .unwrap_or(0);
+                    else {
+                        return diagnostic(stderr, "invalid --steps for fart field 3d\n");
+                    };
+                    steps = v;
                 } else {
                     return diagnostic(stderr, "unexpected argument for fart field 3d\n");
                 }
@@ -125,25 +135,34 @@ pub(super) fn run_field_cmd(
                 let a = args[i].to_str().unwrap_or("");
                 if a == "--nx" {
                     i += 1;
-                    nx = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse().ok())
-                        .unwrap_or(0);
+                    else {
+                        return diagnostic(stderr, "invalid --nx for fart field mpi\n");
+                    };
+                    nx = v;
                 } else if a == "--ranks" {
                     i += 1;
-                    ranks = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse().ok())
-                        .unwrap_or(0);
+                    else {
+                        return diagnostic(stderr, "invalid --ranks for fart field mpi\n");
+                    };
+                    ranks = v;
                 } else if a == "--steps" {
                     i += 1;
-                    steps = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse().ok())
-                        .unwrap_or(0);
+                    else {
+                        return diagnostic(stderr, "invalid --steps for fart field mpi\n");
+                    };
+                    steps = v;
                 } else {
                     return diagnostic(stderr, "unexpected argument for fart field mpi\n");
                 }
@@ -170,31 +189,44 @@ pub(super) fn run_surrogate_cmd(
         return output(help::SURROGATE.as_bytes(), stdout, stderr);
     }
     match args[0].to_str() {
-        Some("card") => output(
-            format!("{}\n", surrogate_card_json()).as_bytes(),
-            stdout,
-            stderr,
-        ),
+        Some("card") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected argument for fart surrogate card\n");
+            }
+            output(
+                format!("{}\n", surrogate_card_json()).as_bytes(),
+                stdout,
+                stderr,
+            )
+        }
         Some("predict") => {
             let mut pi = 0.95_f64;
             let mut gamma = 1.4_f64;
             let mut i = 1;
             while i < args.len() {
                 let a = args[i].to_str().unwrap_or("");
-                if a == "--pi" {
+                if a == "-h" || a == "--help" {
+                    return output(help::SURROGATE.as_bytes(), stdout, stderr);
+                } else if a == "--pi" {
                     i += 1;
-                    pi = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse::<f64>().ok())
-                        .unwrap_or(f64::NAN);
+                    else {
+                        return diagnostic(stderr, "invalid --pi for fart surrogate predict\n");
+                    };
+                    pi = v;
                 } else if a == "--gamma" {
                     i += 1;
-                    gamma = args
+                    let Some(v) = args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse::<f64>().ok())
-                        .unwrap_or(f64::NAN);
+                    else {
+                        return diagnostic(stderr, "invalid --gamma for fart surrogate predict\n");
+                    };
+                    gamma = v;
                 } else {
                     return diagnostic(stderr, "unexpected argument for fart surrogate predict\n");
                 }
@@ -227,6 +259,12 @@ pub(super) fn run_doctor_cmd(
             Err(e) => diagnostic(stderr, &format!("view render failed: {e}\n")),
         };
     }
+    if !args.is_empty() {
+        return diagnostic(
+            stderr,
+            "usage: fart doctor [--view explorer|lab|research]\n",
+        );
+    }
     output(
         format!("{}\n", run_doctor_json()).as_bytes(),
         stdout,
@@ -241,6 +279,9 @@ pub(super) fn run_config_cmd(
 ) -> u8 {
     if args.is_empty() || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help"))) {
         return output(help::CONFIG.as_bytes(), stdout, stderr);
+    }
+    if args.len() > 1 {
+        return diagnostic(stderr, "unexpected extra argument for fart config\n");
     }
     let kind = args[0].to_str().unwrap_or("");
     match generate_config_asset(kind) {
@@ -259,20 +300,26 @@ pub(super) fn run_update_cmd(
     }
     match args[0].to_str() {
         Some("check") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected extra argument for fart update check\n");
+            }
             let msg = format!(
-                "{{\"schema\":\"fart.update-check/v1\",\"current_version\":\"{}\",\"offline\":true,\"auto_elevation\":false,\"trust_model\":\"tuf-hierarchy\"}}\n",
+                "{{\"schema\":\"fart.update-check/v1\",\"current_version\":\"{}\",\"offline\":true,\"auto_elevation\":false,\"trust_model\":\"tuf-structural-anti-rollback\"}}\n",
                 env!("CARGO_PKG_VERSION")
             );
             output(msg.as_bytes(), stdout, stderr)
         }
         Some("verify") => {
-            // Self-contained TUF verification probe with explicit metadata JSON or built-in self-check.
+            // Self-contained TUF structural verification probe with explicit metadata JSON or built-in self-check.
             let payload = b"fart-release-self-check";
-            let meta = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"a9d76d03d9c5530df80005166041a8ec0f2238282089242f65f214f660573f33"}}"#;
-            let res = if args.len() == 3 && args[1] == "--meta" {
+            // Exact SHA-256 of b"fart-release-self-check".
+            let meta = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
+            let res = if args.len() == 1 {
+                verify_tuf_update_bundle(meta, payload, 1, 50)
+            } else if args.len() == 3 && args[1] == "--meta" {
                 verify_tuf_update_bundle(args[2].to_str().unwrap_or(""), payload, 1, 50)
             } else {
-                verify_tuf_update_bundle(meta, payload, 1, 50)
+                return diagnostic(stderr, "usage: fart update verify [--meta json]\n");
             };
             match res {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),

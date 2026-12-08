@@ -189,9 +189,9 @@ pub fn compute_physical_milestones(
             }
             Closure::RigidAdiabatic => summary.gamma * pb / me,
         };
-        let rho_b = pb / (summary.gas_constant * summary.temperature_k);
+        let rho_e = me / summary.volume_m3;
         let k_tail =
-            cfg.discharge_coefficient().get() * compliance * kappa * (2.0 * rho_b * kappa).sqrt();
+            cfg.discharge_coefficient().get() * compliance * kappa * (2.0 * rho_e * kappa).sqrt();
         if k_tail > 0.0 {
             Some((2.0 / (k_tail * excess_y.sqrt())) * ((1.0 - 0.999_f64).sqrt().recip() - 1.0))
         } else {
@@ -423,7 +423,11 @@ pub fn compute_flow_regime(
     let a_eff = first
         .effective_area_m2
         .max(cfg.area_law().prescribed_area().get());
-    if !(a_eff > 0.0 && dynamic_viscosity_pa_s > 0.0) {
+    if !(a_eff.is_finite()
+        && a_eff > 0.0
+        && dynamic_viscosity_pa_s.is_finite()
+        && dynamic_viscosity_pa_s > 0.0)
+    {
         return None;
     }
     let cd = cfg.discharge_coefficient().get();
@@ -433,7 +437,12 @@ pub fn compute_flow_regime(
     let nu = dynamic_viscosity_pa_s / rho0;
     let reynolds_d = first.exit_speed_m_per_s * d_geom / nu;
     let sound_speed = (summary.gamma * summary.gas_constant * summary.temperature_k).sqrt();
-    let initial_mach = first.exit_speed_m_per_s / sound_speed;
+    let exit_sound_speed = (summary.gamma * summary.gas_constant * first.exit_temperature_k).sqrt();
+    let initial_mach = if exit_sound_speed > 0.0 && exit_sound_speed.is_finite() {
+        first.exit_speed_m_per_s / exit_sound_speed
+    } else {
+        0.0
+    };
     let l_d = result.signature.stroke_length_m / d_geom;
     let vena_l_d = l_d / cd.sqrt().max(1e-12);
     let ring_fraction = if l_d > 0.0 { (4.0 / l_d).min(1.0) } else { 1.0 };

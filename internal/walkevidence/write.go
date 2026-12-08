@@ -31,11 +31,7 @@ func WriteNew(ctx context.Context, destination string, record Record) error {
 	if base == "." || base == ".." || base == string(os.PathSeparator) {
 		return fmt.Errorf("%w: destination must name a file", ErrInvalidArchive)
 	}
-	path, err := filepath.Abs(destination)
-	if err != nil {
-		return err
-	}
-	directory, err := os.OpenRoot(filepath.Dir(path))
+	directory, err := os.OpenRoot(filepath.Dir(destination))
 	if err != nil {
 		return err
 	}
@@ -56,7 +52,7 @@ func WriteNew(ctx context.Context, destination string, record Record) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := directory.Link(name, filepath.Base(path)); err != nil {
+	if err := directory.Link(name, base); err != nil {
 		if os.IsExist(err) {
 			return ErrDestinationExists
 		}

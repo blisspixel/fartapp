@@ -7,6 +7,42 @@ use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn xml_escape(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn stl_safe_token(input: &str) -> String {
+    let clean: String = input
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if clean.is_empty() {
+        "mesh".to_owned()
+    } else {
+        clean
+    }
+}
 
 use fart_core::acoustics::AcousticPreset;
 use fart_core::blowdown::simulate_legacy;
@@ -171,14 +207,26 @@ pub fn build_plumeprint(preset: AcousticPreset) -> Result<PlumeprintArtifact, St
         res.signature.stroke_length_m,
         res.signature.choked_occurred
     );
+    let accent = if res.signature.choked_occurred {
+        "#E6B85C"
+    } else {
+        "#58D6D0"
+    };
     let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\" role=\"img\" aria-label=\"{alt_text}\">\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 200\" role=\"img\" aria-label=\"{alt}\">\
 <title>Plumeprint {id}</title>\
-<rect width=\"200\" height=\"200\" fill=\"#0f172a\"/>\
-<polygon points=\"{points_attr}\" fill=\"#38bdf8\" fill-opacity=\"0.35\" stroke=\"#7dd3fc\" stroke-width=\"2\"/>\
-<circle cx=\"100\" cy=\"100\" r=\"4\" fill=\"#f8fafc\"/>\
+<rect width=\"200\" height=\"200\" fill=\"#0B0F12\"/>\
+<g stroke=\"#1E293B\" stroke-width=\"0.75\" fill=\"none\">\
+<circle cx=\"100\" cy=\"100\" r=\"30\"/><circle cx=\"100\" cy=\"100\" r=\"60\"/><circle cx=\"100\" cy=\"100\" r=\"90\"/>\
+<line x1=\"10\" y1=\"100\" x2=\"190\" y2=\"100\"/><line x1=\"100\" y1=\"10\" x2=\"100\" y2=\"190\"/>\
+</g>\
+<polygon points=\"{points_attr}\" fill=\"{accent}\" fill-opacity=\"0.30\" stroke=\"{accent}\" stroke-width=\"2\"/>\
+<circle cx=\"100\" cy=\"100\" r=\"3.5\" fill=\"#F2EEE6\"/>\
+<text x=\"8\" y=\"192\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"8\">{id} | {short}</text>\
 </svg>",
-        id = patch.preset_id
+        alt = xml_escape(&alt_text),
+        id = xml_escape(&patch.preset_id),
+        short = &source_physics_digest[..8]
     );
     let svg_sha256 = sha256_hex(svg.as_bytes());
     let terminal_glyph = render_terminal_glyph(r_outer, r_inner, res.signature.choked_occurred);
@@ -330,11 +378,16 @@ pub fn verify_mesh(vertices: &[[f64; 3]], triangles: &[[usize; 3]]) -> MeshVerif
 
 /// Export a `FartflakeMesh` as ASCII STL (deterministic, zero external crates).
 pub fn export_ascii_stl(mesh: &FartflakeMesh) -> String {
-    let mut out = format!("solid fartflake_{}\n", mesh.preset_id);
+    let solid_name = stl_safe_token(&mesh.preset_id);
+    let mut out = format!("solid fartflake_{solid_name}\n");
     for &[a, b, c] in &mesh.triangles {
-        let va = mesh.vertices[a];
-        let vb = mesh.vertices[b];
-        let vc = mesh.vertices[c];
+        let (Some(&va), Some(&vb), Some(&vc)) = (
+            mesh.vertices.get(a),
+            mesh.vertices.get(b),
+            mesh.vertices.get(c),
+        ) else {
+            continue;
+        };
         let e1 = [vb[0] - va[0], vb[1] - va[1], vb[2] - va[2]];
         let e2 = [vc[0] - va[0], vc[1] - va[1], vc[2] - va[2]];
         let nx = e1[1] * e2[2] - e1[2] * e2[1];
@@ -349,7 +402,7 @@ pub fn export_ascii_stl(mesh: &FartflakeMesh) -> String {
             vc[0], vc[1], vc[2]
         ));
     }
-    out.push_str(&format!("endsolid fartflake_{}\n", mesh.preset_id));
+    out.push_str(&format!("endsolid fartflake_{solid_name}\n"));
     out
 }
 
@@ -357,9 +410,18 @@ pub fn export_ascii_stl(mesh: &FartflakeMesh) -> String {
 /// (magic `glTF`, version 2, padded JSON + BIN chunks, zero external crates).
 pub fn export_glb(mesh: &FartflakeMesh) -> Vec<u8> {
     let mut bin = Vec::new();
-    let mut min_v = [f32::INFINITY; 3];
-    let mut max_v = [f32::NEG_INFINITY; 3];
-    for v in &mesh.vertices {
+    let mut min_v = if mesh.vertices.is_empty() {
+        [0.0_f32; 3]
+    } else {
+        [f32::INFINITY; 3]
+    };
+    let mut max_v = if mesh.vertices.is_empty() {
+        [0.0_f32; 3]
+    } else {
+        [f32::NEG_INFINITY; 3]
+    };
+    let max_verts = mesh.vertices.len().min(usize::from(u16::MAX));
+    for v in &mesh.vertices[..max_verts] {
         for axis in 0..3 {
             let f = v[axis] as f32;
             min_v[axis] = min_v[axis].min(f);
@@ -368,9 +430,17 @@ pub fn export_glb(mesh: &FartflakeMesh) -> Vec<u8> {
         }
     }
     let pos_byte_len = bin.len();
+    let mut valid_tris = 0usize;
     for &[a, b, c] in &mesh.triangles {
-        for idx in [a as u16, b as u16, c as u16] {
-            bin.extend_from_slice(&idx.to_le_bytes());
+        if a < max_verts
+            && b < max_verts
+            && c < max_verts
+            && let (Ok(ia), Ok(ib), Ok(ic)) = (u16::try_from(a), u16::try_from(b), u16::try_from(c))
+        {
+            for idx in [ia, ib, ic] {
+                bin.extend_from_slice(&idx.to_le_bytes());
+            }
+            valid_tris += 1;
         }
     }
     let idx_byte_len = bin.len() - pos_byte_len;
@@ -390,8 +460,8 @@ pub fn export_glb(mesh: &FartflakeMesh) -> Vec<u8> {
             {"buffer": 0, "byteOffset": pos_byte_len, "byteLength": idx_byte_len, "target": 34963}
         ],
         "accessors": [
-            {"bufferView": 0, "componentType": 5126, "count": mesh.vertices.len(), "type": "VEC3", "min": min_v, "max": max_v},
-            {"bufferView": 1, "componentType": 5123, "count": mesh.triangles.len() * 3, "type": "SCALAR"}
+            {"bufferView": 0, "componentType": 5126, "count": max_verts, "type": "VEC3", "min": min_v, "max": max_v},
+            {"bufferView": 1, "componentType": 5123, "count": valid_tris * 3, "type": "SCALAR"}
         ]
     })
     .to_string();
@@ -404,11 +474,15 @@ pub fn export_glb(mesh: &FartflakeMesh) -> Vec<u8> {
     let mut out = Vec::with_capacity(total_len);
     out.extend_from_slice(b"glTF");
     out.extend_from_slice(&2u32.to_le_bytes());
-    out.extend_from_slice(&(total_len as u32).to_le_bytes());
-    out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&u32::try_from(total_len).unwrap_or(u32::MAX).to_le_bytes());
+    out.extend_from_slice(
+        &u32::try_from(json_bytes.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
     out.extend_from_slice(&0x4E4F_534A_u32.to_le_bytes()); // "JSON"
     out.extend_from_slice(&json_bytes);
-    out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    out.extend_from_slice(&u32::try_from(bin.len()).unwrap_or(u32::MAX).to_le_bytes());
     out.extend_from_slice(&0x004E_4942_u32.to_le_bytes()); // "BIN\0"
     out.extend_from_slice(&bin);
     out
@@ -416,35 +490,55 @@ pub fn export_glb(mesh: &FartflakeMesh) -> Vec<u8> {
 
 /// Export a dual-view (top XY + side XZ) orthographic verification SVG for a Fartflake mesh.
 pub fn export_orthographic_svg(mesh: &FartflakeMesh) -> String {
+    let mut seen = std::collections::BTreeSet::<(usize, usize)>::new();
     let mut top_lines = String::new();
     let mut side_lines = String::new();
     for &[a, b, c] in &mesh.triangles {
         for (u, v) in [(a, b), (b, c), (c, a)] {
-            let p = mesh.vertices[u];
-            let q = mesh.vertices[v];
+            let edge = if u < v { (u, v) } else { (v, u) };
+            if !seen.insert(edge) {
+                continue;
+            }
+            let (Some(&p), Some(&q)) = (mesh.vertices.get(u), mesh.vertices.get(v)) else {
+                continue;
+            };
             top_lines.push_str(&format!(
                 "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/>",
-                p[0] * 1.8 + 100.0,
-                p[1] * 1.8 + 100.0,
-                q[0] * 1.8 + 100.0,
-                q[1] * 1.8 + 100.0
+                p[0] * 1.7 + 100.0,
+                p[1] * 1.7 + 100.0,
+                q[0] * 1.7 + 100.0,
+                q[1] * 1.7 + 100.0
             ));
             side_lines.push_str(&format!(
                 "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/>",
-                p[0] * 1.8 + 300.0,
-                100.0 - p[2] * 2.5,
-                q[0] * 1.8 + 300.0,
-                100.0 - q[2] * 2.5
+                p[0] * 1.7 + 300.0,
+                100.0 - p[2] * 2.4,
+                q[0] * 1.7 + 300.0,
+                100.0 - q[2] * 2.4
             ));
         }
     }
+    let status = if mesh.verification.watertight_manifold {
+        "WATERTIGHT"
+    } else {
+        "OPEN"
+    };
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 200\" role=\"img\" aria-label=\"{}\">\
-<rect width=\"400\" height=\"200\" fill=\"#0f172a\"/>\
-<g stroke=\"#38bdf8\" stroke-width=\"1\">{top_lines}</g>\
-<g stroke=\"#a78bfa\" stroke-width=\"1\">{side_lines}</g>\
+<rect width=\"400\" height=\"200\" fill=\"#0B0F12\"/>\
+<line x1=\"200\" y1=\"16\" x2=\"200\" y2=\"178\" stroke=\"#34414A\" stroke-width=\"1\"/>\
+<text x=\"12\" y=\"14\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"9\">TOP (XY)</text>\
+<text x=\"212\" y=\"14\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"9\">SIDE (XZ)</text>\
+<g stroke=\"#58D6D0\" stroke-width=\"1\">{top_lines}</g>\
+<g stroke=\"#E6B85C\" stroke-width=\"1\">{side_lines}</g>\
+<text x=\"12\" y=\"193\" fill=\"#CBD5E1\" font-family=\"monospace\" font-size=\"8.5\">V={} E={} F={}  chi={}  Vol={:.1} mm^3  {status}</text>\
 </svg>",
-        mesh.alt_text
+        xml_escape(&mesh.alt_text),
+        mesh.verification.vertex_count,
+        mesh.verification.edge_count,
+        mesh.verification.face_count,
+        mesh.verification.euler_characteristic,
+        mesh.verification.signed_volume_mm3
     )
 }
 
@@ -485,24 +579,49 @@ pub fn render_export_card(
         res.mass_out_kg,
         res.signature.stroke_length_m,
     )?;
-    let subtitle = match kind {
-        ExportCardKind::Witness => {
-            format!("Witness {} | sha256 {}", patch.preset_id, &digest[..12])
-        }
-        ExportCardKind::Ledger => format!(
-            "Conservation Ledger | mass_out={:.3e} kg | residual={:.1e}",
-            res.mass_out_kg, res.ledgers.mass_residual_kg
+    let (title_label, accent, line1, line2) = match kind {
+        ExportCardKind::Witness => (
+            "Witness Card",
+            "#58D6D0",
+            format!(
+                "Preset: {} | Elapsed: {:.4} s",
+                patch.preset_id, res.elapsed_s
+            ),
+            format!("Witness SHA-256: {}", &digest[..16]),
         ),
-        ExportCardKind::Boundary => format!(
-            "Boundary | choked={} | L/D={:.1}",
-            res.signature.choked_occurred,
-            res.signature.formation_number.unwrap_or(0.0)
+        ExportCardKind::Ledger => (
+            "Conservation Ledger",
+            "#58D6D0",
+            format!("Mass discharged: {:.3e} kg", res.mass_out_kg),
+            format!(
+                "Mass residual: {:.1e} kg (closed)",
+                res.ledgers.mass_residual_kg
+            ),
         ),
-        ExportCardKind::Postcard => format!(
-            "Postcard from F.A.R.T. Lab | {} | {:.4} s",
-            patch.preset_id, res.elapsed_s
+        ExportCardKind::Boundary => (
+            "Regime Boundary",
+            "#E6B85C",
+            format!(
+                "Choked: {} | Formation L/D: {:.1}",
+                res.signature.choked_occurred,
+                res.signature.formation_number.unwrap_or(0.0)
+            ),
+            format!(
+                "Preset: {} | Elapsed: {:.4} s",
+                patch.preset_id, res.elapsed_s
+            ),
+        ),
+        ExportCardKind::Postcard => (
+            "Lab Postcard",
+            "#E6B85C",
+            format!("Postcard from F.A.R.T. Lab — {}", patch.preset_id),
+            format!(
+                "Verified duration: {:.4} s | Mass: {:.3e} kg",
+                res.elapsed_s, res.mass_out_kg
+            ),
         ),
     };
+    let subtitle = format!("{line1} | {line2}");
     let alt_text = format!(
         "F.A.R.T. Lab {} export card for {}: {}. Nonclaim: verified continuum model, not empirical measurement.",
         kind.as_str(),
@@ -510,17 +629,31 @@ pub fn render_export_card(
         subtitle
     );
     let svg = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 240\" role=\"img\" aria-label=\"{alt_text}\">\
-<rect width=\"640\" height=\"240\" rx=\"12\" fill=\"#0f172a\"/>\
-<text x=\"28\" y=\"52\" fill=\"#f8fafc\" font-family=\"monospace\" font-size=\"22\">F.A.R.T. Lab — {kind_name}</text>\
-<text x=\"28\" y=\"104\" fill=\"#7dd3fc\" font-family=\"monospace\" font-size=\"16\">{subtitle}</text>\
-<text x=\"28\" y=\"156\" fill=\"#cbd5e1\" font-family=\"monospace\" font-size=\"13\">Model: continuum.coupled-blowdown | No empirical claim</text>\
-<text x=\"28\" y=\"196\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"12\">Digest: {short_digest}</text>\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 240\" role=\"img\" aria-label=\"{alt}\">\
+<rect width=\"640\" height=\"240\" rx=\"12\" fill=\"#0B0F12\" stroke=\"#34414A\" stroke-width=\"1.5\"/>\
+<rect x=\"0\" y=\"0\" width=\"8\" height=\"240\" rx=\"4\" fill=\"{accent}\"/>\
+<text x=\"32\" y=\"48\" fill=\"#F2EEE6\" font-family=\"monospace\" font-size=\"21\" font-weight=\"bold\">F.A.R.T. Lab — {title_label}</text>\
+<text x=\"32\" y=\"88\" fill=\"{accent}\" font-family=\"monospace\" font-size=\"14\">{l1}</text>\
+<text x=\"32\" y=\"114\" fill=\"#CBD5E1\" font-family=\"monospace\" font-size=\"14\">{l2}</text>\
+<text x=\"32\" y=\"158\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"12\">Model: continuum.quasi-steady-coupled-blowdown</text>\
+<text x=\"32\" y=\"180\" fill=\"#94A3B8\" font-family=\"monospace\" font-size=\"12\">Nonclaim: verified software account, not empirical bio data</text>\
+<text x=\"32\" y=\"212\" fill=\"#64748B\" font-family=\"monospace\" font-size=\"11\">Digest: {short_digest}  |  Schema: {EXPORT_CARD_SCHEMA}</text>\
+<g transform=\"translate(560,115)\" fill=\"none\" stroke=\"{accent}\" stroke-opacity=\"0.55\" stroke-width=\"1.5\">\
+<circle r=\"42\" stroke=\"#34414A\"/><circle r=\"24\" stroke-dasharray=\"3 3\"/><circle r=\"4\" fill=\"#F2EEE6\"/>\
+</g>\
 </svg>",
-        kind_name = kind.as_str(),
+        alt = xml_escape(&alt_text),
+        l1 = xml_escape(&line1),
+        l2 = xml_escape(&line2),
         short_digest = &digest[..16]
     );
     let privacy_lint_passed = privacy_lint(&svg) && privacy_lint(&alt_text);
+    if !privacy_lint_passed {
+        return Err(
+            "export card refused: privacy lint detected forbidden host path, email, or secret"
+                .to_owned(),
+        );
+    }
     let svg_sha256 = sha256_hex(svg.as_bytes());
     Ok(ExportCard {
         schema: EXPORT_CARD_SCHEMA.to_owned(),
@@ -533,18 +666,58 @@ pub fn render_export_card(
     })
 }
 
-/// Automated privacy lint: rejects host paths, emails, and secrets in exported cards.
+/// Automated case-insensitive privacy lint: rejects host paths, URIs, emails,
+/// and token-bounded credential patterns without false-positiving on words like `"task-1"`.
 pub fn privacy_lint(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
     let forbidden = [
-        "C:\\",
-        "/Users/",
+        "/users/",
         "/home/",
-        "Bearer ",
+        "/root/",
+        "/tmp/",
+        "/var/",
+        "/etc/",
+        "file://",
+        "bearer ",
+        "basic ",
         "@gmail.",
         "@outlook.",
-        "AKIA",
+        "@proton.",
+        "ghp_",
+        "github_pat_",
+        "-----begin ",
     ];
-    !forbidden.iter().any(|tok| text.contains(tok))
+    if forbidden.iter().any(|tok| lower.contains(tok)) {
+        return false;
+    }
+    let bytes = lower.as_bytes();
+    // Reject Windows drive paths (`c:\` / `c:/`) at non-alphanumeric boundaries.
+    for i in 0..bytes.len().saturating_sub(2) {
+        if bytes[i].is_ascii_alphabetic()
+            && bytes[i + 1] == b':'
+            && (bytes[i + 2] == b'\\' || bytes[i + 2] == b'/')
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        {
+            return false;
+        }
+    }
+    // Token-bounded checks for AWS `AKIA...` and `sk-...` API keys (won't match `task-1`).
+    for (pat, min_tail) in [("akia", 8usize), ("sk-", 12usize)] {
+        let mut start = 0;
+        while let Some(pos) = lower[start..].find(pat) {
+            let abs = start + pos;
+            let boundary_ok = abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric();
+            let tail_len = bytes[abs + pat.len()..]
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_' || **b == b'-')
+                .count();
+            if boundary_ok && tail_len >= min_tail {
+                return false;
+            }
+            start = abs + pat.len();
+        }
+    }
+    true
 }
 
 impl PlumeprintArtifact {
@@ -605,8 +778,17 @@ impl ExportCard {
     }
 }
 
-/// Atomically publish artifact bytes (SVG/STL/GLB) with no-clobber default.
+/// Atomically publish artifact bytes (SVG/STL/GLB) with no-clobber default,
+/// collision-free per-call temp filename, and safe cleanup of only owned temps.
 pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(), String> {
+    let raw = dest.to_string_lossy();
+    if dest.as_os_str().is_empty()
+        || dest.file_name().is_none()
+        || raw.ends_with('/')
+        || raw.ends_with('\\')
+    {
+        return Err("invalid destination file path".to_owned());
+    }
     if let Ok(meta) = fs::symlink_metadata(dest) {
         if meta.is_dir() {
             return Err("destination is a directory".to_owned());
@@ -620,29 +802,37 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let dig = sha256_hex(bytes);
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = parent.join(format!(
-        ".fart-art-{}-{}.tmp",
+        ".fart-art-{}-{seq}-{}.tmp",
         std::process::id(),
         &dig[..12]
     ));
+    let mut created = false;
     let res = (|| -> Result<(), String> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-            .map_err(|e| e.to_string())?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp).map_err(|e| e.to_string())?;
+        created = true;
         f.write_all(bytes).map_err(|e| e.to_string())?;
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);
         if force {
             fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
+            created = false;
         } else {
             fs::hard_link(&tmp, dest).map_err(|e| e.to_string())?;
             let _ = fs::remove_file(&tmp);
+            created = false;
         }
         Ok(())
     })();
-    if res.is_err() {
+    if res.is_err() && created {
         let _ = fs::remove_file(&tmp);
     }
     res
@@ -650,19 +840,26 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
 
 fn render_terminal_glyph(r_outer: f64, r_inner: f64, choked: bool) -> String {
     let mut out = String::new();
-    let ch = if choked { '#' } else { '*' };
+    let extent = r_outer.max(1.0) * 1.05;
+    let inner_ch = if choked { '#' } else { '*' };
     for row in -5..=5 {
         for col in -10..=10 {
-            let x = (col as f64) * 9.0;
-            let y = (row as f64) * 18.0;
+            if row == 0 && col == 0 {
+                out.push('O');
+                continue;
+            }
+            let x = (col as f64 / 10.0) * extent;
+            let y = (row as f64 / 5.0) * extent;
             let r = (x * x + y * y).sqrt();
             let ang = y.atan2(x);
             let boundary =
                 0.5 * (r_outer + r_inner) + 0.5 * (r_outer - r_inner) * (6.0 * ang).cos();
-            if r < 12.0 {
-                out.push('O');
+            if r <= r_inner * 0.65 {
+                out.push(inner_ch);
+            } else if r <= boundary * 0.85 {
+                out.push('+');
             } else if r <= boundary {
-                out.push(ch);
+                out.push('.');
             } else {
                 out.push(' ');
             }

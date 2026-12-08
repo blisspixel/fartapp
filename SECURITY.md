@@ -30,15 +30,16 @@ redacted reproducer is sufficient.
 
 ## Security boundaries
 
-The current implementation is a local Go CLI with no network, archive, plugin,
-or native application surface. The simulation archive, generated episodes, Rust
-core, terminal UI, and Godot application are planned systems. Their documented
-security requirements are design gates until corresponding code exists.
+F.A.R.T. Lab ships both a dependency-free Go oracle (`fartapp`) and a six-crate
+safe Rust workspace (`fart`, `#![forbid(unsafe_code)]`) covering continuum
+physics, certified `.fart` archives (`fart.archive/v1`), offline procedural
+audio, an htop-style terminal lab (`fart-tui`), a thin native Godot 4 bridge
+(`fart-gdext`), and local MCP `2026-07-28` / A2A `1.0` adapters.
 
-Future archive and content-pack readers treat all imported material as untrusted.
-Future releases must preserve offline operation, explicit filesystem writes,
-bounded resource use, deterministic provenance, and no embedded browser or local
-web-service architecture.
+Archive, transcript, scenario, TUF metadata, and content-pack readers treat all
+imported material as untrusted. Releases preserve offline operation, explicit
+atomic no-clobber filesystem writes, bounded memory/stream limits, deterministic
+provenance, and zero embedded browser or local web-service architecture.
 
 Optional MCP and A2A adapters are interoperability surfaces, not the desktop
 application architecture. Local protocol services start only through an

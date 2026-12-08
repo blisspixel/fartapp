@@ -1,23 +1,47 @@
 use std::ffi::OsString;
 
 pub(super) const ROOT: &str = "\
-F.A.R.T. Lab experimental native Rust CLI
+F.A.R.T. Lab native Rust CLI (v0.9.0-rc.1)
 
 Usage:
   fart <command> [options]
   fart <intensity>
   fart help [command]
 
-Commands:
+Core physics & metrology:
   reservoir    Predict an explicit analytical SI endpoint.
   restriction  Predict flow or integrate a prescribed area history.
   walk         Simulate or refine coupled reservoir-restriction blowdown.
   reference    Inspect the biology-neutral Reference Pfft (ref:rp1:v1).
-  ask          Compile prose into a dry-run proposal and receipt (--dry-run).
-  model        List or inspect versioned models in the native registry.
+  field        Run verified 1D/axisymmetric/3D/MPI FV & quadrature certs.
+  surrogate    Query the bounded ML surrogate (17-field card + OOD gate).
+  model        List, inspect, or compare versioned models in the registry.
   capability   Inspect law-context capabilities without Earth defaults.
-  archive      Capture, inspect, verify, replay, migrate, or export .fart.
+  expand       Run multiphase, chemistry, extreme-regime, G5 & Apocalypse.
+
+Play, worlds, sound & artifacts:
+  quick        Run ordinary ref:rp1:v1 acoustics, H.872 audio, & presets.
+  broadcast    Generate seeded .fartshow episodes across 7 locale packs.
+  chill        Stream calm, scoreless offline Lab worlds.
+  freestyle    Sweep parameters or run Everyday & Wind Tunnel challenges.
+  ensemble     Plan or run 7-class ensembles and the Forecast Desk.
+  translate    Run semantic Pi-group checks & Pareto Interpretation Council.
+  symphony     Synthesize pressure-standard.v1 ident and Symphony scores.
+  radio        Tune 100% offline deterministic procedural radio stations.
+  artifact     Generate 2D Plumeprints and 3D watertight Fartflakes.
+  card         Export privacy-linted Witness/Ledger/Boundary/Postcard SVGs.
+
+Sessions, archives, agents & surfaces:
   play         Run, replay, or reconstruct a bounded local experiment.
+  archive      Capture, inspect, verify, replay, migrate, or export .fart.
+  ask          Compile prose into a dry-run proposal and receipt.
+  mcp          Expose the MCP 2026-07-28 stdio JSON-RPC adapter.
+  a2a          Inspect the A2A 1.0 Agent Card, tasks, & spectator view.
+  tui          Launch the 2.0 htop-style Terminal Lab (fart-tui).
+  enclosure    Inspect or automate the 3.0 Native Enclosure (fart-gdext).
+  doctor       Run offline Lab self-diagnosis & Explorer/Lab/Research views.
+  config       Show config or generate shell completions & ROFF manpage.
+  update       Run offline TUF anti-rollback update verification.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
 
@@ -26,11 +50,13 @@ assurance, quickplay, and completion. Exit status 2 names that CLI.
 
 Start here:
   fart 3
-  fart help reservoir predict
-  fart help play run
+  fart quick --preset reference
+  fart tui --scene rp1 --width 100 --height 24
+  fart doctor
+  fart help <command>
 
 The permanent toy accepts an integer from 1 to 5.
-This experimental build provides no protocol server or empirical validation.
+No empirical biological validation is claimed.
 ";
 
 pub(super) const RESERVOIR: &str = "\
@@ -227,7 +253,7 @@ pub(super) const REFERENCE: &str = "\
 Reference Pfft (ref:rp1:v1)
 
 Usage:
-  fart reference inspect [--format=text|json]
+  fart reference inspect [--format text|json]
 
 Inspects the biology-neutral ref:rp1:v1 definition event and exact SI
 defining-constant coordinate chain.
@@ -289,7 +315,8 @@ pub(super) const BROADCAST: &str = "\
 Seeded world broadcast and .fartshow archives
 
 Usage:
-  fart broadcast [--seed <hex|u64>] [--enactment <n>] [--locale en|fr|ar|ja|ko]
+  fart broadcast [--seed <hex|u64>] [--enactment <n>]
+                 [--locale en|fr|ar|ja|ko|pseudo-bidi|pseudo-expand]
                  [--output <ep.fartshow>] [--force] [--format text|json]
 ";
 
@@ -456,9 +483,10 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         }
         [Some("reference")] | [Some("reference"), Some("inspect")] => Some(REFERENCE),
         [Some("ask")] => Some(ASK),
-        [Some("model")] | [Some("model"), Some("list")] | [Some("model"), Some("inspect")] => {
-            Some(MODEL)
-        }
+        [Some("model")]
+        | [Some("model"), Some("list")]
+        | [Some("model"), Some("inspect")]
+        | [Some("model"), Some("compare")] => Some(MODEL),
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("quick")] => Some(QUICK),
@@ -485,6 +513,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),
         [Some("play"), Some("reconstruct")] => Some(PLAY_RECONSTRUCT),
+        [Some("version")] | [Some("help")] => Some(ROOT),
         _ => None,
     }
 }

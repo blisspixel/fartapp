@@ -142,6 +142,9 @@ fn hllc_flux(ul: Cons1D, ur: Cons1D, gamma: f64) -> [f64; 3] {
     };
 
     if s_star >= 0.0 {
+        if (s_l - s_star).abs() < 1e-14 || (s_l - u_l).abs() < 1e-14 {
+            return rusanov_flux(ul, ur, gamma);
+        }
         let fl = ul.flux(gamma);
         let u_star = star_state(ul, u_l, p_l, s_l);
         [
@@ -150,6 +153,9 @@ fn hllc_flux(ul: Cons1D, ur: Cons1D, gamma: f64) -> [f64; 3] {
             fl[2] + s_l * (u_star.energy - ul.energy),
         ]
     } else {
+        if (s_r - s_star).abs() < 1e-14 || (s_r - u_r).abs() < 1e-14 {
+            return rusanov_flux(ul, ur, gamma);
+        }
         let fr = ur.flux(gamma);
         let u_star = star_state(ur, u_r, p_r, s_r);
         [
@@ -181,89 +187,160 @@ pub fn evolve_euler_1d(
     scheme: RiemannFlux,
 ) -> (Vec<Cons1D>, usize, f64, f64, f64) {
     let n = state.len();
+    if n == 0
+        || !(length_m.is_finite()
+            && length_m > 0.0
+            && gamma.is_finite()
+            && gamma > 1.0
+            && t_end.is_finite()
+            && t_end >= 0.0
+            && cfl.is_finite()
+            && cfl > 0.0
+            && cfl <= 0.5)
+    {
+        return (state, 0, 0.0, f64::NAN, f64::NAN);
+    }
     let dx = length_m / n as f64;
     let mut t = 0.0_f64;
     let mut steps = 0usize;
     let mut min_rho = f64::INFINITY;
     let mut min_p = f64::INFINITY;
 
+    // Validate all initial cells before stepping (covers t_end == 0.0 too).
+    for cell in &state {
+        if !(cell.rho.is_finite()
+            && cell.rho > 0.0
+            && cell.mom.is_finite()
+            && cell.energy.is_finite())
+        {
+            return (state, 0, 0.0, f64::NAN, f64::NAN);
+        }
+        let p = cell.pressure(gamma);
+        if !(p.is_finite() && p > 0.0) {
+            return (state, 0, 0.0, f64::NAN, f64::NAN);
+        }
+        min_rho = min_rho.min(cell.rho);
+        min_p = min_p.min(p);
+    }
+
     while t < t_end - 1e-12 && steps < 4000 {
         let mut max_speed = 1e-6_f64;
         for cell in &state {
+            if !(cell.rho.is_finite()
+                && cell.rho > 0.0
+                && cell.mom.is_finite()
+                && cell.energy.is_finite())
+            {
+                return (state, steps, t, f64::NAN, f64::NAN);
+            }
             let spd = cell.velocity().abs() + cell.sound_speed(gamma);
+            if !spd.is_finite() {
+                return (state, steps, t, f64::NAN, f64::NAN);
+            }
             if spd > max_speed {
                 max_speed = spd;
             }
             min_rho = min_rho.min(cell.rho);
             min_p = min_p.min(cell.pressure(gamma));
         }
-        let dt = (cfl * dx / max_speed).min(t_end - t);
+        let mut dt = (cfl * dx / max_speed).min(t_end - t);
         let mut fluxes = vec![[0.0_f64; 3]; n + 1];
 
-        let get = |idx: isize| -> Cons1D {
+        let get = |s: &[Cons1D], idx: isize| -> Cons1D {
             if periodic {
-                state[idx.rem_euclid(n as isize) as usize]
+                s[idx.rem_euclid(n as isize) as usize]
             } else {
-                state[idx.clamp(0, (n - 1) as isize) as usize]
+                s[idx.clamp(0, (n - 1) as isize) as usize]
             }
         };
 
-        // MUSCL piecewise-linear reconstruction with minmod TVD limiter and positivity fallback.
-        let reconstruct = |idx: isize, side: f64| -> Cons1D {
-            let um = get(idx - 1);
-            let uc = get(idx);
-            let up = get(idx + 1);
-            let dr = minmod(uc.rho - um.rho, up.rho - uc.rho);
-            let dm = minmod(uc.mom - um.mom, up.mom - uc.mom);
-            let de = minmod(uc.energy - um.energy, up.energy - uc.energy);
-            let cand = Cons1D {
-                rho: uc.rho + 0.5 * side * dr,
-                mom: uc.mom + 0.5 * side * dm,
-                energy: uc.energy + 0.5 * side * de,
-            };
-            if cand.rho > 1e-10 && cand.pressure(gamma) > 1e-10 {
-                cand
+        // Positivity-preserving step retry: never freeze a single cell after flux exchange
+        // (which would break mass/energy conservation); instead halve dt and drop to 1st-order
+        // Rusanov for the whole step.
+        let mut accepted = None;
+        for attempt in 0..8usize {
+            let use_muscl = attempt == 0;
+            let step_scheme = if attempt == 0 {
+                scheme
             } else {
-                uc
+                RiemannFlux::Rusanov
+            };
+            let reconstruct = |idx: isize, side: f64| -> Cons1D {
+                let uc = get(&state, idx);
+                if !use_muscl {
+                    return uc;
+                }
+                let um = get(&state, idx - 1);
+                let up = get(&state, idx + 1);
+                let dr = minmod(uc.rho - um.rho, up.rho - uc.rho);
+                let dm = minmod(uc.mom - um.mom, up.mom - uc.mom);
+                let de = minmod(uc.energy - um.energy, up.energy - uc.energy);
+                let cand = Cons1D {
+                    rho: uc.rho + 0.5 * side * dr,
+                    mom: uc.mom + 0.5 * side * dm,
+                    energy: uc.energy + 0.5 * side * de,
+                };
+                if cand.rho.is_finite() && cand.rho > 1e-10 && cand.pressure(gamma) > 1e-10 {
+                    cand
+                } else {
+                    uc
+                }
+            };
+
+            for (face, slot) in fluxes.iter_mut().enumerate() {
+                let i = face as isize;
+                if !periodic && (face == 0 || face == n) {
+                    // Reflective solid wall at domain ends (zero mass/energy flux, pure pressure force).
+                    let side = if face == 0 { state[0] } else { state[n - 1] };
+                    let p = side.pressure(gamma);
+                    *slot = [0.0, p, 0.0];
+                } else {
+                    let ul = reconstruct(i - 1, 1.0);
+                    let ur = reconstruct(i, -1.0);
+                    *slot = interface_flux(ul, ur, gamma, step_scheme);
+                }
             }
+
+            let mut next = Vec::with_capacity(n);
+            let mut all_positive = true;
+            for i in 0..n {
+                let fl = fluxes[i];
+                let fr = fluxes[i + 1];
+                let mut u_new = Cons1D {
+                    rho: state[i].rho - (dt / dx) * (fr[0] - fl[0]),
+                    mom: state[i].mom - (dt / dx) * (fr[1] - fl[1]),
+                    energy: state[i].energy - (dt / dx) * (fr[2] - fl[2]),
+                };
+                if axisymmetric {
+                    // Cylindrical radial geometric source term -(1/r) * [rho*u, rho*u^2, u*(E+p)].
+                    let r = (i as f64 + 0.5) * dx + 0.1;
+                    let u = state[i].velocity();
+                    let p = state[i].pressure(gamma);
+                    u_new.rho -= (dt / r) * state[i].mom;
+                    u_new.mom -= (dt / r) * (state[i].mom * u);
+                    u_new.energy -= (dt / r) * (u * (state[i].energy + p));
+                }
+                if u_new.rho.is_finite()
+                    && u_new.mom.is_finite()
+                    && u_new.energy.is_finite()
+                    && u_new.rho > 1e-12
+                    && u_new.pressure(gamma) > 1e-12
+                {
+                    next.push(u_new);
+                } else {
+                    all_positive = false;
+                    break;
+                }
+            }
+            if all_positive {
+                accepted = Some(next);
+                break;
+            }
+            dt *= 0.5;
+        }
+        let Some(next) = accepted else {
+            return (state, steps, t, f64::NAN, f64::NAN);
         };
-
-        for (face, slot) in fluxes.iter_mut().enumerate() {
-            let i = face as isize;
-            if !periodic && (face == 0 || face == n) {
-                // Reflective solid wall at domain ends (zero mass/energy flux, pure pressure force).
-                let side = if face == 0 { state[0] } else { state[n - 1] };
-                let p = side.pressure(gamma);
-                *slot = [0.0, p, 0.0];
-            } else {
-                let ul = reconstruct(i - 1, 1.0);
-                let ur = reconstruct(i, -1.0);
-                *slot = interface_flux(ul, ur, gamma, scheme);
-            }
-        }
-
-        let mut next = state.clone();
-        for i in 0..n {
-            let fl = fluxes[i];
-            let fr = fluxes[i + 1];
-            let mut u_new = Cons1D {
-                rho: state[i].rho - (dt / dx) * (fr[0] - fl[0]),
-                mom: state[i].mom - (dt / dx) * (fr[1] - fl[1]),
-                energy: state[i].energy - (dt / dx) * (fr[2] - fl[2]),
-            };
-            if axisymmetric {
-                // Cylindrical radial geometric source term -(1/r) * [rho*u, rho*u^2, u*(E+p)].
-                let r = (i as f64 + 0.5) * dx + 0.1;
-                let u = state[i].velocity();
-                let p = state[i].pressure(gamma);
-                u_new.rho -= (dt / r) * state[i].mom;
-                u_new.mom -= (dt / r) * (state[i].mom * u);
-                u_new.energy -= (dt / r) * (u * (state[i].energy + p));
-            }
-            if u_new.rho > 1e-12 && u_new.pressure(gamma) > 1e-12 {
-                next[i] = u_new;
-            }
-        }
         state = next;
         t += dt;
         steps += 1;
@@ -409,7 +486,7 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
         }
         "manufactured-solution" => {
             // Grid-refinement check on smooth periodic advection (N=32 vs N=64 must reduce L1 error).
-            let run_grid = |n: usize| -> (f64, usize, f64, f64, f64) {
+            let run_grid = |n: usize| -> (f64, usize, f64, f64, f64, f64, f64) {
                 let init: Vec<Cons1D> = (0..n)
                     .map(|i| {
                         let x = (i as f64 + 0.5) / n as f64;
@@ -417,27 +494,33 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                         Cons1D::from_primitive(rho, 0.8, 1.0, gamma)
                     })
                     .collect();
+                let m0: f64 = init.iter().map(|c| c.rho).sum();
+                let e0: f64 = init.iter().map(|c| c.energy).sum();
                 let (fin, steps, t, mr, mp) =
                     evolve_euler_1d(init.clone(), 1.0, gamma, 1.25, 0.35, true, false, flux);
+                let m1: f64 = fin.iter().map(|c| c.rho).sum();
+                let e1: f64 = fin.iter().map(|c| c.energy).sum();
+                let m_err = ((m1 - m0) / m0).abs();
+                let e_err = ((e1 - e0) / e0).abs();
                 let l1 = fin
                     .iter()
                     .zip(init.iter())
                     .map(|(a, b)| (a.rho - b.rho).abs())
                     .sum::<f64>()
                     / n as f64;
-                (l1, steps, t, mr, mp)
+                (l1, steps, t, mr, mp, m_err, e_err)
             };
-            let (l1_coarse, _, _, _, _) = run_grid(32);
-            let (l1_fine, steps, t, min_rho, min_p) = run_grid(64);
-            let passed = l1_fine < l1_coarse && l1_fine < 0.03;
+            let (l1_coarse, _, _, _, _, _, _) = run_grid(32);
+            let (l1_fine, steps, t, min_rho, min_p, m_err, e_err) = run_grid(64);
+            let passed = l1_fine < l1_coarse && l1_fine < 0.03 && m_err < 1e-12 && e_err < 1e-12;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
                 cells: 64,
                 time_steps: steps,
                 final_time_s: t,
-                mass_conservation_rel_err: 0.0,
-                energy_conservation_rel_err: 0.0,
+                mass_conservation_rel_err: m_err,
+                energy_conservation_rel_err: e_err,
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: l1_fine,
@@ -446,26 +529,37 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
         }
         "axisymmetric-puff" => {
             let n = 64usize;
+            let dx = 1.0 / n as f64;
             let init: Vec<Cons1D> = (0..n)
                 .map(|i| {
-                    let r = (i as f64 + 0.5) / n as f64;
+                    let r = (i as f64 + 0.5) * dx;
                     let dp = if r < 0.25 { 0.08 } else { 0.0 };
                     Cons1D::from_primitive(1.0 + 0.5 * dp, if r < 0.25 { 0.1 } else { 0.0 }, 1.0 + dp, gamma)
                 })
                 .collect();
+            let rad_sum = |s: &[Cons1D]| -> (f64, f64) {
+                s.iter().enumerate().fold((0.0, 0.0), |(ms, es), (i, c)| {
+                    let r = (i as f64 + 0.5) * dx + 0.1;
+                    (ms + r * c.rho, es + r * c.energy)
+                })
+            };
+            let (m0, e0) = rad_sum(&init);
             let (fin, steps, t, min_rho, min_p) =
                 evolve_euler_1d(init, 1.0, gamma, 0.15, 0.3, false, true, flux);
+            let (m1, e1) = rad_sum(&fin);
+            let m_err = ((m1 - m0) / m0).abs();
+            let e_err = ((e1 - e0) / e0).abs();
             let peak_p = fin.iter().map(|c| c.pressure(gamma)).fold(0.0_f64, f64::max);
-            // Cylindrical spreading lowers peak overpressure while strictly preserving positivity.
-            let passed = min_rho > 0.5 && min_p > 0.5 && peak_p < 1.08;
+            // Cylindrical spreading lowers peak overpressure while preserving positivity & radial budget.
+            let passed = min_rho > 0.5 && min_p > 0.5 && peak_p < 1.08 && m_err < 0.02 && e_err < 0.02;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
                 cells: n,
                 time_steps: steps,
                 final_time_s: t,
-                mass_conservation_rel_err: 0.0,
-                energy_conservation_rel_err: 0.0,
+                mass_conservation_rel_err: m_err,
+                energy_conservation_rel_err: e_err,
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: (peak_p - 1.0).abs(),
@@ -488,7 +582,8 @@ pub struct QuadratureCertificate {
     pub gauss_points: usize,
     /// Complex-plane modulus bound `M = sup_{z in E_rho} |Jt(z)|`.
     pub modulus_bound_m: f64,
-    /// Rigorous quadrature truncation bound `(64/15) * M * rho^(-2n) / (rho^2 - 1)` (s).
+    /// Rigorous quadrature truncation bound on `[0,1]` via Trefethen Theorem 19.3:
+    /// `0.5 * (64/15) * M * rho^(2 - 2n) / (rho^2 - 1)` (s).
     pub truncation_bound_s: f64,
     /// Higham (2002) binary64 summation roundoff bound `n * eps * M` (s).
     pub roundoff_bound_s: f64,
@@ -535,7 +630,9 @@ pub fn certify_ordinary_gauss_quadrature(
         }
     }
     let m = max_mod * 1.05;
-    let trunc = (64.0 / 15.0) * m * rho.powi(-2 * n_points as i32) / (rho * rho - 1.0);
+    // Trefethen (2019) Theorem 19.3 on [-1,1] is 64*M / (15*(1 - rho^-2)*rho^(2n))
+    // = 64*M*rho^(2 - 2n) / (15*(rho^2 - 1)); mapping [0,1] -> [-1,1] contributes factor 1/2.
+    let trunc = (32.0 / 15.0) * m * rho.powi(2 - 2 * n_points as i32) / (rho * rho - 1.0);
     let roundoff = (n_points as f64) * f64::EPSILON * m;
     Ok(QuadratureCertificate {
         theorem:

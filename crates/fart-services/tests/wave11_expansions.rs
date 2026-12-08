@@ -9,7 +9,12 @@ use fart_services::expansions::{
 fn wave11_expansion_services_and_g5_consortium_work() {
     assert!(bubble_json(2.0).unwrap().contains("minnaert_frequency_hz"));
     assert!(bubble_json(-1.0).is_err());
-    assert!(chemistry_hazard_json(0.1, 0.0).contains("separation_invariant"));
+    assert!(
+        chemistry_hazard_json(0.1, 0.0)
+            .expect("valid chemistry")
+            .contains("separation_invariant")
+    );
+    assert!(chemistry_hazard_json(-1.0, 0.0).is_err());
     assert!(
         extreme_pack_json("cosmological", 1.0)
             .unwrap()

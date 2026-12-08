@@ -99,9 +99,18 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
         assert_eq!(run_cli(&["config", asset]).0, 0);
     }
 
-    assert!(run_cli(&["update", "check"]).1.contains("tuf-hierarchy"));
-    // Verify with matching SHA-256 or explicit refusal on mismatched meta.
+    assert!(
+        run_cli(&["update", "check"])
+            .1
+            .contains("tuf-structural-anti-rollback")
+    );
+    // Built-in self-check verifies cleanly; invalid metadata is refused.
+    let (cu, ou, _) = run_cli(&["update", "verify"]);
+    assert_eq!(cu, 0, "built-in fart update verify self-check must pass");
+    assert!(ou.contains("\"verified\":true"));
+    assert!(ou.contains("\"cryptographic_signatures_verified\":false"));
     assert_ne!(run_cli(&["update", "verify", "--meta", "{}"]).0, 0);
+    assert_ne!(run_cli(&["update", "verify", "--bogus"]).0, 0);
 
     for bad in [
         vec!["field", "bad"],
@@ -110,16 +119,50 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
         vec!["field", "certify", "--rho", "100"],
         vec!["field", "certify", "--bad"],
         vec!["field", "3d", "--dims", "6,6"],
+        vec!["field", "3d", "--dims", "6,bad,6,6"],
         vec!["field", "3d", "--steps", "0"],
         vec!["field", "3d", "--bad"],
+        vec!["field", "mpi", "--nx", "0"],
+        vec!["field", "mpi", "--nx", "bogus"],
+        vec!["field", "mpi", "--nx", "100000000"],
         vec!["field", "mpi", "--ranks", "1"],
         vec!["field", "mpi", "--bad"],
         vec!["surrogate", "bad"],
         vec!["surrogate", "predict", "--bad"],
         vec!["doctor", "--view", "bad"],
+        vec!["doctor", "--bogus"],
         vec!["config", "bad"],
+        vec!["config", "show", "--extra"],
         vec!["update", "bad"],
+        vec!["update", "check", "--extra"],
     ] {
         assert_ne!(run_cli(&bad).0, 0, "expected failure for {bad:?}");
     }
+}
+
+#[test]
+fn root_help_and_completions_list_every_rust_command_in_parity_tsv() {
+    let parity = std::fs::read_to_string("../../internal/cli/parity.tsv").expect("parity.tsv");
+    let (_, root_help, _) = run_cli(&["--help"]);
+    let (_, bash_comp, _) = run_cli(&["config", "bash"]);
+    let mut checked = 0usize;
+    for line in parity.lines().skip(1) {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() >= 2 && matches!(cols[1], "rust" | "both") {
+            let cmd = cols[0];
+            assert!(
+                root_help.contains(&format!("  {cmd} ")),
+                "root help missing Rust command `{cmd}`"
+            );
+            assert!(
+                bash_comp.contains(cmd),
+                "shell completions missing Rust command `{cmd}`"
+            );
+            checked += 1;
+        }
+    }
+    assert!(
+        checked >= 25,
+        "parity.tsv check must cover all Rust commands, only checked {checked}"
+    );
 }
