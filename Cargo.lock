@@ -49,7 +49,9 @@ dependencies = [
 name = "fart-cli"
 version = "0.8.0-alpha.9"
 dependencies = [
+ "fart-gdext",
  "fart-services",
+ "fart-tui",
  "serde_json",
  "serde_json_canonicalizer",
  "sha2",
@@ -67,6 +69,13 @@ name = "fart-domain"
 version = "0.8.0-alpha.9"
 
 [[package]]
+name = "fart-gdext"
+version = "0.8.0-alpha.9"
+dependencies = [
+ "fart-services",
+]
+
+[[package]]
 name = "fart-services"
 version = "0.8.0-alpha.9"
 dependencies = [
@@ -76,6 +85,13 @@ dependencies = [
  "serde_json",
  "serde_json_canonicalizer",
  "sha2",
+]
+
+[[package]]
+name = "fart-tui"
+version = "0.8.0-alpha.9"
+dependencies = [
+ "fart-services",
 ]
 
 [[package]]

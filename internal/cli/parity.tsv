@@ -26,3 +26,13 @@ symphony	rust	fart symphony ident --format json
 radio	rust	fart radio list
 mcp	rust	fart mcp describe
 a2a	rust	fart a2a card
+artifact	rust	fart artifact grow --preset reference --format json
+card	rust	fart card witness --preset reference --format json
+field	rust	fart field benchmark --name sod-shock-tube --flux hllc
+surrogate	rust	fart surrogate card
+doctor	rust	fart doctor
+config	rust	fart config show
+update	rust	fart update check
+tui	rust	fart tui --scene rp1 --width 100 --height 24
+enclosure	rust	fart enclosure inspect --mode reference
+expand	rust	fart expand pack cosmological --scale 1.0

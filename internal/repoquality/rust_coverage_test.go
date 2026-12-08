@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 func TestRustCoverageRecomputesSourceOnlyThresholds(t *testing.T) {
 	root, files := rustCoverageFixture(t)
+	n := len(rustCoverageCrates)
 	for _, file := range files {
 		rustFileLines(file)["covered"] = 90
 		rustFileLines(file)["percent"] = 0
@@ -21,7 +23,8 @@ func TestRustCoverageRecomputesSourceOnlyThresholds(t *testing.T) {
 		rustCoverageFile("crates/fart-core/tests/integration.rs", 1000000, 0))
 	writeRustCoverage(t, root, files)
 	result, err := CheckRustCoverage(root, coverageOptions{profile: "coverage.json", aggregate: 90, pkg: 80})
-	if err != nil || len(result.Failures) != 0 || !strings.Contains(result.Report, "90.0% (360/400)") {
+	wantAll := fmt.Sprintf("90.0%% (%d/%d)", 90*n, 100*n)
+	if err != nil || len(result.Failures) != 0 || !strings.Contains(result.Report, wantAll) {
 		t.Fatalf("source-only recomputation = %+v, %v", result, err)
 	}
 	for _, crate := range rustCoverageCrates {
@@ -32,7 +35,8 @@ func TestRustCoverageRecomputesSourceOnlyThresholds(t *testing.T) {
 	rustFileLines(files[0])["covered"] = 50
 	writeRustCoverage(t, root, files)
 	result, err = CheckRustCoverage(root, coverageOptions{profile: filepath.Join(root, "coverage.json"), aggregate: 90, pkg: 80})
-	if err != nil || len(result.Failures) != 2 || !strings.Contains(result.Report, "80.0% (320/400)") {
+	wantDrop := fmt.Sprintf("(%d/%d)", 90*n-40, 100*n)
+	if err != nil || len(result.Failures) != 2 || !strings.Contains(result.Report, wantDrop) {
 		t.Fatalf("real below-threshold accounting = %+v, %v", result, err)
 	}
 }

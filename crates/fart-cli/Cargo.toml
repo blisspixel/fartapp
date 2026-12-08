@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 fart-services.workspace = true
+fart-tui.workspace = true
+fart-gdext.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "fart-tui"
+description = "F.A.R.T. Lab 2.0 Terminal Lab htop-style live instrument over fart-services."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+fart-services.workspace = true
+
+[lints]
+workspace = true

@@ -4,11 +4,15 @@ mod catalog;
 mod help;
 mod play;
 mod restriction;
+mod wave10;
+mod wave11;
 mod wave3;
 mod wave4;
 mod wave5;
 mod wave6;
 mod wave7;
+mod wave8;
+mod wave9;
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -107,6 +111,36 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "a2a") {
         return wave7::run_a2a_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "artifact") {
+        return wave8::run_artifact_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "card") {
+        return wave8::run_card_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "field") {
+        return wave9::run_field_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "surrogate") {
+        return wave9::run_surrogate_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "doctor") {
+        return wave9::run_doctor_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "config") {
+        return wave9::run_config_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "update") {
+        return wave9::run_update_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "tui") {
+        return wave10::run_tui_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "enclosure") {
+        return wave11::run_enclosure_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "expand") {
+        return wave11::run_expand_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "reservoir") {
         if args.len() == 2 && matches!(args[1].to_str(), Some("-h" | "--help")) {

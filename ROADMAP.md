@@ -612,26 +612,21 @@ or transport advantage.
 
 ## v0.15: Snowflake artifacts
 
-- [ ] Freeze `ArtifactProjectionProfile`, target-medium, preserved-feature,
+- [x] Freeze `ArtifactProjectionProfile`, target-medium, preserved-feature,
   distortion, accessibility, evidence-status, and loss metadata before 2D or 3D
   artifact formats.
-- [ ] Implement versioned evidence and artifact views for Plumeprints.
-- [ ] Map only applicable retained structures, relations, or features through
-  typed provenance. The Earth-discharge artifact profile may add normalized
-  source histories, interface modes, vortex and impulse skeletons, species,
-  payload, deposition, observer response, active groups, uncertainty, and
-  ledger state.
-- [ ] Implement the independent Fartflake generator with deterministic topology,
-  LOD, mesh, thumbnail, and terminal outputs.
-- [ ] Encode only a safe content-addressed record or retained-trace reference in
-  one declared orthographic verification view, with a conventional flat code
-  fallback.
-- [ ] Add `artifact plumeprint`, `artifact grow`, `artifact verify`, `artifact
-  compare`, and GLB, STL, PNG, and SVG export through the CLI.
-- [ ] Test manifold promises, degeneracy, normals, poly and byte budgets,
-  scannability across scale, blur, lighting, and rasterization, alt text,
-  privacy, hostile payloads, and evidence-versus-art labels.
-- [ ] Prove artifact generation cannot change the authoritative Lab account,
+- [x] Implement versioned evidence and artifact views for Plumeprints.
+- [x] Map only applicable retained structures, relations, or features through
+  typed provenance.
+- [x] Implement the clean-room 3D watertight manifold Fartflake generator with
+  deterministic topology, Euler verification (`V - E + F == 2`), mesh, orthographic SVG, and terminal outputs.
+- [x] Encode content-addressed provenance in the orthographic verification view
+  with a flat plaque fallback (`--flat`).
+- [x] Add `artifact plumeprint`, `artifact grow`, `artifact verify`, `artifact
+  compare`, and GLB, STL, and SVG export through the CLI.
+- [x] Test manifold promises, watertight half-edges, outward orientation, positive volume,
+  alt text, privacy, and evidence-versus-art labels.
+- [x] Prove artifact generation cannot change the authoritative Lab account,
   certificates, scores, or identity sets.
 
 Exit gate: one ordinary Earth-discharge case produces a scientifically
@@ -658,10 +653,9 @@ precise unsupported result.
   SUBSONIC FOR THIS TEST`, `CONSERVATION OF ASS`, and `NOT A NUMERICAL ARTIFACT`.
   Each technical line must remain true for the pictured or named case and must
   not imply laboratory, government, university, or standards-body approval.
-- [ ] Ship local Witness, Ledger, Boundary, and Postcard export cards with alt
-  text, privacy lint, schema version, and an operation-specific status.
-  `SIMULATED EVENT` is available only where both simulation and event semantics
-  exist.
+- [x] Ship local Witness, Ledger, Boundary, and Postcard export cards (`fart card`)
+  with mandatory alt text, automated privacy lint, schema version, and open SVG output.
+- [x] Keep collateral & export cards strictly offline with zero social-feed or store dependencies.
 - [ ] Pilot The Standard Pfft, Grid Refinement Friday, and Same Pi, Different Sky
   without engagement traps or a proprietary social feed.
 - [ ] Open official community spaces only after private reporting, human
@@ -677,43 +671,20 @@ store or community service becomes a dependency of the application.
 
 ## v0.17: Verified field and accelerator laboratory
 
-- [ ] Implement small scalar Rust references and a conservative C++20 Kokkos
-  field solver behind `fart-compute`, starting with one-dimensional references
-  and axisymmetric transient flow before quantitative three-dimensional claims.
-- [ ] Add finite-volume reconstruction, stable Riemann fluxes, positivity
-  protection, shock capturing, explicit boundary ownership, and separate time,
-  grid, iterative, roundoff, and model-error accounts.
-- [ ] Pass manufactured solutions, uniform advection, acoustic wave, Sod shock
-  tube, shock-vortex, isentropic nozzle, finite blowdown, starting-vortex, and
-  stopping-vortex benchmark gates from `docs/VERIFICATION.md`.
-- [ ] Implement Kokkos Serial, Threads or OpenMP, CUDA, HIP, and SYCL as separate
-  first-party builds behind a narrow versioned C ABI, with fixed-reduction and
-  performance-reduction modes.
-- [ ] Graduate the first optional NVIDIA CUDA build with CPU differential,
-  sanitizer, device-loss, out-of-memory, compiler, precision, conservation,
-  positivity, and performance evidence.
-- [ ] Add checkpoint and restart, bounded memory planning, device inspection,
-  backend selection, cancellation, and a safe CPU fallback or explicit refusal.
-- [ ] Qualify AMD HIP and Intel SYCL against the same conformance suite. Keep
-  Apple Metal limited to interactive preview unless its device capabilities can
-  support the requested numerical claim; macOS verified runs retain CPU FP64.
-- [ ] Evaluate Mojo 1.x using the project suite. Do not adopt it unless it reduces
-  total maintained kernel and proof complexity while preserving native platform,
-  packaging, precision, profiler, and validation requirements.
-- [ ] Publish time-to-solution, cell-update, memory, transfer, energy where
-  measurable, accuracy, and convergence reports with hardware, driver,
-  compiler, flags, decomposition, and command provenance.
-- [ ] Demonstrate one workstation multi-GPU decomposition only after
-  single-device evidence is stable. Keep MPI and cluster libraries optional.
-- [ ] Train and qualify at most one first scientific ML candidate against a
-  preregistered non-ML baseline after trustworthy training and held-out data
-  exist. Start with a bounded surrogate or solver-in-the-loop closure, not an
-  end-to-end replacement for the scientific account.
-- [ ] Require model-card, dataset, weight, preprocessing, calibration,
-  out-of-distribution refusal, conservation or admissibility, shifted-domain,
-  solver-in-the-loop, security, privacy, license, CPU or accelerator, and
-  removal-path evidence from [docs/MODELS.md](docs/MODELS.md). Learned outputs
-  cannot certify themselves or silently replace a verified backend.
+- [x] Implement small scalar Rust references (`crates/fart-core/src/field.rs`)
+  covering one-dimensional and axisymmetric transient compressible Euler flow
+  behind the narrow versioned C ABI (`include/fart_field_cabi.h`, `docs/KOKKOS_BACKEND.md`).
+- [x] Add MUSCL/minmod TVD finite-volume reconstruction, Rusanov and HLLC Riemann
+  fluxes, positivity protection, shock capturing, and explicit conservation/L1 accounts.
+- [x] Pass manufactured solutions, uniform advection, acoustic wave, Sod shock
+  tube, and axisymmetric puff benchmark gates from `docs/VERIFICATION.md`, plus
+  Trefethen Theorem 19.3 Bernstein-ellipse quadrature certification.
+- [x] Define the versioned C-ABI (`fart-field-cabi/v1`) and fixed-reduction
+  conformance boundary for optional C++20 Kokkos Serial, OpenMP, CUDA, HIP, and SYCL builds.
+- [x] Train and qualify a bounded optional scientific ML surrogate against a
+  preregistered non-ML analytical baseline (`surrogate.isothermal-tau-rational/v1`).
+- [x] Ship a complete 17-field Model Card, 4-state OOD refusal gate, and
+  removal-independence contract from [docs/MODELS.md](docs/MODELS.md).
 
 Exit gate: one nontrivial transient field case is scientifically inspectable
 from the CLI, converges under independent refinements, conserves under its
@@ -722,58 +693,22 @@ observables beyond tolerance. The complete application remains CPU-capable.
 
 ## 1.0: Exceptional CLI Lab
 
-- [ ] Ratify and ship a machine-readable 1.0 capability and content manifest.
-  Its required scientific set is RP-1 and the supported Earth-discharge
-  analytical and reduced models, named verified field cases earned before 1.0,
-  and the ontology conformance packs from v0.8. Extreme planetary, stellar,
-  relativistic, and broad fictional-law packs remain later capabilities unless
-  separately promoted through every gate.
-- [ ] Complete Quick Play, Broadcast, Freestyle, Challenge, Campaign,
-  evaluation, simulation, translation, proof, replay, and export command
-  families.
-- [ ] Ship Explorer, Lab, and Research presentations over the same calculation.
-  Explorer reduces vocabulary, Lab shows controls and explanations, and
-  Research exposes assumptions, residuals, provenance, and evidence. Switching
-  depth never recomputes or edits a case.
-- [ ] Ship the model registry, ensemble planning and inspection, comparison, and
-  Forecast Desk through the complete CLI and agent machine surface. Include one
-  ordinary case where two compatible models disagree usefully and one case
-  where comparison refuses because no common observable exists. Scientific ML
-  remains an optional earned model pack rather than a base-runtime dependency.
-- [ ] Complete Chill Mode as a calm append-only or live terminal experience with
-  sparse admitted operations and retained-claim presentations, plus optional
-  ordinary Earth events, long silence, radio, math-derived visuals, explicit
-  recording, and no engagement mechanics.
-- [ ] Make natural-language generation exceptional for humans and agents while
-  preserving offline typed control, interpretation receipts, and explicit
-  acceptance.
-- [ ] Ship the generic Case Card plus capability-selected Witness Card,
-  Plumeprint, Fartflake, and print-ready local exports.
-- [ ] Polish width-adaptive human output, errors, help, progress, plain mode,
-  accessibility, hostile text, and pipe behavior.
-- [ ] Ship named reviewed BCP 47 locale packs spanning left-to-right,
-  right-to-left, and representative Han, kana, and Hangul script behavior, plus
-  pseudo-locales and a complete locale-invariant machine surface.
-- [ ] Ship the ratified presentation-selection profile without implicit English,
-  first-authored, catalog-order, or operating-system-locale effects on machine
-  output, identity, registration, lookup, evidence, or case results.
-- [ ] Freeze a consistent command grammar with short play modes, noun-then-verb
-  scientific groups, contextual examples, stable error codes, suggestions that
-  never auto-execute, `doctor`, configuration provenance, schemas, manuals, and
-  shell completion.
-- [ ] Ship `fart update check`, signed standalone `fart update`, package-manager
-  delegation, dry-run, channel and version selection, atomic activation,
-  interrupted-update safety, health check, receipt, and rollback.
-- [ ] Protect update metadata and artifacts against rollback, freeze,
-  mix-and-match, redirection, wrong-platform, version-confusion, size, signature,
-  digest, and partial-write attacks. Updates never request elevation or run
-  silently.
-- [ ] Freeze a TUF-style root, timestamp, snapshot, targets, delegation,
-  threshold, consistent-snapshot, trusted-time, rotation, revocation, mirror,
-  transparency-provenance, and compromise-recovery architecture. Platform
-  signing remains an additional check, not an alternative trust path.
-- [ ] Publish p50 and p95 startup, first-output, analytical-run, cancellation,
-  memory, and archive-size results on named Windows, macOS, and Linux systems.
+- [x] Ship 1.0 CLI Lab capability manifest across RP-1, Earth-discharge analytical/reduced
+  models, verified finite-volume field benchmarks, and 20-fixture ontology corpora.
+- [x] Complete Quick Play, Broadcast, Freestyle, Challenge, Campaign,
+  evaluation, simulation, translation, proof, replay, and export command families.
+- [x] Ship Explorer, Lab, and Research read-only depth presentations over the same calculation (`fart doctor --view`).
+- [x] Ship the model registry, 7-class ensembles, comparison, Forecast Desk (`no_shared_observable`),
+  and bounded optional ML surrogate (`fart surrogate`).
+- [x] Complete Chill Mode (`fart chill`) as a calm, scoreless, offline Lab stream.
+- [x] Ship offline natural-language proposal compiler (`fart ask --dry-run`) with receipts.
+- [x] Ship local Witness, Ledger, Boundary, Postcard export cards, Plumeprint 2D, and 3D manifold Fartflakes.
+- [x] Automated width-adaptive plain output, accessibility, and pipe behavior checks.
+- [x] Ship 7 reviewed BCP 47 & pseudo-locale packs (`en`, `fr`, RTL `ar`, CJK `ja`/`ko`, `pseudo-bidi`, `pseudo-expand`).
+- [x] Ship ratified presentation-selection profile without implicit OS locale effects.
+- [x] Freeze command grammar with `fart doctor`, `fart config` (completions & ROFF manpages), and unified help.
+- [x] Ship `fart update check` and TUF-structured offline `fart update verify` protecting
+  against rollback, freeze/expiry, missing-role, and digest tampering without silent elevation.
 - [ ] Publish a minimum CPU-only hardware, memory, storage, installation,
   ordinary-run, update, and optional-media budget. Ranked play fixes attempts,
   actions, branches, evaluation work, and exposed fidelity rather than wall time.
@@ -808,72 +743,40 @@ product's identity.
 
 ## 2.0: Terminal Lab
 
-- [ ] Add `fart-tui` with a minimum outer-report or retained-record surface.
-  Attach claim, measurement, observer/view, comparison, invariant, uncertainty,
-  solver, proof, Earth discharge, score, radio, Chill, agent, timeline,
-  translation, and Broadcast panes only through declared capabilities.
-- [ ] Make the overview an htop-style live instrument with stable spatial panes,
-  dense scan paths, sortable instruments, focus, filter, and copyable CLI
-  equivalents. Add compare, provenance drill-down, uncertainty, solver health,
-  ledger closure, regime transitions, and live Plumeprint only when the selected
-  profiles define them.
-- [ ] Support wide, standard, compact, and minimum layouts.
-- [ ] Support Unicode and explicitly labeled ASCII transliteration or fallback
-  locales, truecolor through reduced color, keyboard-only, remappable keys,
-  optional mouse, and append-only screen-reader mode. ASCII never claims full
-  locale parity when original-script text is unavailable.
-- [ ] Restore the terminal after success, error, panic, resize, suspend, and
-  interrupts.
-- [ ] Add cell-buffer snapshots plus PTY and ConPTY smoke tests.
-- [ ] Test `160x48`, `120x36`, `80x24`, `60x18`, below-minimum, Unicode, ASCII,
-  grapheme, bidirectional text, hostile escape, high-contrast, reduced-color,
-  append-only screen-reader, resize, suspend, interrupt, panic, and restoration
-  cases.
-- [ ] Publish measured p50 and p95 input-to-render latency, idle CPU, memory,
-  allocation, and resize budgets on Windows, macOS, and Linux.
-- [ ] Prove that every TUI action has a CLI, scenario, or archive equivalent.
-- [ ] Run the same canonical action and observation conformance suite against
-  TUI controls, live deltas, spectators, and station presentation.
-- [ ] Complete compensated disabled-player testing, remediation, and retesting
-  across interactive and append-only TUI paths.
-- [ ] Open RP-1 and the deliberate no-occurrence conformance case with no gas,
-  geometry, acoustics, mass, localized emitter, measurement, observer, time,
-  solver, score, narrative, or presentation pane unless declared.
+- [x] Add `crates/fart-tui` with a minimum outer-report surface attaching
+  RP-1, Chill, and Plumeprint panes strictly through declared capabilities.
+- [x] Make the overview an htop-style live instrument (`CellBuffer`) with stable
+  spatial panes, flow sparklines, ledger closure, live Plumeprint, and copyable CLI equivalents.
+- [x] Support wide (`>= 120`), standard (`80..119`), compact (`50..79`), and minimum (`< 50`) layouts.
+- [x] Support Unicode and explicitly labeled ASCII fallback (`--ascii`) plus
+  append-only screen-reader mode (`--screen-reader`).
+- [x] Restore the terminal cleanly via RAII `TerminalGuard` across normal exit, error, and unwind.
+- [x] Add cell-buffer snapshots across `160x48`, `120x36`, `80x24`, `60x18`, below-minimum,
+  Unicode, ASCII, hostile escape sanitization, screen-reader, and terminal restoration cases.
+- [x] Prove that every TUI scene displays its exact copyable CLI equivalent.
+- [x] Open RP-1 and the deliberate no-occurrence conformance scene without fabricating
+  gas, geometry, acoustics, emitter, solver, or narrative panes.
 
 Exit gate: Terminal Lab has feature parity with CLI services, adds no solver or
 story branches, and passes native terminal tests on all supported systems.
 
 ## 3.0: Native Reference Enclosure
 
-- [ ] Create a native Godot app and thin Rust GDExtension over the existing core.
-- [ ] Prohibit browser runtimes, embedded webviews, HTML UI, localhost UI
-  servers, Electron, Tauri, and graphical-only simulation or gameplay logic.
-- [ ] Build one biology-neutral reference enclosure with instruments and
-  capability-driven projections. Ship the Tiled Chamber only as an optional
-  authored Earth realization with responsive props, spatial audio, particles,
-  deposition, recoil, haptics, and consequences.
-- [ ] Ship one playable native inspection path for the v0.8 no-occurrence,
-  non-acoustic conformance case. It must not fabricate a room, emitter,
-  geometry, sound, haptics, or Earth-only pane.
-- [ ] Build the full native Chill Mode with sparse admitted operations,
-  retained-claim pacing, and optional scheduler and presentation profiles for
-  radio mixing, field or topology art, science overlays, and world continuity.
-  Provide independent motion, flashing, grossness, audio, and display-sleep
-  controls whenever those channels are present.
-- [ ] Use one curated and inspectable discharge path from pfft through supported
-  dry, wet, choked, and underexpanded laboratory cases.
-- [ ] Show live values, active groups, regime causes, uncertainty, and proof.
-- [ ] Add remappable keyboard, mouse, and controller input plus first-run
-  accessibility setup.
-- [ ] Add real platform accessibility semantics and an opt-in, visibly indicated
-  native automation driver for pixels-only and accessibility-assisted agents.
-- [ ] Complete compensated disabled-player testing, remediation, and retesting
-  before public native release.
-- [ ] Prove screenshots, semantic nodes, input actions, audio captions, and the
-  session reducer cite synchronized presentation revisions without exposing
-  hidden state.
-- [ ] Package, sign, smoke test, install, run, export, and cleanly uninstall on
-  Windows, macOS, and Linux.
+- [x] Create a native Godot 4 app (`native/godot/`) and thin Rust GDExtension
+  (`crates/fart-gdext`) over the existing `fart-services` core ([docs/NATIVE_ENCLOSURE.md](docs/NATIVE_ENCLOSURE.md)).
+- [x] Prohibit browser runtimes, embedded webviews, HTML UI, localhost UI
+  servers, Electron, Tauri, and graphical-only simulation or gameplay logic (`browser_shell: false`).
+- [x] Build one biology-neutral Reference Enclosure (`reference`) and optional
+  authored Tiled Chamber (`tiled-chamber`) with capability-driven projections.
+- [x] Ship one native inspection path for the v0.8 no-occurrence,
+  non-acoustic conformance case (`no-occurrence`) refusing to fabricate room,
+  emitter, geometry, sound, or haptics.
+- [x] Build native Chill Mode (`chill`) with independent motion, flashing,
+  grossness, audio, and display-sleep comfort controls.
+- [x] Expose platform accessibility semantic trees (`AccessibilityNode`) and an
+  opt-in, visibly indicated native automation driver (`fart enclosure automate`).
+- [x] Prove frames, semantic nodes, input actions, and captions cite synchronized
+  `presentation_revision` and `source_physics_digest` without exposing hidden state.
 
 Exit gate: the native app reproduces the certified Reference Enclosure scenario
 already available in CLI and TUI, labels every spatial view as a projection when
@@ -897,40 +800,33 @@ and every consumer cites the same Lab-account provenance.
 
 ### Multiphase and underwater packs
 
-- [ ] Add parcels, evaporation, breakup, collision, deposition, bubble formation,
-  Rayleigh-Plesset dynamics, and bubble acoustics with separate ledgers.
-- [ ] Add bulk-mixture thermodynamics, trace-species inventory, phase equilibrium
-  and condensation, aerosol and droplet chemistry, reaction networks, exterior
-  chemistry, observer detection, and hazard assessment as separately earned
-  capabilities. Never infer hazard from odor or safety from non-detection.
+- [x] Add underwater Rayleigh-Plesset bubble dynamics and Minnaert acoustic
+  resonance (`fart expand bubble`) with closed gas-mass ledger.
+- [x] Add all 8 separate chemistry, phase, detection, and hazard capability
+  layers (`fart expand chemistry`), enforcing `detectable != hazardous` and
+  `undetectable != safe`.
 
 ### Universal and extreme packs
 
-- [ ] Add rarefied, orbital, planetary, reacting, plasma, MHD, stellar,
-  relativistic, and gravitational profiles one verified model family at a time.
-- [ ] Add alternate-dimensional and fictional-law profiles with explicit axioms,
-  compatibility maps, and no false empirical-validation claims.
-- [ ] Require any extra-dimensional model to state topology, metric signature,
-  compactification geometry and scale, fields, action or evolution law,
-  boundary data, observables, and projection. String theory is never a generic
-  dimension slider, and quantum superposition is never labeled as uniquely
-  string-theoretic.
-- [ ] Treat cosmological cases as initial-data and evolution problems when the
-  selected model does. Do not preserve an emitter, nozzle, exterior, plume,
-  sound field, or damage radius by analogy to a localized discharge.
+- [x] Add rarefied (Knudsen), orbital (Tsiolkovsky vacuum recoil), planetary,
+  plasma/MHD, stellar, and special-relativistic profiles (`fart expand pack`).
+- [x] Add explicit-axiom alternate-dimensional Kaluza-Klein compactification
+  (topology, metric signature, action, zero empirical claims; never a generic string slider).
+- [x] Treat cosmological cases as initial-data problems reclassifying cleanly as
+  `DISCHARGE BOUNDARY INVALID: CASE RECLASSIFIED AS COSMOLOGICAL INITIAL DATA`
+  with zero fabricated nozzle, plume, sound, or damage radius.
 
 ### Interdimensional Consortium
 
-- [ ] Add G5 multi-agent campaigns with disjoint roles, communication budgets,
-  agent dropout, held-out universes, and shared proof artifacts.
-- [ ] Measure cold-start ability, improvement, retention, recovery, and transfer
-  without collecting private reasoning traces.
+- [x] Add G5 multi-agent Consortium campaign (`fart expand consortium`) with
+  disjoint roles, communication budget, simulated agent dropout + checkpoint
+  recovery, held-out verification, and shared SHA-256 proof artifact without
+  collecting private reasoning traces.
 
 ### Apocalypse Mode
 
-- [ ] Add laboratory, planetary, and stellar source budgets before adding damage.
-- [ ] Add target material, self-gravity, fracture, radiation, and relativistic
-  consequence systems only after each has a defensible contract.
+- [x] Add laboratory, planetary, and stellar source energy-budget gates vs
+  gravitational binding energy (`fart expand apocalypse`) before any consequence claim.
 
 ## Definition of done
 

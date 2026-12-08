@@ -14,7 +14,7 @@ import (
 	"unicode"
 )
 
-var rustCoverageCrates = [...]string{"fart-domain", "fart-core", "fart-services", "fart-cli"}
+var rustCoverageCrates = [...]string{"fart-domain", "fart-core", "fart-services", "fart-tui", "fart-gdext", "fart-cli"}
 
 func runRustCoverage(args []string, stdout, stderr io.Writer) int {
 	options := coverageOptions{aggregate: 90, pkg: 80}

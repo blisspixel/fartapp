@@ -357,6 +357,90 @@ Usage:
                 [--challenge G0|G1|G2|G3|G4|c-sharp-correspondence] [--overpressure pa]
 ";
 
+pub(super) const ARTIFACT: &str = "\
+Plumeprint 2D and clean-room 3D manifold Fartflake artifacts
+
+Usage:
+  fart artifact plumeprint [--preset name] [--format text|json|svg] [--output path] [--force]
+  fart artifact grow [--preset name] [--flat] [--format json|svg|stl|glb] [--output path] [--force]
+  fart artifact verify [--preset name] [--flat] [--format json|svg|stl|glb]
+  fart artifact compare [--preset a] [--other b]
+";
+
+pub(super) const CARD: &str = "\
+Privacy-linted local export cards (Witness, Ledger, Boundary, Postcard)
+
+Usage:
+  fart card <witness|ledger|boundary|postcard> [--preset name]
+            [--format text|json|svg] [--output path] [--force]
+";
+
+pub(super) const FIELD: &str = "\
+Verified conservative finite-volume field solver and quadrature certificates
+
+Usage:
+  fart field benchmark [--name sod-shock-tube|uniform-advection|acoustic-wave|manufactured-solution|axisymmetric-puff] [--flux hllc|rusanov]
+  fart field certify [--rho 15] [--points 7]
+  fart field abi
+";
+
+pub(super) const SURROGATE: &str = "\
+Bounded optional scientific ML surrogate (17-field card + 4-state OOD gate)
+
+Usage:
+  fart surrogate card
+  fart surrogate predict [--pi 0.95] [--gamma 1.4]
+";
+
+pub(super) const DOCTOR: &str = "\
+Offline Lab self-diagnosis and Explorer/Lab/Research depth views
+
+Usage:
+  fart doctor
+  fart doctor --view explorer|lab|research
+";
+
+pub(super) const CONFIG: &str = "\
+Configuration provenance, shell completions, and ROFF manpage
+
+Usage:
+  fart config <show|bash|zsh|fish|powershell|manpage>
+";
+
+pub(super) const UPDATE: &str = "\
+TUF-structured offline update check and anti-rollback verifier
+
+Usage:
+  fart update check
+  fart update verify [--meta <tuf.json>]
+";
+
+pub(super) const TUI: &str = "\
+2.0 Terminal Lab htop-style live instrument (fart-tui)
+
+Usage:
+  fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
+           [--height 8..120] [--ascii] [--screen-reader]
+";
+
+pub(super) const ENCLOSURE: &str = "\
+3.0 Native Reference Enclosure bridge (Godot 4 + fart-gdext)
+
+Usage:
+  fart enclosure <inspect|automate> [--mode reference|tiled-chamber|no-occurrence|chill]
+";
+
+pub(super) const EXPAND: &str = "\
+Post-3.0 expansion packs (multiphase, extreme regimes, G5 consortium, Apocalypse)
+
+Usage:
+  fart expand bubble [--radius-mm 2.0]
+  fart expand chemistry [--odor-ppm 0.05] [--hazard-ppm 0.0]
+  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|relativistic|alternate-dimensional|cosmological> [--scale 1.0]
+  fart expand consortium
+  fart expand apocalypse <laboratory|planetary|stellar> [--energy-j 1.0]
+";
+
 pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
     let words: Vec<_> = args.iter().map(|arg| arg.to_str()).collect();
     match words.as_slice() {
@@ -385,6 +469,16 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("radio")] | [Some("radio"), _] => Some(RADIO),
         [Some("mcp")] | [Some("mcp"), _] => Some(MCP),
         [Some("a2a")] | [Some("a2a"), _] => Some(A2A),
+        [Some("artifact")] | [Some("artifact"), _] => Some(ARTIFACT),
+        [Some("card")] | [Some("card"), _] => Some(CARD),
+        [Some("field")] | [Some("field"), _] => Some(FIELD),
+        [Some("surrogate")] | [Some("surrogate"), _] => Some(SURROGATE),
+        [Some("doctor")] => Some(DOCTOR),
+        [Some("config")] | [Some("config"), _] => Some(CONFIG),
+        [Some("update")] | [Some("update"), _] => Some(UPDATE),
+        [Some("tui")] => Some(TUI),
+        [Some("enclosure")] | [Some("enclosure"), _] => Some(ENCLOSURE),
+        [Some("expand")] | [Some("expand"), _] => Some(EXPAND),
         [Some("play")] => Some(PLAY),
         [Some("play"), Some("run")] => Some(PLAY_RUN),
         [Some("play"), Some("replay")] => Some(PLAY_REPLAY),

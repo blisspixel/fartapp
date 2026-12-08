@@ -15,6 +15,8 @@ use numeric::{product_over, sum_products_over};
 pub mod acoustics;
 pub mod blowdown;
 pub mod diagnostics;
+pub mod expansions;
+pub mod field;
 pub mod prng;
 pub mod restriction;
 pub mod rp1;
