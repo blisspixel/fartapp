@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fartapp.local/schemas/catalog-registration.v1.schema.json",
+  "title": "Presentation-Free Catalog Registration Profile (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "authority_id",
+    "snapshot_id",
+    "closure_witness",
+    "entries"
+  ],
+  "properties": {
+    "schema": { "const": "fart.catalog-registration/v1" },
+    "authority_id": { "type": "string", "minLength": 1 },
+    "snapshot_id": { "type": "string", "minLength": 1 },
+    "closure_witness": {
+      "type": "object",
+      "required": ["sealed", "digest_sha256"],
+      "properties": {
+        "sealed": { "type": "boolean" },
+        "digest_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["law_id", "version", "status"],
+        "properties": {
+          "law_id": { "type": "string" },
+          "version": { "type": "string" },
+          "status": { "enum": ["registered", "not_registered", "unresolved_authority", "ambiguous_authority", "attribution_mismatch"] }
+        }
+      }
+    }
+  }
+}

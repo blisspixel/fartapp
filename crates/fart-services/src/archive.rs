@@ -290,6 +290,22 @@ impl FartArchive {
         let root = doc
             .as_object()
             .ok_or(ArchiveError::InvalidSchema("root_not_object"))?;
+        for k in root.keys() {
+            if !matches!(
+                k.as_str(),
+                "schema"
+                    | "archive_digest"
+                    | "recording_policy"
+                    | "actor_role"
+                    | "privacy_safe"
+                    | "lineage"
+                    | "claims"
+                    | "manifest_sha256"
+                    | "members"
+            ) {
+                return Err(ArchiveError::InvalidSchema("unknown_root_field"));
+            }
+        }
         if root.get("schema").and_then(Value::as_str) != Some(ARCHIVE_SCHEMA) {
             return Err(ArchiveError::InvalidSchema("unsupported_archive_schema"));
         }
@@ -311,28 +327,34 @@ impl FartArchive {
             .get("lineage")
             .and_then(Value::as_object)
             .ok_or(ArchiveError::InvalidSchema("missing_lineage"))?;
+        for k in lin_obj.keys() {
+            if !matches!(
+                k.as_str(),
+                "record_id"
+                    | "occurrence_id"
+                    | "trace_id"
+                    | "parent_record_id"
+                    | "reenactment_of"
+                    | "journal_order_is_software_only"
+            ) {
+                return Err(ArchiveError::InvalidSchema("unknown_lineage_field"));
+            }
+        }
+        let opt_str = |k: &str| match lin_obj.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(ArchiveError::InvalidSchema("invalid_lineage_field_type")),
+        };
         let lineage = ArchiveLineage {
             record_id: lin_obj
                 .get("record_id")
                 .and_then(Value::as_str)
                 .ok_or(ArchiveError::InvalidSchema("missing_record_id"))?
                 .to_owned(),
-            occurrence_id: lin_obj
-                .get("occurrence_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            trace_id: lin_obj
-                .get("trace_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            parent_record_id: lin_obj
-                .get("parent_record_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            reenactment_of: lin_obj
-                .get("reenactment_of")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            occurrence_id: opt_str("occurrence_id")?,
+            trace_id: opt_str("trace_id")?,
+            parent_record_id: opt_str("parent_record_id")?,
+            reenactment_of: opt_str("reenactment_of")?,
             journal_order_is_software_only: lin_obj
                 .get("journal_order_is_software_only")
                 .and_then(Value::as_bool)
@@ -347,6 +369,19 @@ impl FartArchive {
             .get("claims")
             .and_then(Value::as_object)
             .ok_or(ArchiveError::InvalidSchema("missing_claims"))?;
+        for k in claims_obj.keys() {
+            if !matches!(
+                k.as_str(),
+                "replayable"
+                    | "internally_consistent"
+                    | "code_verified"
+                    | "solution_verified"
+                    | "empirically_validated"
+                    | "fictional_law_consistent"
+            ) {
+                return Err(ArchiveError::InvalidSchema("unknown_claims_field"));
+            }
+        }
         let req_bool = |k: &str| {
             claims_obj
                 .get(k)

@@ -6,8 +6,10 @@
 //! caption, accessibility node, and automation action cites the synchronized
 //! `presentation_revision` and authoritative `physics_audio_digest`.
 
+use fart_services::agent_play::{GeneralizedPlayService, PlayRole};
+use fart_services::ensemble::run_freestyle;
 use fart_services::quick::{AcousticPreset, QuickRunRequest, run_quick};
-use fart_services::worlds::{Seed256, run_chill_stream};
+use fart_services::worlds::{Seed256, run_broadcast, run_chill_stream};
 
 /// Native Reference Enclosure scene mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +23,12 @@ pub enum EnclosureMode {
     NoOccurrenceConformance,
     /// Full native Chill Mode with independent motion/flashing/grossness/audio/sleep controls.
     NativeChill,
+    /// Native Broadcast stage presenting seeded `.fartshow` episodes, characters, and translation cards.
+    NativeBroadcast,
+    /// Native Freestyle sweep and Wind Tunnel workbench in the enclosure.
+    NativeFreestyle,
+    /// Native Campaign stage presenting G0–G4 and `C-Sharp Correspondence` replay exhibits.
+    NativeCampaign,
 }
 
 impl EnclosureMode {
@@ -31,6 +39,9 @@ impl EnclosureMode {
             "tiled-chamber" => Some(Self::TiledChamber),
             "no-occurrence" => Some(Self::NoOccurrenceConformance),
             "chill" => Some(Self::NativeChill),
+            "broadcast" | "native-broadcast" => Some(Self::NativeBroadcast),
+            "freestyle" | "native-freestyle" => Some(Self::NativeFreestyle),
+            "campaign" | "native-campaign" => Some(Self::NativeCampaign),
             _ => None,
         }
     }
@@ -42,8 +53,30 @@ impl EnclosureMode {
             Self::TiledChamber => "tiled-chamber",
             Self::NoOccurrenceConformance => "no-occurrence-conformance",
             Self::NativeChill => "native-chill",
+            Self::NativeBroadcast => "native-broadcast",
+            Self::NativeFreestyle => "native-freestyle",
+            Self::NativeCampaign => "native-campaign",
         }
     }
+}
+
+/// Optional spatial staging, character, translation card, callback, and replay
+/// exhibit references — strictly read-only projections of `fart-services`
+/// outputs (never native-only narrative truth).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StagingDescriptor {
+    /// Spatial staging zone (`"studio-desk"`, `"wind-tunnel-bench"`, `"correspondence-exhibit"`).
+    pub spatial_stage: String,
+    /// Character cue identifier bound to `fart-services` storylet / challenge metadata.
+    pub character_cue: String,
+    /// Translation card provenance reference (`locale` / `pi-group` projection).
+    pub translation_card_ref: String,
+    /// Callback identifier linking back to an authoritative prior record or digest.
+    pub callback_ref: String,
+    /// Replay exhibit reference citing the canonical archive/evaluation receipt.
+    pub replay_exhibit_ref: String,
+    /// Always `false`: native scene never introduces unbacked narrative truth.
+    pub native_only_narrative_truth: bool,
 }
 
 /// Independent Chill & accessibility channel controls (never alter physics).
@@ -119,6 +152,9 @@ pub struct EnclosureFrame {
     pub accessibility_tree: Vec<AccessibilityNode>,
     /// True when the opt-in automation driver is visibly indicated as active.
     pub automation_indicator_visible: bool,
+    /// Optional spatial staging, characters, translation cards, callbacks, and
+    /// replay exhibit references (present for Broadcast, Freestyle, and Campaign).
+    pub staging: Option<StagingDescriptor>,
 }
 
 /// Stateful thin GDExtension controller binding Godot 4 scenes directly to `fart-services`.
@@ -181,6 +217,7 @@ impl NativeEnclosureBridge {
                     value: format!("rev={rev}; zero fabricated spatial or acoustic panes"),
                 }],
                 automation_indicator_visible: self.automation_enabled,
+                staging: None,
             }),
             EnclosureMode::NativeChill => {
                 let stream = run_chill_stream(Seed256::from_u64(4004 + rev), 2, "en")?;
@@ -200,6 +237,106 @@ impl NativeEnclosureBridge {
                         value: format!("rev={rev} reduced_motion={} sleep_ok={}", self.controls.reduced_motion, self.controls.allow_display_sleep),
                     }],
                     automation_indicator_visible: self.automation_enabled,
+                    staging: None,
+                })
+            }
+            EnclosureMode::NativeBroadcast => {
+                let ep = run_broadcast(Seed256::from_u64(7007 + rev), rev, "en")?;
+                Ok(EnclosureFrame {
+                    mode: self.mode,
+                    presentation_revision: rev,
+                    source_physics_digest: Some(ep.case_result_digest.clone()),
+                    spatial_room_active: true,
+                    audio_active: !self.controls.audio_muted && !ep.world.is_vacuum,
+                    projection_label: "Native Broadcast projection of authoritative fart.show/v1 episode (no native-only truth)".to_owned(),
+                    captions: vec![format!("[rev {rev}] {} — {}", ep.banner, ep.caption)],
+                    accessibility_tree: vec![
+                        AccessibilityNode {
+                            id: "broadcast.stage".into(),
+                            role: "region".into(),
+                            label: "Native Broadcast Studio".into(),
+                            value: format!("storylet={} locale={}", ep.world.storylet_id, ep.locale),
+                        },
+                        AccessibilityNode {
+                            id: "broadcast.translation_card".into(),
+                            role: "status".into(),
+                            label: "Translation Card".into(),
+                            value: format!("law={} direction={}", ep.world.law_context, ep.direction),
+                        },
+                    ],
+                    automation_indicator_visible: self.automation_enabled,
+                    staging: Some(StagingDescriptor {
+                        spatial_stage: "studio-desk".into(),
+                        character_cue: format!("narrator:{}", ep.world.storylet_id),
+                        translation_card_ref: format!("locale:{}:{}", ep.locale, ep.direction),
+                        callback_ref: format!("record:{}", &ep.record_identity_digest[..12]),
+                        replay_exhibit_ref: format!("fartshow:{}", &ep.case_result_digest[..12]),
+                        native_only_narrative_truth: false,
+                    }),
+                })
+            }
+            EnclosureMode::NativeFreestyle => {
+                let fs = run_freestyle("wind-tunnel", 2)?;
+                let passed = fs.challenge_passed.unwrap_or(false);
+                Ok(EnclosureFrame {
+                    mode: self.mode,
+                    presentation_revision: rev,
+                    source_physics_digest: Some(format!("freestyle:{}:pts={}", fs.mode, fs.points.len())),
+                    spatial_room_active: true,
+                    audio_active: !self.controls.audio_muted,
+                    projection_label: "Native Freestyle Wind Tunnel projection bound to fart.freestyle/v1 sweep".to_owned(),
+                    captions: vec![format!("[rev {rev}] {} (passed={passed})", fs.note)],
+                    accessibility_tree: vec![AccessibilityNode {
+                        id: "freestyle.bench".into(),
+                        role: "region".into(),
+                        label: "Freestyle Wind Tunnel Workbench".into(),
+                        value: format!("points={} passed={passed}", fs.points.len()),
+                    }],
+                    automation_indicator_visible: self.automation_enabled,
+                    staging: Some(StagingDescriptor {
+                        spatial_stage: "wind-tunnel-bench".into(),
+                        character_cue: "bench-instrument:manometer".into(),
+                        translation_card_ref: "pi-group:pressure-ratio-choking".into(),
+                        callback_ref: "reference:ref:rp1:v1".into(),
+                        replay_exhibit_ref: format!("freestyle:wind-tunnel:rev{rev}"),
+                        native_only_narrative_truth: false,
+                    }),
+                })
+            }
+            EnclosureMode::NativeCampaign => {
+                let mut svc = GeneralizedPlayService::new("native-campaign", "c-sharp-correspondence")?;
+                let h = svc.issue_handle(PlayRole::Challenger, 10);
+                svc.commit_overpressure(&h.token, "k1", 1_850.0)
+                    .map_err(|e| e.to_owned())?;
+                let eval = svc
+                    .evaluate_challenge(&h.token, "t1")
+                    .map_err(|e| e.to_owned())?;
+                Ok(EnclosureFrame {
+                    mode: self.mode,
+                    presentation_revision: rev,
+                    source_physics_digest: Some(eval.evaluation_signature.clone()),
+                    spatial_room_active: true,
+                    audio_active: !self.controls.audio_muted,
+                    projection_label: "Native Campaign projection citing signed GeneralizedPlayService evaluation (no native-only truth)".to_owned(),
+                    captions: vec![format!(
+                        "[rev {rev}] C-Sharp Correspondence passed={} band={}",
+                        eval.passed, eval.relative_error_band
+                    )],
+                    accessibility_tree: vec![AccessibilityNode {
+                        id: "campaign.exhibit".into(),
+                        role: "region".into(),
+                        label: "C-Sharp Correspondence Replay Exhibit".into(),
+                        value: format!("passed={} sig={}", eval.passed, &eval.evaluation_signature[..12]),
+                    }],
+                    automation_indicator_visible: self.automation_enabled,
+                    staging: Some(StagingDescriptor {
+                        spatial_stage: "correspondence-exhibit".into(),
+                        character_cue: "archivist:c-sharp-correspondence".into(),
+                        translation_card_ref: "pi-group:acoustic-harmonic-correspondence".into(),
+                        callback_ref: "campaign:G0..G4".into(),
+                        replay_exhibit_ref: format!("eval:{}", &eval.evaluation_signature[..12]),
+                        native_only_narrative_truth: false,
+                    }),
                 })
             }
             EnclosureMode::ReferenceEnclosure | EnclosureMode::TiledChamber => {
@@ -245,6 +382,7 @@ impl NativeEnclosureBridge {
                         },
                     ],
                     automation_indicator_visible: self.automation_enabled,
+                    staging: None,
                 })
             }
         }
@@ -257,8 +395,20 @@ impl NativeEnclosureBridge {
             .as_deref()
             .map(|d| format!("\"{d}\""))
             .unwrap_or_else(|| "null".to_owned());
+        let staging_json = match &frame.staging {
+            Some(s) => format!(
+                "{{\"spatial_stage\":\"{}\",\"character_cue\":\"{}\",\"translation_card_ref\":\"{}\",\"callback_ref\":\"{}\",\"replay_exhibit_ref\":\"{}\",\"native_only_narrative_truth\":{}}}",
+                s.spatial_stage,
+                s.character_cue,
+                s.translation_card_ref,
+                s.callback_ref,
+                s.replay_exhibit_ref,
+                s.native_only_narrative_truth
+            ),
+            None => "null".to_owned(),
+        };
         format!(
-            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":\"{}\",\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"projection_label\":\"{}\"}}",
+            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":\"{}\",\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"staging\":{},\"projection_label\":\"{}\"}}",
             frame.mode.as_str(),
             frame.presentation_revision,
             digest,
@@ -266,6 +416,7 @@ impl NativeEnclosureBridge {
             frame.audio_active,
             frame.automation_indicator_visible,
             frame.accessibility_tree.len(),
+            staging_json,
             frame.projection_label
         )
     }

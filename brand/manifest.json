@@ -1,0 +1,64 @@
+{
+  "schema": "fart.brand-manifest/v1",
+  "core_marks_license": "Apache-2.0",
+  "community_kit_license": "CC0-1.0",
+  "offline_only": true,
+  "assets": [
+    {
+      "id": "mark.open-isobar.primary",
+      "category": "core_mark",
+      "path": "brand/source/open-isobar-candidate.svg",
+      "license": "Apache-2.0",
+      "targets": ["readme", "print", "dark", "light"]
+    },
+    {
+      "id": "mark.open-isobar.icon",
+      "category": "core_mark_variant",
+      "path": "brand/variants/open-isobar-icon.svg",
+      "license": "Apache-2.0",
+      "targets": ["icon", "terminal", "enamel"]
+    },
+    {
+      "id": "mark.open-isobar.mono",
+      "category": "core_mark_variant",
+      "path": "brand/variants/open-isobar-mono.svg",
+      "license": "Apache-2.0",
+      "targets": ["one-bit", "embroidery", "engraving", "vinyl"]
+    },
+    {
+      "id": "mark.open-isobar.high-contrast",
+      "category": "core_mark_variant",
+      "path": "brand/variants/open-isobar-high-contrast.svg",
+      "license": "Apache-2.0",
+      "targets": ["high-contrast", "accessibility"]
+    },
+    {
+      "id": "kit.unofficial-badge",
+      "category": "community_kit",
+      "path": "brand/community-kit/unofficial-field-observation-badge.svg",
+      "license": "CC0-1.0",
+      "state_bound_line": "UNOFFICIAL FIELD OBSERVATION"
+    },
+    {
+      "id": "kit.sticker.subsonic",
+      "category": "community_kit",
+      "path": "brand/community-kit/keep-it-subsonic-sticker.svg",
+      "license": "CC0-1.0",
+      "state_bound_line": "KEEP IT SUBSONIC FOR THIS TEST"
+    },
+    {
+      "id": "kit.card.conservation",
+      "category": "community_kit",
+      "path": "brand/community-kit/conservation-of-ass-card.svg",
+      "license": "CC0-1.0",
+      "state_bound_line": "CONSERVATION OF ASS"
+    },
+    {
+      "id": "kit.poster.not-artifact",
+      "category": "community_kit",
+      "path": "brand/community-kit/not-a-numerical-artifact-poster.svg",
+      "license": "CC0-1.0",
+      "state_bound_line": "NOT A NUMERICAL ARTIFACT"
+    }
+  ]
+}

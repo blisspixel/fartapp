@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fartapp.local/schemas/play-session.v1.schema.json",
+  "title": "Generalized PlayService & Agent Protocol Schema (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "session_id",
+    "role",
+    "revision",
+    "knowledge_policy",
+    "journal_digest"
+  ],
+  "properties": {
+    "schema": { "const": "fart.play-session/v1" },
+    "session_id": { "type": "string", "minLength": 1 },
+    "role": { "enum": ["operator", "challenger", "spectator"] },
+    "revision": { "type": "integer", "minimum": 0 },
+    "knowledge_policy": { "enum": ["public-only", "hidden-ground-truth-protected"] },
+    "journal_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "measurement_interaction_occurred": { "type": "boolean" }
+  }
+}

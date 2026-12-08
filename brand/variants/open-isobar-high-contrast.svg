@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Open Isobar high-contrast optical variant">
+  <rect width="64" height="64" fill="#000000"/>
+  <path d="M10 42 C18 16, 46 16, 54 42" fill="none" stroke="#ffff00" stroke-width="7" stroke-linecap="round"/>
+  <circle cx="32" cy="42" r="6" fill="#ffffff"/>
+</svg>

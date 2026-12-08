@@ -1,0 +1,20 @@
+{
+  "schema": "fart.scenario-probe/v0alpha1",
+  "scope": {
+    "id": "scope.no-implicit-bridge",
+    "label": "Multi-context probe refusing implicit bridge synthesis"
+  },
+  "contexts": [
+    {
+      "id": "earth.continuum.si",
+      "version": "v0alpha1"
+    },
+    {
+      "id": "conformance.relation.atemporal",
+      "version": "v0alpha1"
+    }
+  ],
+  "capabilities": [
+    "bridge.cross-law"
+  ]
+}

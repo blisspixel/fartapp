@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fartapp.local/schemas/agent-mcp-a2a.v1.schema.json",
+  "title": "MCP 2026-07-28 and A2A 1.0 Compatibility Contract Schema (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "mcp_protocol_version",
+    "a2a_protocol_version",
+    "hidden_ground_truth_protected",
+    "offline_cli_parity"
+  ],
+  "properties": {
+    "schema": { "const": "fart.agent-protocols/v1" },
+    "mcp_protocol_version": { "const": "2026-07-28" },
+    "a2a_protocol_version": { "const": "1.0" },
+    "hidden_ground_truth_protected": { "const": true },
+    "offline_cli_parity": { "const": true }
+  }
+}

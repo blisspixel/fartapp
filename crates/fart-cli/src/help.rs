@@ -382,6 +382,8 @@ Usage:
   fart field benchmark [--name sod-shock-tube|uniform-advection|acoustic-wave|manufactured-solution|axisymmetric-puff] [--flux hllc|rusanov]
   fart field certify [--rho 15] [--points 7]
   fart field abi
+  fart field 3d [--dims nx,ny,nz] [--steps 4]
+  fart field mpi [--nx 16] [--ranks 4] [--steps 6]
 ";
 
 pub(super) const SURROGATE: &str = "\
@@ -427,7 +429,7 @@ pub(super) const ENCLOSURE: &str = "\
 3.0 Native Reference Enclosure bridge (Godot 4 + fart-gdext)
 
 Usage:
-  fart enclosure <inspect|automate> [--mode reference|tiled-chamber|no-occurrence|chill]
+  fart enclosure <inspect|automate> [--mode reference|tiled-chamber|no-occurrence|chill|broadcast|freestyle|campaign]
 ";
 
 pub(super) const EXPAND: &str = "\

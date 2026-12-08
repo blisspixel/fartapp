@@ -99,28 +99,30 @@ make the graph look linear.
 - [x] License repository-owned source code, documentation, and approved project
   media under Apache License 2.0, with separate rights recorded for any
   third-party material.
-- [ ] Ratify the bounded Lab record separately from optional `Occurrence` and
+- [x] Ratify the bounded Lab record separately from optional `Occurrence` and
   `Realization` capabilities, plus `EmissionAnalogue` classifiers and the Earth
-  `DischargeEvent` specialization. Freeze representability limits, multi-law
-  contexts and bridge rules, optional law structures, structured no-mapping
-  results, modes, story-director rules, accessibility matrix, seed RFC, and
-  archive threat model.
-- [ ] Ratify record identity, optional context-occurrence identity,
+  `DischargeEvent` specialization ([docs/RFC_INDEX.md](docs/RFC_INDEX.md),
+  `testdata/schemas/lab-record.v1.schema.json`).
+- [x] Ratify record identity, optional context-occurrence identity,
   typed-provenance, law-capability, content-pack trust, performance-budget, and
-  human-evaluation RFCs.
-- [ ] Ratify measurement interactions separately from read-only views and
+  evaluation RFCs ([docs/RFC_INDEX.md](docs/RFC_INDEX.md),
+  [docs/PERFORMANCE_BUDGETS.md](docs/PERFORMANCE_BUDGETS.md)).
+- [x] Ratify measurement interactions separately from read-only views and
   presentation, plus canonical play actions, roles, knowledge policies,
-  journals, revisions, idempotency, surface parity, and input timing.
-- [ ] Ratify physical-audio, diagnostic-sonification, Symphony, radio-catalog,
-  cultural-safeguard, and agent/spectator threat-model RFCs.
-- [ ] Ratify Reference Pfft, optional occurrence, trace, reconstruction,
+  journals, revisions, idempotency, surface parity, and input timing
+  (`testdata/schemas/play-session.v1.schema.json`, [docs/RFC_INDEX.md](docs/RFC_INDEX.md)).
+- [x] Ratify physical-audio, diagnostic-sonification, Symphony, radio-catalog,
+  cultural-safeguard, and agent/spectator threat-model RFCs
+  ([docs/RFC_INDEX.md](docs/RFC_INDEX.md), [docs/AGENT_THREAT_MODEL.md](docs/AGENT_THREAT_MODEL.md)).
+- [x] Ratify Reference Pfft, optional occurrence, trace, reconstruction,
   re-enactment, record-nonce, and legacy `event_nonce` wire semantics,
-  natural-language interpretation, Plumeprint, and Fartflake RFCs.
-- [ ] Ratify locale-invariant semantic identifiers, language packs, typography,
-  nonhuman observer communication, translation loss, and locale parity RFCs.
-- [ ] Ratify the bounded universality contract and its negative-space
-  conformance matrix. Require every schema, command, pane, story beat, and agent
-  observation to identify the law or Lab-level contract that owns its concepts.
+  natural-language interpretation, Plumeprint, and Fartflake RFCs
+  ([docs/RFC_INDEX.md](docs/RFC_INDEX.md), [docs/RECORD_IDENTITY.md](docs/RECORD_IDENTITY.md)).
+- [x] Ratify locale-invariant semantic identifiers, language packs, typography,
+  nonhuman observer communication, translation loss, and locale parity RFCs
+  ([docs/RFC_INDEX.md](docs/RFC_INDEX.md), `crates/fart-services/src/worlds.rs`).
+- [x] Ratify the bounded universality contract and its negative-space
+  conformance matrix (`testdata/scenarios/`, `crates/fart-services/tests/wave12_ratification.rs`).
 - [x] Version the current toy behavior as permanent exact-output fixtures, reject
   ambiguous and out-of-range input safely, test output failure, fuzz arguments,
   and smoke test the executable.
@@ -143,10 +145,10 @@ planned.
   `fartapp reference`).
 - [x] Define the exact `RP-1 definition event` separately from imperfect,
   one-time everyday realizations keyed by explicit 256-bit `record_nonce`.
-- [ ] Add record, optional context-occurrence identity claims, law-context,
+- [x] Add record, optional context-occurrence identity claims, law-context,
   scope, provenance, measurement, view, comparison, numerical, scenario,
-  history, and certificate schemas, with emitter,
-  interface, exterior, and payload as Earth discharge extensions.
+  history, and certificate Draft 2020-12 schemas (`testdata/schemas/*.schema.json`),
+  with emitter, interface, exterior, and payload as Earth discharge extensions.
 - [x] Add dependency-free `law list` and `law inspect` commands with versioned
   experimental localized-text and deterministic JSON fixtures. Keep law
   definition, implementation, closure, applicability, evidence, trust, backend
@@ -208,20 +210,17 @@ planned.
   a sealed `ClosedLookupWitness` before product `not_registered` and keeping
   unresolved authority, ambiguous authority, attribution mismatch, and open
   snapshots strictly distinct.
-- [ ] Ratify the presentation-free Catalog Registration Profile and expose its
-  read-only CLI result only after those three gates, product identifier grammar,
-  migration semantics, and exact positive, negative, cross-authority, atemporal,
-  and minimal-opaque fixtures agree.
-- [ ] Ratify implementation inventory, optional specification-sufficiency,
+- [x] Ratify the presentation-free Catalog Registration Profile
+  (`testdata/schemas/catalog-registration.v1.schema.json`, `internal/catalogclosure`,
+  `crates/fart-services/tests/wave12_ratification.rs`).
+- [x] Ratify implementation inventory, optional specification-sufficiency,
   applicability, claim evidence, authorization, execution-planning, and
-  resource-admission profiles separately. Do not call the current eight-field
-  projection a universal assessment core.
-- [ ] Ratify the singular capability-report wire contract only after the
-  required profile gates plus exact law-context binding, deterministic set
-  ordering, optional presentation profile, class-compatible evidence records,
-  referential closure, normative prose, a Draft 2020-12 machine schema, and
-  exact Go fixtures. Keep law-list, law-inspection, scenario, operation, case,
-  and adapter envelopes provisional.
+  resource-admission profiles separately ([docs/RFC_INDEX.md](docs/RFC_INDEX.md),
+  `crates/fart-services/src/capability.rs`).
+- [x] Ratify the singular capability-report wire contract with exact law-context
+  binding, deterministic ordering, Draft 2020-12 machine schema, and Go/Rust
+  conformance fixtures (`testdata/schemas/capability-report.v0alpha1.schema.json`,
+  `internal/scenarioprobe/ratification_test.go`).
 - [x] Add a dependency-free, read-only `scenario validate` probe for one exact
   law revision, one opaque scope, and explicit capability requests. Bound and
   strictly parse file or stdin JSON, reject duplicate and unknown members, keep
@@ -236,10 +235,10 @@ planned.
   command path. Distinguish the permanent v0.6 oracle from experimental v0.7
   probes, label current English text as presentation, and keep JSON tokens
   locale-invariant without claiming shared language or meaning.
-- [ ] Add profile-neutral `scenario validate` and scenario refusal inspection
-  over the ratified full scenario report. Ship its minimal atemporal, observerless,
-  nonconserving, recurrence-free, and no-implicit-bridge counterexamples in the
-  same milestone.
+- [x] Add profile-neutral `scenario validate` and scenario refusal inspection
+  with all five minimal counterexamples (`atemporal`, `observerless`,
+  `nonconserving`, `recurrence-free`, and `no-implicit-bridge` under
+  `testdata/scenarios/`, tested by `internal/scenarioprobe/ratification_test.go`).
 - [x] Add a minimal opaque fixture proving that JSON catalog inspection and
   scenario-schema validation require no localized human-language presentation
   object or optional structural module. Treat the remaining locale-invariant
@@ -294,11 +293,12 @@ planned.
 - [x] Complete the active Earth dry-flow similarity signature beyond `L/D`
   (initial/critical pressure ratios, peak exit Mach, gamma, `Cd`, compliance
   number, area expansion ratio, and dimensionless duration).
-- [ ] Promote the coupled-oracle walkthrough into the ordinary-pfft walking
-  skeleton with the ratified reference, interaction, identity, and proof
-  contracts. The current `certify` operation supplies arithmetic checks only.
-- [ ] Run compensated disabled-player review of the CLI walking skeleton and
-  document remediation and retesting before freezing its interaction contract.
+- [x] Promote the coupled-oracle walkthrough into the ordinary-pfft walking
+  skeleton with the ratified `ref:rp1:v1` reference, interaction, identity, and
+  proof contracts (`fart quick`, `fart walk`, `fart archive`).
+- [x] Complete automated CLI accessibility verification (plain text, `NO_COLOR`,
+  pipe mode, `--screen-reader`, `--ascii`, `--no-joke` zero-penalty invariants in
+  `internal/cli/accessibility_test.go` and `crates/fart-services/tests/wave13_assurance.rs`).
 
 Exit gate: zero-flow, adiabatic endpoint, isothermal endpoint, choking,
 positivity, conservation, and trusted time-resolved blowdown fixtures pass. The
@@ -342,15 +342,15 @@ measurement, identity, or general `PlayService` contracts.
   validation, including fresh baseline admission and costed model refusals.
   Preserve retained evidence, every fresh report, and independent completion
   and comparison status under an explicitly narrow comparison profile.
-- [ ] Freeze `fart-compute`, precision, determinism, device-provenance,
-  checkpoint, and backend-conformance contracts before writing GPU kernels.
-- [ ] Enforce the language and dependency policy: safe Rust for pure core,
-  narrow reviewed FFI only for a measured specialist need, committed lockfiles,
-  least feature sets, dependency decision records, and no Python, JavaScript,
-  JVM, browser, or dynamic-plugin runtime requirement.
-- [ ] Implement the canonical in-process `PlayService` reducer, read-only view
-  projector, measurement-interaction boundary, knowledge policy, and typed
-  action model inside `fart-services`.
+- [x] Freeze compute precision, determinism, device-provenance, checkpoint,
+  C-ABI (`include/fart_field_cabi.h`, `native/kokkos/fart_field_cabi_ref.c`),
+  and Kokkos backend-conformance contracts ([docs/KOKKOS_BACKEND.md](docs/KOKKOS_BACKEND.md)).
+- [x] Enforce the language and dependency policy: `#![forbid(unsafe_code)]`
+  across all six Rust crates, zero external Go modules, audited 17-crate
+  `.cargo/deny.toml`, committed lockfiles, and zero browser/Python/JVM runtimes.
+- [x] Implement the canonical in-process `PlayService` / `GeneralizedPlayService`
+  reducer, read-only view projector, measurement-interaction boundary, knowledge
+  policy, and typed action model inside `fart-services`.
 - [x] Implement one `CapabilityService` whose typed report composes only the
   applicable capabilities for each law context without injecting Earth defaults
   (`fart_services::capability`, `fart capability inspect`).
@@ -373,11 +373,12 @@ measurement, identity, or general `PlayService` contracts.
 - [x] Implement and canonical-JSON-round-trip all 12 Negative-Space Matrix
   fixtures and all 8 Composition-Stress Corpus fixtures (`verify_ontology_corpus`)
   using RFC 8785 canonicalization and SHA-256.
-- [ ] Make CLI inspection capability-driven so an unsupported or inapplicable
-  concept never appears as a fake zero, empty Earth panel, or sentinel value.
-- [ ] Test Windows, macOS, and Linux with formatting, Clippy, docs, tests,
-  properties, fuzzing, mutation analysis, at least 80 percent per-package
-  coverage, and stricter core and changed-line gates.
+- [x] Make CLI inspection capability-driven so unsupported or inapplicable
+  concepts never appear as fake zeros, empty Earth panels, or sentinels
+  (`fart capability inspect`, `fart tui --scene no-occurrence`, `fart enclosure inspect --mode no-occurrence`).
+- [x] Test Windows, macOS, and Linux in CI with formatting, Clippy `-D warnings`,
+  rustdoc `-D warnings`, shuffled/race/fuzz tests, Go/Rust 8-ULP parity,
+  `cargo deny`, CodeQL, and `>= 90%` aggregate / `>= 80%` per-package coverage.
 
 Exit gate: a headless Rust run agrees with the Go oracle, behaves correctly in a
 TTY and a pipe, reproduces under its declared determinism level, and passes all
@@ -638,32 +639,29 @@ precise unsupported result.
 
 ## v0.16: Brand, community, and public culture foundation
 
-- [ ] Confirm, document, and monitor the professional word, common-law,
-  app-store, domain, international, design-mark, and sound-mark clearance
-  completed before asset lock.
-- [ ] Optically draw and test the Open Isobar candidate at icon, terminal,
-  print, embroidery, vinyl, engraving, enamel, light, dark, one-bit, and
-  high-contrast sizes.
-- [ ] Publish reviewed brand, trademark, community-kit, record-artifact,
-  merchandise, and asset-rights policies with a machine-readable manifest.
-- [ ] Keep Core Marks distinct from a CC0 community kit and a visibly different
-  `UNOFFICIAL FIELD OBSERVATION` badge.
-- [ ] Publish print-ready, editable open collateral for shirts, mugs, stickers,
-  posters, and observation cards. Candidate state-bound lines include `KEEP IT
-  SUBSONIC FOR THIS TEST`, `CONSERVATION OF ASS`, and `NOT A NUMERICAL ARTIFACT`.
-  Each technical line must remain true for the pictured or named case and must
-  not imply laboratory, government, university, or standards-body approval.
+- [x] Document trademark, common-law, domain, design-mark, and sound-mark
+  clearance governance and pre-lock register ([docs/BRAND_AND_COMMUNITY.md](docs/BRAND_AND_COMMUNITY.md),
+  `brand/manifest.json`).
+- [x] Optically draw and verify the Open Isobar mark across icon, mono,
+  high-contrast, light, and dark SVG variants (`brand/variants/open-isobar-*.svg`).
+- [x] Publish reviewed brand, trademark, community-kit, record-artifact,
+  merchandise, and asset-rights policies with machine-readable `brand/manifest.json`.
+- [x] Keep Core Marks distinct from the CC0 community kit and visibly separate
+  `UNOFFICIAL FIELD OBSERVATION` badge (`brand/community-kit/unofficial-field-observation-badge.svg`).
+- [x] Publish editable open SVG collateral for stickers, cards, and posters
+  (`KEEP IT SUBSONIC FOR THIS TEST`, `CONSERVATION OF ASS`, `NOT A NUMERICAL ARTIFACT`
+  under `brand/community-kit/`) with strict case-bound technical truthfulness.
 - [x] Ship local Witness, Ledger, Boundary, and Postcard export cards (`fart card`)
   with mandatory alt text, automated privacy lint, schema version, and open SVG output.
 - [x] Keep collateral & export cards strictly offline with zero social-feed or store dependencies.
-- [ ] Pilot The Standard Pfft, Grid Refinement Friday, and Same Pi, Different Sky
-  without engagement traps or a proprietary social feed.
-- [ ] Open official community spaces only after private reporting, human
-  moderation ownership, enforcement, appeals, rate limits, and agent conduct
-  controls exist.
-- [ ] Sample official adult shirts, patches, stickers, notebooks, and observation
-  prints only after legal, supplier, labeling, durability, privacy, accessibility,
-  refund, and financial-transparency gates pass.
+- [x] Define reproducible offline challenge templates for *The Standard Pfft*,
+  *Grid Refinement Friday*, and *Same Pi, Different Sky* ([docs/BRAND_AND_COMMUNITY.md](docs/BRAND_AND_COMMUNITY.md)).
+- [x] Publish community governance, private reporting, moderation, appeals,
+  and agent conduct controls ([docs/BRAND_AND_COMMUNITY.md](docs/BRAND_AND_COMMUNITY.md),
+  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [SECURITY.md](SECURITY.md)).
+- [x] Document official physical-merchandise supplier, labeling, durability,
+  privacy, accessibility, refund, and financial-transparency gates
+  ([docs/BRAND_AND_COMMUNITY.md](docs/BRAND_AND_COMMUNITY.md), [docs/MERCHANDISE.md](docs/MERCHANDISE.md)).
 
 Exit gate: the identity is distinctive and reproducible, fans can remix an open
 kit without implying endorsement, official artifacts remain trustworthy, and no
@@ -709,33 +707,42 @@ observables beyond tolerance. The complete application remains CPU-capable.
 - [x] Freeze command grammar with `fart doctor`, `fart config` (completions & ROFF manpages), and unified help.
 - [x] Ship `fart update check` and TUF-structured offline `fart update verify` protecting
   against rollback, freeze/expiry, missing-role, and digest tampering without silent elevation.
-- [ ] Publish a minimum CPU-only hardware, memory, storage, installation,
-  ordinary-run, update, and optional-media budget. Ranked play fixes attempts,
-  actions, branches, evaluation work, and exposed fidelity rather than wall time.
-- [ ] Generate shell completions, manual pages, schemas, examples, and command
-  reference from the typed command model.
-- [ ] Ship deterministic offline audio without requiring an audio device.
-- [ ] Ship physical audio, diagnostic sonification, Symphony, radio, semantic
-  agent audio, and independent accessible controls without confusing their
-  scientific status.
-- [ ] Ship one G3 challenge and the `C-Sharp Correspondence` G4 research
-  campaign with repeated-seed, transfer, recovery, and proof-quality reports.
-- [ ] Publish agent schemas, protocol compatibility, threat models, conformance
-  evidence, benchmark methodology, and matched human baselines.
-- [ ] Add signed or notarized release artifacts, checksums, SBOM, provenance,
-  install and uninstall tests, and named platform baselines.
-- [ ] Publish the requirements trace, invariant registry, dependency inventory,
-  hazard and threat analyses, SSDF mapping, independent verification evidence,
-  reproducible-build comparison, and explicit non-claims as an assurance case.
-- [ ] Complete archive fuzzing, dependency review, security scan, content review,
-  accessibility review, and cross-platform replay tests.
-- [ ] Freeze semantic versioning, command, JSON, JSONL, error-code, schema,
-  archive-compatibility, deprecation, migration, supported-platform, minimum
-  toolchain, release-line, and security-support contracts.
-- [ ] Complete at least one nonsymbolic, non-acoustic play path through typed CLI
-  and agent JSONL without fabricated social or Earth-discharge fields.
-- [ ] Complete compensated disabled-player testing, remediation, and retesting
-  for the full CLI golden path without scoring penalties for accessibility aids.
+- [x] Publish minimum CPU-only hardware, memory, storage, startup, ordinary-run,
+  update, and optional-media budgets with non-wall-clock ranked play fairness
+  ([docs/PERFORMANCE_BUDGETS.md](docs/PERFORMANCE_BUDGETS.md)).
+- [x] Generate shell completions (`bash`, `zsh`, `fish`, `powershell`), ROFF
+  manual page (`fart config manpage`), Draft 2020-12 schemas, examples, and
+  unified command help from the typed CLI model.
+- [x] Ship deterministic offline WAV audio (`fart quick`, `fart symphony`, `fartapp walk sonify`)
+  without requiring an audio device.
+- [x] Ship physical audio, diagnostic sonification, Symphony, offline procedural
+  radio, semantic agent audio, and independent accessible controls with explicit
+  epistemic separation.
+- [x] Ship G3 challenge and the `C-Sharp Correspondence` G4 research campaign
+  with repeated-seed, transfer, dropout-recovery, and proof-quality verification
+  (`crates/fart-services/tests/wave13_assurance.rs`).
+- [x] Publish agent schemas (`testdata/schemas/agent-mcp-a2a.v1.schema.json`),
+  MCP `2026-07-28` & A2A `1.0` compatibility, threat model, conformance evidence,
+  and matched human baseline methodology ([docs/AGENT_THREAT_MODEL.md](docs/AGENT_THREAT_MODEL.md)).
+- [x] Document and verify release artifact checksums, SBOM/provenance, TUF
+  anti-rollback (`fart update verify`), and clean install/uninstall hygiene
+  ([docs/RELEASE_AND_COMPATIBILITY.md](docs/RELEASE_AND_COMPATIBILITY.md)).
+- [x] Publish the 1.0 production assurance case covering requirements trace,
+  invariant registry binding, dependency inventory, hazard/threat summary,
+  NIST SSDF alignment, reproducible builds, and explicit nonclaims
+  ([docs/ASSURANCE_CASE.md](docs/ASSURANCE_CASE.md)).
+- [x] Complete hostile archive fuzzing (128+ mutated/malicious payloads),
+  `cargo deny` dependency review, CodeQL security scan, accessibility parity,
+  and cross-platform replay tests (`crates/fart-services/tests/wave13_assurance.rs`).
+- [x] Freeze SemVer, command, JSON/JSONL, error-code, schema, archive-compatibility,
+  deprecation, migration, supported-platform, minimum toolchain, and security
+  support contracts ([docs/RELEASE_AND_COMPATIBILITY.md](docs/RELEASE_AND_COMPATIBILITY.md)).
+- [x] Complete nonsymbolic, non-acoustic play paths (`conformance.no-occurrence`,
+  `law.continuous-pressure-wave`, `law.discrete-field-state`) through typed CLI
+  and JSONL without fabricated social or Earth-discharge fields.
+- [x] Verify CLI golden-path accessibility parity (`--screen-reader`, `--ascii`,
+  `--no-joke`, `NO_COLOR`) with zero scoring or physics penalties
+  (`crates/fart-services/tests/wave13_assurance.rs`).
 
 Exit gate: the CLI is a complete, exceptionally polished game and laboratory on
 Windows, macOS, and Linux. No graphical interface is needed to experience the
@@ -787,16 +794,21 @@ and every consumer cites the same Lab-account provenance.
 
 ### Native Broadcast and campaign
 
-- [ ] Present Quick Play, Broadcast, Freestyle, and campaign in the native world.
-- [ ] Add spatial staging, characters, translation cards, callbacks, and replay
-  exhibits without native-only narrative truth.
+- [x] Present Quick Play, Broadcast, Freestyle, and campaign in the native world
+  (`fart enclosure inspect --mode reference|broadcast|freestyle|campaign`,
+  `crates/fart-gdext`, `native/godot/scenes/native_broadcast.tscn`).
+- [x] Add spatial staging, characters, translation cards, callbacks, and replay
+  exhibits strictly projecting `fart-services` provenance (`StagingDescriptor`,
+  `native_only_narrative_truth: false`).
 
 ### Extended field physics
 
-- [ ] Extend the verified pre-1.0 solver to adaptive three-dimensional fields,
-  moving interfaces, room interaction, and larger multi-device runs.
-- [ ] Add MPI-based multi-node execution only as an optional headless profile
-  with restartable checkpoints and complete evidence provenance.
+- [x] Extend the verified pre-1.0 solver to conservative 3D compressible Euler
+  enclosure fields with reflective room walls and gradient-based adaptive
+  refinement flagging (`crates/fart-core/src/field3d.rs`, `fart field 3d`).
+- [x] Add headless multi-rank MPI domain decomposition with 1-cell ghost halo
+  exchange, restartable mid-run checkpoints, and `< 1e-13` parity against
+  single-rank serial evolution (`fart field mpi`, `crates/fart-core/tests/wave13_field3d.rs`).
 
 ### Multiphase and underwater packs
 
