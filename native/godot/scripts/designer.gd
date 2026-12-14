@@ -116,7 +116,7 @@ func tick(delta: float) -> void:
 		host.queue_redraw()
 
 func film(args: PackedStringArray) -> void:
-	if args.size() != 8 or not OS.get_cmdline_args().has("--write-movie"):
+	if args.size() != 8 or not OS.has_feature("movie"):
 		push_error("Use --write-movie FILE.avi --fixed-fps 60 -- --film and seven grid values")
 		host.get_tree().quit(2)
 		return
