@@ -9,6 +9,7 @@ pub mod artifact;
 pub mod ask;
 pub mod bench;
 pub mod bench_solve;
+pub mod bench_stats;
 pub mod capability;
 pub mod dock;
 pub mod ensemble;

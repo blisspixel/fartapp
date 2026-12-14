@@ -99,7 +99,7 @@ pub fn run(
         return dock::run(&[], stdin, stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "bench") {
-        return bench(&args[1..], stdout, stderr);
+        return bench(&args[1..], stdin, stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "vent") {
         return vent(&args[1..], stdout, stderr);
@@ -426,9 +426,24 @@ fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
 }
 
-fn bench(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let [verb, column] = args
+        && verb == "stats"
+        && let Some(name) = column.to_str()
+    {
+        return match fart_services::bench_stats::summarize(input, name) {
+            Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench stats: {e}\n")),
+        };
+    }
     if matches!(args,[a] if a=="--help"||a=="-h") {
         return output(help::BENCH.as_bytes(), out, err);
+    }
+    if matches!(args,[a] if a=="missions") {
+        return match fart_services::bench::missions() {
+            Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench missions: {e}\n")),
+        };
     }
     if let [verb, rest @ ..] = args
         && verb == "solve"

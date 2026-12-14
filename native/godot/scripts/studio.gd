@@ -467,27 +467,21 @@ func _process(delta: float) -> void:
 		_sync()
 	queue_redraw()
 
+func _solutions() -> Array:
+	var idx := int(reference.grid_index)
+	match mission:
+		1: return data.missions.last
+		2: return data.missions.photo[idx]
+		3: return data.missions.alibi[idx]
+	return []
+
 func _check_mission() -> void:
-	# Search the same solved records and use exactly the scoring predicate.
-	reachable = mission < 2 or data.runs.any(_matches_target)
+	reachable = mission == 0 or not _solutions().is_empty()
 	if not reachable:
 		hint = false
 
 func _won() -> bool:
-	return _matches_target(current)
-
-func _matches_target(trial: Dictionary) -> bool:
-	var t: float = trial.t99_s * 1000
-	if mission == 1:
-		return t >= 78 and t <= 80
-	if trial.overpressure_pa != reference.overpressure_pa:
-		return false
-	var flow: float = trial.trace[0][2] / reference.trace[0][2]
-	var gap: float = absf(t - reference.t99_s*1000)
-	match mission:
-		2: return gap <= 1 and absf(flow - 1) >= 0.25 - 1e-9
-		3: return gap < 0.001 and absf(flow - 1) < 0.00001 and trial.area_mm2 != reference.area_mm2 and trial.cd != reference.cd
-	return false
+	return _solutions().has(current.grid_index)
 
 func _input(event: InputEvent) -> void:
 	if library.save_dialog.visible or file.visible or not event is InputEventKey or not event.pressed or event.echo:

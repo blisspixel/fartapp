@@ -143,3 +143,77 @@ fn solve_never_writes_files_or_interprets_expressions() {
         (1, String::new())
     );
 }
+
+#[test]
+fn rust_missions_identify_unsolvable_pins_and_real_ties() {
+    let (code, doc) = run(&["bench", "missions"]);
+    assert_eq!(code, 0);
+    let key: serde_json::Value = serde_json::from_str(&doc).unwrap();
+    let rows = key["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 784);
+    for (name, count) in [("photo", 189), ("alibi", 504)] {
+        let pins = key[name].as_array().unwrap();
+        assert_eq!(pins.len(), 784);
+        assert_eq!(
+            pins.iter()
+                .filter(|p| p.as_array().unwrap().is_empty())
+                .count(),
+            count
+        );
+    }
+    for volume in [75., 150.] {
+        assert!(key["last"].as_array().unwrap().iter().any(|idx| {
+            let row = &rows[idx.as_u64().unwrap() as usize];
+            row[0][0] == volume
+                && row[0][3] == 930.
+                && (row[1].as_f64().unwrap() - 0.078826257608).abs() < 1e-10
+        }));
+    }
+}
+
+#[test]
+fn stats_accepts_flat_csv_and_rejects_unsafe_or_ambiguous_data() {
+    let stats = |bytes: &[u8], name: &str| {
+        let args = ["bench", "stats", name].map(OsString::from);
+        let mut out = vec![];
+        let status = fart_cli::run(&args, &mut &bytes[..], &mut out, &mut std::io::sink());
+        (status, out)
+    };
+    let data = b"\"t\",\"p (mbar)\"\r\n1,1000000000001\r\n2,1000000000002\r\n3,1000000000003";
+    let (code, out) = stats(data, "p (mbar)");
+    assert_eq!(code, 0);
+    let doc: serde_json::Value = serde_json::from_slice(&out).unwrap();
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        doc["sha256"],
+        Sha256::digest(data)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    assert_eq!(doc["mean"], 1000000000002.0);
+    assert_eq!(doc["sample_stddev"], 1.0);
+    assert_eq!(doc["count"], 3);
+    assert_eq!(doc["min"], 1000000000001.0);
+    assert_eq!(doc["max"], 1000000000003.0);
+    assert_eq!(stats(b"x\n1", "").0, 1);
+    let single: serde_json::Value = serde_json::from_slice(&stats(b"x\n1", "x").1).unwrap();
+    assert!(single["sample_stddev"].is_null());
+    for invalid in [
+        "",
+        "x\n",
+        "a\n1",
+        "x,x\n1,1",
+        "x\n1,2",
+        "x\nNaN",
+        "x\n=CMD()",
+        "x\n1e300\n-1e300",
+        "x\n1e-300\n2e-300",
+        "x\n\"foo,bar\"",
+        "x\n3\n\n",
+        &"x".repeat(65537),
+    ] {
+        assert_eq!(stats(invalid.as_bytes(), "x"), (1, vec![]));
+    }
+    assert_eq!(stats(b"x\n\xff", "x"), (1, vec![]));
+}
