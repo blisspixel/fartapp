@@ -85,6 +85,22 @@ def crossed(binary):
             raise ValueError("Holdout test failed")
         reports[name] = {"time_s": times, "inferred_ml_mm2_cd": inferred, "log_residual": residual,
                          "prediction_s": b*c/a, "log_covariance": cov}
+        # Profile the separable log-time model over its three nuisance means.
+        # The unique residual contrast is (+1,-1,-1,+1). Common gain drops out.
+        reports[name]["separability_chi2_df1"] = residual**2 / cov[3][3]
+        if name == "confounded":
+            # Restrict to an interior segment of the exact flat direction.
+            # Re-solve every point instead of substituting the clock formula.
+            ridge = []
+            for i in range(11):
+                area = .9 + i / 100
+                coeff = [.8 / area, 1.44 / (area + 1)]
+                trial = [solve(v, area+k, coeff[k]) for k in (0, 1) for v in (100, 200)]
+                cost = sum((math.log(t/ref)/.001)**2 for t, ref in zip(trial, times))
+                if not cost < 1e-10:
+                    raise ValueError("Equivalent conductances changed the likelihood")
+                ridge.append(dict(area_mm2=area, cd=coeff, chi2=cost))
+            reports[name]["equivalent_fits"] = ridge
     return reports
 
 
