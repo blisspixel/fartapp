@@ -19,6 +19,7 @@ pub mod quick;
 mod report;
 pub mod restriction;
 pub mod symphony;
+pub mod vent;
 pub mod walk;
 pub mod worlds;
 

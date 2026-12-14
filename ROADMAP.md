@@ -27,6 +27,12 @@ The [native preview](docs/NATIVE_ENCLOSURE.md) replays the same experiment set f
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
 The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
 
+## Docking investigation on main
+
+1. **Controlled experiment.** [Compare independent histories](docs/research/VENT.md) and verify the discharge clock against the analytical integral.
+2. **Guided case.** Require a prediction, inspection, explanation, intervention and transfer. Check the same public record in the CLI and terminal. Retain a separate human playtest gate for [#74](https://github.com/blisspixel/fartapp/issues/74).
+3. **Desktop.** Present the same evidence with neutral system, light and dark themes, keyboard access and explicit data provenance.
+
 ## Gate-level dependency graph
 
 Version numbers provide the public narrative. These gates record the important
@@ -417,7 +423,7 @@ fail safely, and cancellation leaves either one valid archive or no archive.
   Fletcher / Ishizaka-Flanagan oscillator), compact monopole radiation, and
   PolyBLEP diagnostic sonification.
 - [x] Keep physical acoustics and diagnostic sonification separate, with
-  declared calibration, confidence, ITU-T H.872 safety limiting, and synchronized text.
+  digital sample limits and synchronized text. Exposure remains uncalibrated.
 - [x] Implement no-exterior-sound vacuum behavior and visible-emission
   requirements.
 - [x] Promote the v0.7 walking skeleton into `fart quick` with `ref:rp1:v1`,
@@ -426,7 +432,7 @@ fail safely, and cancellation leaves either one valid archive or no archive.
 - [x] Keep noninteractive/piped scientific CLI commands isolated from Earth
   quick defaults while exposing `fart quick` explicitly over `ref:rp1:v1`.
 - [x] Automated accessibility, plain-text width, `no_joke` mutation-isolation,
-  ITU-T H.872 safe-listening, vacuum silence, and randomized 8-ULP Go/Rust parity checks.
+  digital level, vacuum silence, and randomized 8-ULP Go/Rust parity checks.
 
 Exit gate: one ordinary low-energy event is fun enough to replay, scientifically
 inspectable, fully deterministic under its contract, and compelling without a
@@ -537,8 +543,8 @@ rewards precision and verification as well as magnitude.
   The Local Medium 88.4.
 - [x] Keep all station packs 100% deterministic and offline without requiring `ELEVENLABS_API_KEY`.
 - [x] Enforce explicit manifest & provenance metadata on every generated audio asset.
-- [x] Verify every ident, score, and station output against ITU-T H.872 safe-listening
-  bounds (true peak `<= -1.0 dBFS`, RMS `<= -18.0 dBFS`).
+- [x] Check generated audio against local digital limits
+  (sample peak `<= -1.0 dBFS`, RMS `<= -18.0 dBFS`).
 - [x] Prove that radio, Symphony, mixing, captions, and station controls
   cannot change physics, narrative canon, challenge scores, or replay identity.
 - [x] Separate presentation audio cues from scientific comprehension and physics digests.

@@ -20,6 +20,7 @@ Core physics & metrology:
   expand       Run multiphase, chemistry, extreme-regime, G5 & Apocalypse.
 
 Play, worlds, sound & artifacts:
+  vent         Compare controlled changes to tank volume and opening.
   quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
   chill        Stream calm, scoreless offline Lab worlds.
@@ -522,6 +523,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         | [Some("model"), Some("compare")] => Some(MODEL),
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
+        [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
         [Some("chill")] => Some(CHILL),
@@ -551,3 +553,5 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         _ => None,
     }
 }
+
+pub(super) const VENT: &str = "Usage: fart vent [--ratio 0.5..2] [--json]\nCompare a volume multiplier against its reciprocal opening multiplier.\nDefault time ratio 2. Use 1 as a null control.\n";

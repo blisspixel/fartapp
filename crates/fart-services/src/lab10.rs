@@ -301,9 +301,14 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "Manage certified .fart case archives.",
         ),
         (
+            "vent",
+            "",
+            "Compare controlled volume and aperture interventions.",
+        ),
+        (
             "quick",
             "",
-            "Run ordinary ref:rp1:v1 acoustics, H.872 audio, and presets.",
+            "Run ordinary ref:rp1:v1 acoustics, procedural audio, and presets.",
         ),
         (
             "broadcast",
