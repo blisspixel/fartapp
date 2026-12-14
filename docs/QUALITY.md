@@ -45,7 +45,7 @@ the repository.
 
 | Component | Reviewed version | Role and source |
 | --- | --- | --- |
-| Go | 1.27.4 | Runtime and checker compiler, selected by [go.mod](../go.mod); November 2026 security release; [official release history](https://go.dev/doc/devel/release) |
+| Go | 1.27.5 | Runtime and checker compiler, selected by [go.mod](../go.mod); November 2026 security release; [official release history](https://go.dev/doc/devel/release) |
 | Node.js | 26.13.1 | Current stable documentation toolchain, selected by [.node-version](../.node-version); [November security release](https://nodejs.org/en/blog/release/v26.13.1) |
 | npm | 12.2.2 | Documentation package manager, selected by [package.json](../package.json); [official release](https://github.com/npm/cli/releases/tag/v12.2.2) |
 | markdownlint | 0.42.0 | Documentation rules engine used by the repository runner |
@@ -77,10 +77,10 @@ listed `os.Root` symbols, but uses file creation and hard-link publication,
 not the advisory's directory-creation operation. No application escape was
 demonstrated. CI selects the patched compiler from `go.mod` on every platform.
 
-Go 1.27.4 includes the November compiler, toolchain and standard-library
+Go 1.27.5 includes the November compiler, toolchain and standard-library
 security fixes. Staticcheck 2026.2.2 supports the Go 1.27 export format and
 runs in CI from the published v0.8.2 module.
-[Go release history](https://go.dev/doc/devel/release#go1.27.4) ·
+[Go release history](https://go.dev/doc/devel/release#go1.27.5) ·
 [Staticcheck release](https://github.com/dominikh/go-tools/releases/tag/2026.2.2).
 
 The documentation check uses the markdownlint 0.42.0 library directly.

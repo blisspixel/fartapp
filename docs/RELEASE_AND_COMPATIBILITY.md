@@ -36,7 +36,7 @@ platform support, and release-artifact verification contract for F.A.R.T. Lab.
 
 - **Operating systems:** Linux (`x86_64`, `aarch64`), macOS (`arm64`, `x86_64`),
   and Windows (`x86_64`).
-- **Pinned development toolchains:** Go `1.27.4`, Rust `1.100.1` (`rust-toolchain.toml`),
+- **Pinned development toolchains:** Go `1.27.5`, Rust `1.100.1` (`rust-toolchain.toml`),
   and C11 (`native/kokkos/fart_field_cabi_ref.c`) verified in GitHub Actions CI.
 
 ## 5. Release signing, checksums, SBOM, provenance, and install/uninstall checks

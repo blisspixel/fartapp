@@ -298,7 +298,7 @@ disables their default features at the workspace declaration:
 
 | Direct dependency | Version | Explicit workspace features |
 | --- | --- | --- |
-| `serde` | 1.0.229 | `std` |
+| `serde` | 1.0.230 | `std` |
 | `serde_json` | 1.0.157 | `std`, `float_roundtrip` |
 | `serde_json_canonicalizer` | 0.4.1 | None |
 | `sha2` | 0.11.1 | None |
@@ -309,7 +309,7 @@ The policy permits that resolved feature set explicitly. Serde's `derive`
 feature is not enabled; the adapter uses its visitor interfaces directly.
 SHA-256 has no enabled named features. See the
 [Serde feature contract](https://serde.rs/feature-flags.html) and
-[the pinned package documentation](https://docs.rs/serde/1.0.229/serde/).
+[the pinned package documentation](https://docs.rs/serde/1.0.230/serde/).
 
 The active external graph across supported targets contains these 17 packages,
 fixed in [Cargo.lock](../Cargo.lock). Windows x64 selects 16; `libc` is selected
@@ -317,8 +317,8 @@ for the ARM64 Linux and Apple CPU-detection paths:
 
 | Package | Version | Role |
 | --- | --- | --- |
-| `serde` | 1.0.229 | Serialization and deserialization interfaces |
-| `serde_core` | 1.0.229 | Shared trait implementations, with `std` and `result` |
+| `serde` | 1.0.230 | Serialization and deserialization interfaces |
+| `serde_core` | 1.0.230 | Shared trait implementations, with `std` and `result` |
 | `serde_json` | 1.0.157 | JSON parsing and rendering, with binary64 round-trip parsing |
 | `itoa` | 1.0.18 | Integer formatting |
 | `memchr` | 2.8.3 | Byte searching |
