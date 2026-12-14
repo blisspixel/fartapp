@@ -8,12 +8,12 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 169111,
+      "bytes": 174240,
       "maxBytes": 350000,
-      "sha256": "1c56498311598c11068843567ee93f8df613aa7c29089983f0066f71cc58b0c5",
+      "sha256": "3babcd4593085161a2166b6933d4f1a6ea0bef720c9ff2b8630bf9c9787602cb",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Lab)",
-      "sourceRevision": "cace0c92a8be8e76414535c600eef5fabab17963",
+      "sourceRevision": "543ffa738e5f179c901fdab9fd3db0e3dd0af22c",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -23,6 +23,10 @@
         {
           "path": "docs/media/readme/experiment.png",
           "sha256": "9eed2dab734a5d92e98e07985a97179cde0779f9365d443e9e88d42e336d179e"
+        },
+        {
+          "path": "docs/media/readme/lab.png",
+          "sha256": "1c56498311598c11068843567ee93f8df613aa7c29089983f0066f71cc58b0c5"
         }
       ],
       "referencedBy": [
@@ -36,12 +40,12 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 159856,
+      "bytes": 159921,
       "maxBytes": 350000,
-      "sha256": "5efff00aed87c881bcb33abe850769fa9c5f8df741d5d29570785ac9d88a9cc5",
+      "sha256": "23c531b7b1fb02e4f8ea4bdf2cd4444dfbe4964b2aee443d24802f3985defcb6",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Flight)",
-      "sourceRevision": "cace0c92a8be8e76414535c600eef5fabab17963",
+      "sourceRevision": "543ffa738e5f179c901fdab9fd3db0e3dd0af22c",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -51,6 +55,10 @@
         {
           "path": "docs/media/readme/compare.png",
           "sha256": "b24a1993c819c1fb3a77e98618f38c707b9ee2fe56d9670ad81d07bd6b08841a"
+        },
+        {
+          "path": "docs/media/readme/flight.png",
+          "sha256": "5efff00aed87c881bcb33abe850769fa9c5f8df741d5d29570785ac9d88a9cc5"
         }
       ],
       "referencedBy": [
@@ -64,18 +72,23 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 209711,
+      "bytes": 209864,
       "maxBytes": 350000,
-      "sha256": "02ec41aeafbc754e12cf1bfbc2c2022063afb59e62ea4f0d57ca569823878200",
+      "sha256": "02c2d97fdd9c08dbdbf69a1342472d054548d180bf57dd45090c7e3a90c3c4cc",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Map)",
-      "sourceRevision": "cace0c92a8be8e76414535c600eef5fabab17963",
+      "sourceRevision": "543ffa738e5f179c901fdab9fd3db0e3dd0af22c",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
       "rightsReviewedAt": "2026-12-14",
       "reviewerRole": "automated-capture-review",
-      "replacementHistory": [],
+      "replacementHistory": [
+        {
+          "path": "docs/media/readme/map.png",
+          "sha256": "02ec41aeafbc754e12cf1bfbc2c2022063afb59e62ea4f0d57ca569823878200"
+        }
+      ],
       "referencedBy": [
         "docs/LAB.md"
       ],

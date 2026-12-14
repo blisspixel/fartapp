@@ -21,6 +21,7 @@ var scheme := 0
 var humor := true
 var page := 0
 var mission := 0
+var reachable := true
 var data: Dictionary
 var pick := DEFAULT.duplicate()
 var pin := DEFAULT.duplicate()
@@ -165,7 +166,7 @@ func _palette() -> void:
 	accent = Color("ffb473" if dark else "a33e0e")
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
 	for slider in knobs:
-		var track := _style(faint, faint, 2)
+		var track := _style(muted, muted, 2)
 		track.content_margin_top = 2
 		track.content_margin_bottom = 2
 		slider.add_theme_stylebox_override("slider", track)
@@ -223,8 +224,9 @@ func _sync() -> void:
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
-	controls.hint.text = "Hide" if hint else "Hint"
-	controls.study.text = ["Fixed coefficient", "One changed run", "Hidden bias"][study] + "    ›"
+	controls.hint.text = ("Hide" if hint else "Hint") if reachable else "Repin"
+	controls.hint.tooltip_text = "" if reachable else "Replace the pin with a solvable starting run. Keep the current run."
+	controls.study.text = (["Fixed coefficient", "One changed run", "Hidden bias"][study] if revealed else ["Case A", "Case B", "Case C"][study]) + "    ›"
 	controls.reveal.text = "Hide fourth reading" if revealed else "Reveal fourth reading"
 	var obs: Dictionary = data.dock[dock_key]
 	for i in 3:
@@ -270,9 +272,11 @@ func _record(indices: Array) -> Dictionary:
 func _refresh() -> void:
 	current = _record(pick)
 	reference = _record(pin)
+	_check_mission()
 	for i in 4:
 		knobs[i].set_value_no_signal(pick[i])
 		knobs[i].tooltip_text = LABELS[i] + "   " + UNITS[i] % data.axes[i][pick[i]]
+		knobs[i].accessibility_name = knobs[i].tooltip_text
 	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s),current.samples/48000.0)
 	_render_audio()
 	_stop()
@@ -356,6 +360,11 @@ func _load_mass(step: int) -> void:
 	_stop()
 
 func _hint() -> void:
+	if not reachable:
+		pin = [2,2,2,1] if mission == 3 else DEFAULT.duplicate()
+		_refresh()
+		status = "Starter pinned. Current run unchanged."
+		return
 	hint = not hint
 	queue_redraw()
 	_sync()
@@ -363,6 +372,7 @@ func _hint() -> void:
 func _mission() -> void:
 	mission = (mission + 1) % TASKS.size()
 	hint = false
+	_check_mission()
 	_stop()
 
 func _study() -> void:
@@ -381,8 +391,10 @@ func _choose(i: int) -> void:
 	_sync()
 
 func _restart() -> void:
-	dock_key = ""
-	pattern = [0,0,0]
+	if page == 2:
+		dock_key = ""
+	elif page == 4:
+		pattern = [0,0,0]
 	_sync()
 
 func _shift(i: int) -> void:
@@ -431,11 +443,16 @@ func _play() -> void:
 				speaker.play()
 		running = true
 		scored = true
-		if page == 0 and mission and _won():
-			wins[mission] = true
+		if page == 0 and mission:
+			hint = false
+			if _won():
+				wins[mission] = true
 	_sync()
 
 func _process(delta: float) -> void:
+	if status == "B   /   Current run" and not speaker.playing:
+		status = ""
+		queue_redraw()
 	if pair_delay > 0:
 		pair_delay -= delta
 		if pair_delay <= 0 and sound:
@@ -450,21 +467,29 @@ func _process(delta: float) -> void:
 		_sync()
 	queue_redraw()
 
-func _won() -> bool:
-	var t: float = current.t99_s * 1000
-	var flow: float = current.trace[0][2] / reference.trace[0][2]
-	var gap: float = absf(t - reference.t99_s*1000)
+func _solutions() -> Array:
+	var idx := int(reference.grid_index)
 	match mission:
-		1: return t >= 78 and t <= 80
-		2: return gap <= 1 and absf(flow - 1) >= 0.25 - 1e-9 and pick[3] == pin[3]
-		3: return gap < 0.001 and absf(flow - 1) < 0.00001 and pick[1] != pin[1] and pick[2] != pin[2] and pick[3] == pin[3]
-	return false
+		1: return data.missions.last
+		2: return data.missions.photo[idx]
+		3: return data.missions.alibi[idx]
+	return []
+
+func _check_mission() -> void:
+	reachable = mission == 0 or not _solutions().is_empty()
+	if not reachable:
+		hint = false
+
+func _won() -> bool:
+	return _solutions().has(current.grid_index)
 
 func _input(event: InputEvent) -> void:
-	if page == 5 or file.visible or not event is InputEventKey or not event.pressed or event.echo:
+	if library.save_dialog.visible or file.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_F6:
-		_page(6 if page == 4 else ((page + 1) % 7))
+		_page((page + 1) % 7)
+	elif page == 0 and not map_mode and event.keycode in [KEY_COMMA, KEY_PERIOD]:
+		_seek(phase + (0.01 if event.keycode == KEY_PERIOD else -0.01))
 	elif page < 2:
 		match event.keycode:
 			KEY_SPACE: _play()
@@ -488,11 +513,16 @@ func _gui_input(event: InputEvent) -> void:
 			if pick != next:
 				_set_run(next)
 			return
-		phase = clampf((event.position.x - chart.position.x) / chart.size.x, 0, 1)
-		running = false
-		speaker.stop()
-		_cancel_pair()
-		_sync()
+		_seek((event.position.x - chart.position.x) / chart.size.x)
+
+func _seek(position_fraction: float) -> void:
+	phase = clampf(position_fraction, 0, 1)
+	running = false
+	scored = false
+	status = ""
+	speaker.stop()
+	_cancel_pair()
+	_sync()
 
 func _command() -> String:
 	return "fart bench %d %.2f %.2f %d" % [current.volume_ml, current.area_mm2, current.cd, current.overpressure_pa]
@@ -514,6 +544,10 @@ func _export() -> void:
 	file.popup_centered_ratio(0.7)
 
 func _save(path: String) -> void:
+	if pending_csv.is_empty() or not Library.export_allowed(path,"csv"):
+		status = "Choose a local .csv file without a symbolic link."
+		queue_redraw()
+		return
 	var out := FileAccess.open(path, FileAccess.WRITE)
 	status = "Could not save data."
 	if out:
@@ -595,7 +629,7 @@ func _lab() -> void:
 	_text(1199,419,"ms",12,muted)
 	_text(376,441,"Solid   Current     /     Dashed   Pin     /     Points   Solver samples",13,muted)
 	var gap: float = (current.t99_s-reference.t99_s)*1000
-	_text(966,441,"99% clocks tied" if absf(gap)<0.0005 else "99%% gap    %+.3f ms" % gap,14,ink,true)
+	_text(966,441,"99% clocks tied" if absf(gap)<0.001 else "99%% gap    %+.3f ms" % gap,14,ink,true)
 	_box(350,467,888,190)
 	_text(374,495,"Synthesized sound",16,ink,true)
 	_text(556,495,"PCM16   /   48 kHz   /   %.1f ms" % (current.samples/48.0),13,muted)
@@ -624,6 +658,26 @@ func _lab() -> void:
 	_text(418,648,"32 ms Hann window     /     Drag to inspect     /     Sound at 1×",12,muted)
 	_mission_card()
 
+# Interpolate sqrt(gauge pressure), which is nearly linear near equilibrium.
+# Anchor both known mass milestones. The exported trace stays untouched.
+func _estimate(row: Dictionary, a: Array, b: Array, col: int, time: float) -> float:
+	if col != 1:
+		return lerpf(a[col], b[col], inverse_lerp(a[0], b[0], time))
+	var lo: float = a[0]
+	var hi: float = b[0]
+	var left: float = maxf(0, a[1])
+	var right: float = maxf(0, b[1])
+	for mark in [row.t90_s, row.t99_s]:
+		if lo < mark and mark < hi:
+			var gauge: float = row.overpressure_pa * (0.01 if mark == row.t99_s else 0.1)
+			if time <= mark:
+				hi = mark
+				right = gauge
+			else:
+				lo = mark
+				left = gauge
+	return pow(lerpf(sqrt(left),sqrt(right),inverse_lerp(lo,hi,time)),2)
+
 func _plot(col: int, name: String, unit: String, scale: float, top: float, height: float) -> void:
 	var peak := maxf(current.trace[0][col],reference.trace[0][col])
 	var readout := "After release"
@@ -632,8 +686,7 @@ func _plot(col: int, name: String, unit: String, scale: float, top: float, heigh
 		var a: Array = current.trace[i-1]
 		var b: Array = current.trace[i]
 		if t <= b[0]:
-			var f: float = (t - a[0]) / (b[0]-a[0])
-			readout = "≈ %.2f %s" % [lerpf(a[col],b[col],f)*scale,unit]
+			readout = "≈ %.2f %s" % [_estimate(current,a,b,col,t)*scale,unit]
 			break
 	_text(1042,top-9,readout,13,muted)
 	for i in 5:
@@ -645,30 +698,51 @@ func _plot(col: int, name: String, unit: String, scale: float, top: float, heigh
 	_text(418,top-9,name+"  ("+unit+")",13,muted)
 	for row in [reference,current] if pick != pin else [current]:
 		var pts := PackedVector2Array()
+		var samples := PackedVector2Array()
+		var previous: Array = []
 		for p in row.trace:
-			pts.append(Vector2(417.0+796.0*p[0]/duration,top+height-height*p[col]/peak))
+			if col == 1 and not previous.is_empty():
+				for k in range(1,8):
+					var when := lerpf(previous[0],p[0],k/8.0)
+					var value := _estimate(row, previous, p, col, when)
+					pts.append(Vector2(417.0+796.0*when/duration,top+height-height*value/peak))
+			var dot := Vector2(417.0+796.0*p[0]/duration,top+height-height*p[col]/peak)
+			samples.append(dot)
+			pts.append(dot)
+			previous = p
 		if pts.size() > 1:
 			if is_same(row,current):
 				var polygon := pts.duplicate()
 				polygon.append(Vector2(417,top+height))
 				draw_colored_polygon(polygon,Color(ink,0.05))
 				draw_polyline(pts,ink,1.8,true)
-				for point in pts:
+				for point in samples:
 					draw_circle(point,2.3,ink,true,-1,true)
 				var marker: float = 417+796*row.t99_s/duration
 				draw_line(Vector2(marker,top),Vector2(marker,top+height),Color(muted,0.42),1.1)
 				draw_circle(Vector2(marker,top),2.6,muted,true,-1,true)
 			else:
-				for i in range(1,pts.size()):
-					draw_dashed_line(pts[i-1],pts[i],muted,1.4,5.0)
+				var line := Curve2D.new()
+				line.bake_interval = 2
+				for pt in pts:
+					line.add_point(pt)
+				var length := line.get_baked_length()
+				for dx in range(0,ceili(length),10):
+					draw_line(line.sample_baked(dx),line.sample_baked(minf(dx+5,length)),muted,1.4,true)
 
 func _mission_card() -> void:
-	var goals := ["Try a mission or change any input to explore.","Release 99% in 78–80 ms.","Match the pin within 1 ms. Change initial flow by 25% or more.","Different opening and Cd. Same time and initial flow."]
+	var goals := ["Try a mission or change any input to explore.","Release 99% of excess gas in 78–80 ms.","Same pressure. Time within 1 ms. Change initial flow by at least 25%.","Change opening and Cd. Match pressure, time and initial flow."]
 	var tips := ["Change only volume. Which reading stays put?","Increase the tank volume first. Keep pressure fixed.","Keep pressure fixed. Scale volume and opening together.","Keep pressure fixed. Look at the product Cd × area."]
 	var jokes := ["","The committee regrets that you are on time.","The stopwatch has requested legal representation.","Both vents passed the identity check."]
 	var detail := "Cycle challenges at left.   %d / 3 solved" % wins.size()
-	if mission:
-		detail = "Gap %+.2f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s-reference.t99_s)*1000,100*(current.trace[0][2]/reference.trace[0][2]-1),current.overpressure_pa-reference.overpressure_pa]
+	if not reachable:
+		detail = "No match on this grid. Repin for a starter or choose your own pin."
+	elif mission:
+		if mission == 1:
+			var ms: float = current.t99_s * 1000
+			detail = "Inside the target window." if _won() else ("%.3f ms early" % (78-ms) if ms < 78 else "%.3f ms late" % (ms-80))
+		else:
+			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s-reference.t99_s)*1000,100*(current.trace[0][2]/reference.trace[0][2]-1),current.overpressure_pa-reference.overpressure_pa]
 		if scored and _won():
 			detail = "Solved.  " + (jokes[mission] if humor else "All target conditions met.")
 		elif scored:
@@ -814,13 +888,24 @@ func _capture(name: String) -> void:
 
 func _smoke() -> void:
 	var ok: bool = _csv().split("\n").size() == current.trace.size()+2
+	for row in data.runs:
+		for j in range(1,row.trace.size()):
+			if row.trace[j][0] >= row.t99_s:
+				var value := _estimate(row,row.trace[j-1],row.trace[j],1,row.t99_s)
+				ok = ok and absf(value-row.overpressure_pa*0.01)<0.00001
+				break
+	ok = ok and not Library.export_allowed("res://bench.json","csv")
 	var start: String = current.record_sha256
 	_pin()
-	mission = 1
+	_mission()
+	ok = ok and reachable and not _won()
 	_adjust(4,0)
 	ok = ok and _won()
+	_hint()
+	_play()
+	ok = ok and not hint and wins.has(1)
 	_adjust(5,1)
-	mission = 2
+	_mission()
 	ok = ok and _won()
 	_audio()
 	_pair()
@@ -834,15 +919,22 @@ func _smoke() -> void:
 	_audio()
 	_restore()
 	ok = ok and current.record_sha256==start
-	_set_run([2,2,2,1])
+	_set_run([0,6,3,1])
 	_pin()
+	ok = ok and not reachable and controls.hint.text == "Repin"
+	var before_repin: String = current.record_sha256
+	_hint()
+	ok = ok and reachable and pin == DEFAULT and current.record_sha256 == before_repin
+	_mission()
+	ok = ok and not reachable and pin == DEFAULT
+	_hint()
+	ok = ok and reachable and current.record_sha256 == before_repin
 	_set_run([2,4,0,1])
-	mission = 3
 	ok = ok and _won()
+	_mission()
 	_set_run(DEFAULT)
 	_pin()
 	_set_run([4,3,2,1])
-	mission = 0
 	scheme = 1
 	_palette()
 	await _capture("Lab")
@@ -880,6 +972,12 @@ func _smoke() -> void:
 	for i in [0,0,1,1]:
 		_shift(i)
 	await _capture("Relay")
+	_restart()
+	ok = ok and pattern == [0,0,0] and data.dock[dock_key].stage == "review"
+	_shift(0)
+	_page(2)
+	_restart()
+	ok = ok and pattern == [1,0,0] and dock_key.is_empty()
 	_page(5)
 	await library._smoke()
 	first.stream = null

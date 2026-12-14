@@ -243,6 +243,8 @@ presentation controls and cannot reroll or modify the Lab account.
 
 ## Freestyle Lab
 
+[Try a mission sequence and two Freestyle experiments](research/MISSIONS.md) that use the same simulated evidence from Explorer through Research.
+
 Freestyle exposes the complete instrument:
 
 - Start blank, from a capability-compatible preset, or from an archived episode.

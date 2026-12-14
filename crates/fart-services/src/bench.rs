@@ -2,8 +2,8 @@
 use crate::agent_play::sha256_hex;
 use fart_core::{
     acoustics::{AudioRenderMode, SourceMorphology, synthesize_procedural_audio},
-    blowdown::simulate_accurate,
-    diagnostics::compute_physical_milestones,
+    blowdown::{AccuracyEvidence, BlowdownResult, simulate_accurate},
+    diagnostics::{PhysicalMilestones, compute_physical_milestones},
 };
 use fart_domain::blowdown::AccuracyOptions;
 use serde_json::{Value, json};
@@ -82,8 +82,14 @@ fn flight(impulse: f64, mass_g: f64) -> Value {
         "specific_energy_j_kg":0.5*speed*speed-mu/radius,"state":state})
 }
 
-/// Solve one case with volume (mL), fixed aperture (mm²), Cd and gauge pressure (Pa).
-pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, String> {
+struct Solution {
+    source: SourceMorphology,
+    run: BlowdownResult,
+    quality: AccuracyEvidence,
+    times: PhysicalMilestones,
+}
+
+fn simulate([volume, opening, cd, pressure]: [f64; 4]) -> Result<Solution, String> {
     if !(50.0..=200.).contains(&volume)
         || !(0.5..=2.).contains(&opening)
         || !(0.6..=0.9).contains(&cd)
@@ -105,6 +111,22 @@ pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, Str
         return Err("incomplete bench run".into());
     }
     let times = compute_physical_milestones(&config, &run.samples).ok_or("no milestones")?;
+    Ok(Solution {
+        source,
+        run,
+        quality,
+        times,
+    })
+}
+
+/// Solve one case with volume (mL), fixed aperture (mm²), Cd and gauge pressure (Pa).
+pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, String> {
+    let Solution {
+        source,
+        run,
+        quality,
+        times,
+    } = simulate([volume, opening, cd, pressure])?;
     let audio = synthesize_procedural_audio(&source, AudioRenderMode::PhysicalAcoustics, 48000)?;
     let trace: Vec<_> = run
         .samples
@@ -151,6 +173,56 @@ pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, Str
         report: record.to_string(),
         wav: audio.wav_bytes,
     })
+}
+
+/// Compute the bounded mission answer key offline. Each list stores candidate
+/// indices for a pin in the same row-major grid as the native display.
+pub fn missions() -> Result<String, String> {
+    let axes: [&[f64]; 4] = [
+        &[50., 75., 100., 125., 150., 175., 200.],
+        &[0.5, 0.75, 0.9, 1., 1.2, 1.5, 2.],
+        &[0.6, 0.7, 0.8, 0.9],
+        &[350., 930., 2000., 4200.],
+    ];
+    let mut rows = Vec::new();
+    for &v in axes[0] {
+        for &a in axes[1] {
+            for &cd in axes[2] {
+                for &p in axes[3] {
+                    let sol = simulate([v, a, cd, p])?;
+                    let flow = sol
+                        .run
+                        .samples
+                        .first()
+                        .ok_or("missing flow")?
+                        .mass_flow_kg_per_s;
+                    rows.push(([v, a, cd, p], sol.times.t_99_s.ok_or("missing t99")?, flow));
+                }
+            }
+        }
+    }
+    let mut last = Vec::new();
+    let mut photo = vec![Vec::new(); rows.len()];
+    let mut alibi = vec![Vec::new(); rows.len()];
+    for (i, &(pin, t0, f0)) in rows.iter().enumerate() {
+        if (0.078..=0.080).contains(&t0) {
+            last.push(i);
+        }
+        for (j, &(trial, t, f)) in rows.iter().enumerate() {
+            if trial[3] != pin[3] {
+                continue;
+            }
+            let gap = (t - t0).abs();
+            let change = (f / f0 - 1.).abs();
+            if gap <= 0.001 && change >= 0.25 - 1e-9 {
+                photo[i].push(j);
+            }
+            if gap < 1e-6 && change < 1e-5 && trial[1] != pin[1] && trial[2] != pin[2] {
+                alibi[i].push(j);
+            }
+        }
+    }
+    Ok(json!({"schema":"fart.bench.missions/v1","axes":axes,"rows":rows,"last":last,"photo":photo,"alibi":alibi}).to_string())
 }
 
 #[cfg(test)]

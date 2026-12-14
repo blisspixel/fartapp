@@ -57,6 +57,7 @@ func paint(s) -> void:
 	var selected := pos(s.current.volume_ml,s.current.area_mm2)
 	if s.pick[2]==s.pin[2] and s.pick[3]==s.pin[3]:
 		var base := pos(s.reference.volume_ml,s.reference.area_mm2)
+		s.draw_rect(Rect2(base-Vector2(7,7),Vector2(14,14)),Color.BLACK,false,4)
 		s.draw_rect(Rect2(base-Vector2(7,7),Vector2(14,14)),Color.WHITE,false,2)
 	s.draw_arc(selected,12,0,TAU,64,Color("171617"),5,true)
 	s.draw_arc(selected,12,0,TAU,64,Color.WHITE,2,true)

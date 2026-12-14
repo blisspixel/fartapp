@@ -70,13 +70,18 @@ def bench(binary, folder, index, setting):
 
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
-    axes = [[50,75,100,125,150,175,200], [0.5,0.75,0.9,1,1.2,1.5,2],
-            [0.6,0.7,0.8,0.9], [350,930,2000,4200]]
+    missions = json.loads(subprocess.check_output([binary, "bench", "missions"]))
+    axes = missions.pop("axes")
     project = Path(__file__).resolve().parents[1] / "native" / "godot"
     with TemporaryDirectory() as tmp:
         records = [capture(binary, Path(tmp), i) for i in range(1, 6)]
         atlas = [bench(binary, Path(tmp), i, setting) for i, setting in enumerate(product(*axes))]
-        data = {"axes": axes, "runs": atlas, "dock": case_tree(binary),
+        for idx, (row, (settings, t99, flow)) in enumerate(zip(atlas, missions.pop("rows"), strict=True)):
+            if (settings != [row[k] for k in ("volume_ml", "area_mm2", "cd", "overpressure_pa")]
+                    or t99 != row["t99_s"] or flow != row["trace"][0][2]):
+                raise ValueError("Mission evidence differs from bench")
+            row["grid_index"] = idx
+        data = {"axes": axes, "missions": missions, "runs": atlas, "dock": case_tree(binary),
                 "audit": bench_audit.verify(atlas), "crossed": bench_audit.crossed(binary)}
         print("Verified bench", data["audit"])
         (project / "bench.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf8")

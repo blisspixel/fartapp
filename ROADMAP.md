@@ -7,7 +7,7 @@ F.A.R.T. Lab grows in three complete products:
    headlessly on Linux, macOS, and Windows. It does not imply every later model.
 2. **2.0 Terminal Lab:** an htop-style interface makes the same instrument live
    and legible without adding hidden capability.
-3. **3.0 Native Lab:** a polished Godot application makes compatible retained
+3. **3.0 Native Lab:** a native desktop application makes compatible retained
    claims experiential through capability-selected projections and exact
    no-mapping results, without becoming a web wrapper. Relation-only,
    observerless, nonspatial, and nonacoustic cases remain first-class.
@@ -20,12 +20,129 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.5`)
+## Current delivery status (`v0.9.0-rc.6`)
 
+The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units and checks it against a forward run.
+[CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
 The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
 The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, flight, inference, a silent relay and the original five replays. The terminal has Pier 9 and preset comparison. Full interactive bench controls remain a terminal goal.
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
 The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
+
+## Engineering direction
+
+**Rust owns new scientific models, application logic and the shared services behind
+the CLI, terminal and desktop.** Keep Go for compatibility, independent comparison
+and repository checks during the transition. The target is one production engine, a Rust desktop research client,
+one CLI and eventually a repository that builds and verifies without Go.
+
+### Order of work
+
+Use this sequence for upcoming work. The version sections below retain the
+history and long-term release gates. The [workbench plan](docs/research/WORKBENCH.md)
+defines the experiments, Rust library candidates and scale tests.
+
+1. **Baseline one case.** Measure Pier 9 on rc.6 and record what a fresh player
+   and a second analyst can each accomplish offline.
+2. **Build the shared Rust analysis path.** Establish typed units, bounded
+   streaming inputs, run identity and replay first. Then implement the
+   four-clock fit, rank diagnostics and uncertainty checks in the CLI and TUI.
+3. **Expose one run at three depths.** Explorer, Lab and Research share identical
+   physics. Prove the live desktop workflow below, from a wordless prediction
+   through raw data, convergence and residual inspection. Offer two ways in.
+   [Missions](docs/research/MISSIONS.md) give a goal with multiple solutions.
+   Freestyle opens the same experiment without a score, deadline or unlocks.
+   Carry the run in either direction without changing the original.
+4. **Demonstrate independent usefulness.** Complete an offline recovery drill
+   with real Mars pressure and lunar thermal data. Publish the analysis,
+   limitations and reproduction results before broadening the model catalog.
+5. **Qualify scale progressively.** Move from laptop to out-of-core data,
+   then server, cluster and multi-site trials. Keep the small CPU reference
+   runnable at every stage. Publish measured limits for each workload.
+
+Go retirement proceeds alongside these steps as each replacement passes its
+own checks. A language migration is never a prerequisite for a player trial.
+
+### Next experiment
+
+Can two puffs finish together for different reasons? Use [Pier 9](docs/DOCK.md)
+to test the question end to end before expanding the desktop or porting more code.
+Record the current rc.6 result first. Keep the same case and scoring rules across
+candidate builds so a change in the puzzle cannot hide a regression in the app.
+
+| Who needs what? | Evidence required to accept the change |
+| --- | --- |
+| A first-time player can discover the difference | In [the fresh-player trial](https://github.com/blisspixel/fartapp/issues/74), record the prediction, sensor choice, explanation and transfer to a new case. Record voluntary replay separately. A scripted solution only checks the protocol. |
+| A researcher can challenge the answer | Replay the inputs headlessly with model revision, units, assumptions and tolerances. Reproduce the clock and flow, then show an [ambiguous fit](docs/research/EXPERIMENT_DESIGN.md) where timing alone cannot resolve geometry. |
+| A developer can change the interface safely | Replay every public decision path through all three clients. Compare public evidence digests at each step, including wrong answers. Fail on early disclosure, stale results or sound attributed to an observerless case. |
+| A player can explore without losing work | Change a condition while a solve runs, cancel, undo and reopen the pinned run offline. Verify that plots, sound and export always refer to the same committed run. |
+
+For every new physical claim, state its intended use, domain and rejection
+criterion before collecting evidence. Keep code checks, estimated numerical error
+and comparison with independent measurements separate. Until a measured dataset
+with calibration and uncertainty passes the [validation plan](docs/VERIFICATION.md),
+label the result simulated. Fictional worlds declare their rules and test consistency.
+
+### Live desktop decision
+
+Start with a Rust research client and a versioned headless interface. An outside
+team should be able to import its own data, reproduce a result on a second
+machine, inspect error bounds and export it into existing tools without
+installing a game engine. Keep the current desktop available during evaluation.
+Godot is a candidate for optional interactive scenes. Keep quantities, numerical
+decisions, downsampling rules and mission scoring in shared Rust services.
+Profile real workloads before adding another language or compute backend.
+
+- [ ] Give the Rust bench a cancellable request and result contract with run identity,
+  units, input errors and provenance. Exercise intermediate settings through the
+  CLI and terminal. Retain the 784 solved settings as regression cases.
+- [ ] Prototype one off-grid edit through Godot and Rust via GDExtension. Compare
+  it with an isolated local Rust worker on the same hardware and inputs. Use the
+  current offline grid as a latency and replay baseline. Test rapid edits, invalid
+  inputs, interrupted work and recovery. Keep simulation work off the UI thread.
+- [ ] Build the same research panel in Rust using [egui](https://github.com/emilk/egui)
+  and [egui_plot](https://docs.rs/egui_plot/latest/egui_plot/). Compare it with
+  Godot on the same linked plots, sample table, accessibility tasks and export.
+  Choose the client independently of the solver. Every analysis must work
+  headlessly without Godot, a graphics device or a network.
+- [ ] Measure cold start, peak memory, missed audio deadlines and median and 95th
+  percentile input-to-display latency. Report control feedback and completed
+  results separately. Set budgets from the baseline and player trials before
+  comparing candidates. Publish hardware, OS, workloads and raw timings.
+- [ ] Complete the same experiment by keyboard and screen reader on macOS
+  (VoiceOver), Windows (Narrator) and Linux (Orca). Check menus, shortcuts,
+  file dialogs, scaling, high contrast and reduced motion. Provide a navigable
+  data table for every essential plot.
+- [ ] Retain Godot for interactive scenes where it earns its cost. For a failed platform test,
+  compare a native implementation of the affected control or window using the
+  same Rust service. Record the choice, test results, maintenance cost and
+  conditions for revisiting it. A fast render cannot compensate for an
+  inaccessible experiment or an incorrect result.
+
+### Retire Go in stages
+
+1. **Freeze scope now.** Keep fixes and existing differential tests running.
+   Add new capabilities in Rust. Track ownership in the
+   [command inventory](internal/cli/parity.tsv).
+2. **Close compatibility gaps.** Provide Rust equivalents or documented migration
+   paths for `law`, `scenario`, `evidence`, `assurance`, `quickplay` and `completion`.
+   Check scripts, exit codes, diagnostics, JSON and existing evidence files against
+   the released Go CLI. Observe the [deprecation window](docs/RELEASE_AND_COMPATIBILITY.md#3-deprecation-and-migration-windows).
+3. **Remove Go from distributions.** Test fresh installs, upgrades, rollback and
+   verification on all three platforms with the Rust CLI alone. Keep Go in CI
+   while it still provides independent checks.
+4. **Remove the toolchain last.** Replace repository policy checks and preserve
+   versioned fixtures, independently implemented numerical references, comparison
+   tolerances and failure cases. Demonstrate that seeded defects still fail.
+   Require a clean build, full verification and release rehearsal without Go
+   before deleting the old implementation. Earlier Go milestones remain historical.
+
+The [NASA Systems Engineering Handbook](https://nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf)
+and [NASA-STD-7009B](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf)
+inform the decision and model credibility criteria. Platform references include
+[macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos),
+[Windows](https://learn.microsoft.com/en-us/windows/apps/winui),
+[GNOME](https://developer.gnome.org/hig/) and [Godot accessibility](https://docs.godotengine.org/en/stable/tutorials/ui/creating_applications.html).
 
 ## Docking investigation on main
 
@@ -51,7 +168,7 @@ unlock relationships underneath it:
 | Verified field acceleration | Scalar references, field equations, benchmark registry, precision and backend contract, and CPU differential path |
 | 1.0 CLI Lab | Every capability in the ratified 1.0 manifest has passed its scientific, play, locale, accessibility, security, and release gates |
 | 2.0 Terminal Lab | Stable complete CLI services, streaming and cancellation contracts, cell semantics, and terminal recovery evidence |
-| 3.0 Native Lab | Stable CLI and TUI services, projection planning, native accessibility, media provenance, and GDExtension parity |
+| 3.0 Native Lab | Stable CLI and TUI services, projection planning, native accessibility, media provenance, and [live service parity](#live-desktop-decision) |
 
 This table does not replace milestone exit gates. Once contract IDs stabilize,
 the project will store these edges in one machine-readable dependency registry,
@@ -750,7 +867,7 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Export a native Godot application for Linux, Windows and macOS.
 - [x] Compare five retained runs, inspect provenance, scrub the sample envelope, play opt-in sound and save a PNG.
-- [ ] Validate live Rust service bindings against the retained fixtures and expose parameter editing with invalid-input explanations.
+- [ ] Validate the [selected Rust integration](#live-desktop-decision) against the retained fixtures and expose parameter editing with invalid-input explanations.
 - [ ] Test native accessibility with assistive technology, high contrast, large text and reduced motion on each operating system.
 - [ ] Demonstrate a no-occurrence case, a tiled chamber, Chill Mode and source-linked captions in the running app.
 - [ ] Ship platform signing and notarization with platform-specific installers.

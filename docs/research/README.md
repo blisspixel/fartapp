@@ -5,7 +5,20 @@
 Start with [What the model can predict](MODEL_REVIEW.md) for the equations, assumptions, independent clock, numerical corrections and a proposed validation experiment.
 The [design bibliography](../RESEARCH.md) covers the wider research programme. A cited method may still be a proposal.
 
+## Find a task
+
+| I want to… | Start here | Status |
+| --- | --- | --- |
+| Analyze a local CSV and check an external dataset | [Data guide](DATA.md) | Streaming Rust command and a pinned Jena weather archive example |
+| Solve for a missing input or reproduce a number | [Numerical methods](NUMERICAL_METHODS.md) | Rust CLI with independent quadrature example |
+| Pick a mission or invent a game | [Mission route and Freestyle](MISSIONS.md) | Playable examples and proposed progression |
+| Check the plot against the solver | [Can you trust the picture?](INSTRUMENT_DESIGN.md) | Reproduction and visual acceptance tests |
+| Trace a model, uncertainty budget or source | [Result index](#trace-a-result) | Model-specific evidence and open questions |
+| Evaluate Rust libraries, worksheets or large datasets | [Workbench](WORKBENCH.md) | Planned qualification tests |
+
 ## Working studies
+
+- [One experiment, three depths](WORKBENCH.md) plans Rust numerical tooling, independent offline analysis and scale qualification.
 
 - [Inverse problem and likelihood](EXPERIMENT_DESIGN.md) derives the hidden vent experiment and tests an exact ambiguity in the solver.
 - [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
