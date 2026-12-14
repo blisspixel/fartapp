@@ -1,7 +1,7 @@
 # Install into a versioned directory without elevation or changing shell policy.
 & {
     $ErrorActionPreference = 'Stop'
-    $tag = 'v0.9.0-rc.4'
+    $tag = 'v0.9.0-rc.5'
     $base = "https://github.com/blisspixel/fartapp/releases/download/$tag"
     if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
         throw 'Use 64-bit PowerShell on Windows x86-64'

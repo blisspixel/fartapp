@@ -2,8 +2,8 @@ extends Control
 ## A decorative stream surface driven by the retained acoustic envelope.
 ## Geometry is illustration only. The measured samples live in the lower strip.
 
-const AQUA = Color("58d6d0")
-const GOLD = Color("e6b85c")
+var trace_color := Color.WHITE
+var highlight := Color.WHITE
 var phase := 0.61
 var strength := 3
 var envelope: Array = []
@@ -55,23 +55,23 @@ func _draw() -> void:
 			line.append(point)
 			if i % 7 == 0 and i < n:
 				rings[i / 7].append(point)
-			var tint := AQUA.lerp(Color("81baff"), smoothstep(0.44, 1.0, t) * 0.9)
-			tint = tint.lerp(Color("f1ffef"), 0.36 * pow(abs(sin(a)), 7.0))
+			var tint := trace_color.lerp(highlight, smoothstep(0.44, 1.0, t) * 0.9)
+			tint = tint.lerp(trace_color, 0.36 * pow(abs(sin(a)), 7.0))
 			if j % 13 == 0:
-				tint = GOLD
+				tint = highlight
 			tint.a = (0.12 + 0.38 * pow(abs(sin(a)), 4.0)) * (1.0 - smoothstep(0.78, 1.0, t))
 			colors.append(tint)
 		draw_polyline_colors(line, colors, 1.1, true)
 		if j % 4 == 0:
 			var k := 6 + int(fposmod(j * 23.0 + phase * 135.0, 92.0))
-			draw_circle(line[k], 2.1, GOLD if j % 8 == 0 else Color("cafffa"), true, -1, true)
+			draw_circle(line[k], 2.1, highlight if j % 8 == 0 else trace_color, true, -1, true)
 	for ring in rings:
 		ring.append(ring[0])
-		draw_polyline(ring, Color(AQUA, 0.18), 1.0, true)
+		draw_polyline(ring, Color(trace_color, 0.18), 1.0, true)
 	# Projected orifice, with an open cut at the exit.
 	for layer in [0, 1, 2]:
 		var edge := PackedVector2Array()
 		for step in 81:
 			var a := TAU * step / 80
 			edge.append(origin + Vector2(-23 + 10 * layer + 8 * cos(a), (32 - layer * 5) * sin(a)))
-		draw_polyline(edge, Color(AQUA, 0.35 + 0.25 * layer), 1.7, true)
+		draw_polyline(edge, Color(trace_color, 0.35 + 0.25 * layer), 1.7, true)
