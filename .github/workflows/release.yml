@@ -48,7 +48,8 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          export FART_COMMIT="$(git rev-parse --short=12 HEAD)"
+          FART_COMMIT="$(git rev-parse --short=12 HEAD)"
+          export FART_COMMIT
           rustup target add "$TARGET"
           cargo build --release --locked --target "$TARGET" --bin fart
           python scripts/release.py "$TARGET" "$ARCH"
@@ -77,7 +78,7 @@ jobs:
         run: |
           test "$(find . -name '*.zip' | wc -l)" -eq 5
           test "$(find . -name '*.json' | wc -l)" -eq 5
-          sha256sum *.zip *.json > SHA256SUMS
+          sha256sum -- *.zip *.json > SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
           subject-path: dist/*
