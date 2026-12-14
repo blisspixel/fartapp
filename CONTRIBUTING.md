@@ -51,7 +51,7 @@ verification, and validation status.
 
 ## Current development setup
 
-Install Go 1.27.4 as declared in `go.mod`. Documentation lint uses Node.js 26.13.1
+Install Go 1.27.5 as declared in `go.mod`. Documentation lint uses Node.js 26.13.1
 from `.node-version` and npm 12.2.2 from `package.json`'s `packageManager` pin.
 The native workspace pins Rust 1.100.1 in `rust-toolchain.toml`.
 These are reviewed stable releases; use the
