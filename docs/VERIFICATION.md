@@ -1,5 +1,7 @@
 # Verification, validation, and uncertainty
 
+[Research index](research/README.md) · [Quantitative model review](research/MODEL_REVIEW.md)
+
 This document defines the evidence required before F.A.R.T. Lab calls a result
 trustworthy. It is a plan and benchmark registry. The current toy CLI has not
 implemented or passed the planned field-physics benchmarks. The experimental

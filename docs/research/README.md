@@ -1,0 +1,26 @@
+# Research index
+
+Start with [What the model can predict](MODEL_REVIEW.md) for the equations, assumptions, independent clock, numerical corrections and a proposed validation experiment.
+The [design bibliography](../RESEARCH.md) covers the wider research programme. A cited method may still be a proposal.
+
+## Trace a result
+
+| Question | Read | Inspect or reproduce |
+| --- | --- | --- |
+| How is an experiment defined? | [Gas and boundary conditions](MODEL_REVIEW.md#definition-and-assumptions), [reference units](../METROLOGY.md) | [Preset service](../../crates/fart-services/src/quick.rs) |
+| When has 99% of the excess mass left? | [Independent clock](MODEL_REVIEW.md#independent-discharge-clock), [coupled equations](../BLOWDOWN_REFERENCE.md) | [Solver](../../crates/fart-core/src/blowdown.rs), [milestones](../../crates/fart-core/src/diagnostics.rs), [regressions](../../crates/fart-core/tests/wave5_physics.rs) |
+| Why did the answer change after rc.3? | [Timing errors and solver budget](MODEL_REVIEW.md#numerical-findings) | [Numerical reproduction](MODEL_REVIEW.md#reproduction-and-validation) |
+| Can one infer opening area from release time? | [Identifiability and uncertainty](MODEL_REVIEW.md#identifiability-and-physical-limits) | [Go reference](../../internal/coupledblowdown), [walk evidence](../WALK_EVIDENCE.md) |
+| Does the displayed frequency equal the pitch? | [Oscillator and energy](MODEL_REVIEW.md#oscillator-and-energy) | [Synthesis](../../crates/fart-core/src/acoustics.rs), [audio design](../AUDIO.md) |
+| Can a digital peak establish ear exposure? | [Pressure and playback](MODEL_REVIEW.md#pressure-and-playback) | [Report and sample extraction](../../scripts/prepare_desktop.py) |
+| How much of the plume is calculated? | [Desktop projection](../NATIVE_ENCLOSURE.md), [field verification](MODEL_REVIEW.md#field-verification) | [Illustration](../../native/godot/scripts/chamber.gd), [separate field solver](../../crates/fart-core/src/field3d.rs) |
+| What would count as experimental evidence? | [Validation experiment](MODEL_REVIEW.md#reproduction-and-validation) | [Verification plan](../VERIFICATION.md), [model scope](../SIMULATION.md), [assurance registry](../ASSURANCE.md) |
+
+## Reading a comparison
+
+For preset 3 the corrected 99% crossing is about **52.55 ms**. The model reaches its stopping condition at about **58.39 ms**. The audio clip lasts **80 ms**.
+These are three clocks. The first measures depletion relative to equilibrium, the second describes the solver run, and the third counts rendered samples.
+Use the first for a discharge milestone and the third to locate a waveform sample. Visual replay deliberately takes longer so the cursor is easy to follow.
+
+A preset comparison changes several inputs together. For a causal test, vary one input while holding the closure, aperture law, other inputs and stopping rule fixed.
+Report solver error separately from parameter uncertainty and measurement uncertainty. The project has no empirical biological calibration.

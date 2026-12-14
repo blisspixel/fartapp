@@ -59,8 +59,12 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  desktop:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/desktop.yml
+
   attest:
-    needs: build
+    needs: [build, desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -76,7 +80,7 @@ jobs:
       - name: Check completeness and hash the release assets
         working-directory: dist
         run: |
-          test "$(find . -name '*.zip' | wc -l)" -eq 5
+          test "$(find . -name '*.zip' | wc -l)" -eq 9
           test "$(find . -name '*.json' | wc -l)" -eq 5
           sha256sum -- *.zip *.json > SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
