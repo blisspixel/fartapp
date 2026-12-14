@@ -1,8 +1,8 @@
-//! Reduced starting-jet/puff exterior model, neutral source morphology with
-//! transparent comic presets, coupled two-mass Fletcher / Ishizaka-Flanagan
-//! compliant interface oscillator with cycle-energy balance, monopole acoustic
-//! radiation (with exact zero-audio vacuum proof), ITU-T H.872 safe-listening
-//! limiter, PolyBLEP diagnostic sonification, and pure-Rust PCM16 WAV encoding.
+//! Reduced starting-jet/puff exterior, neutral source morphology, forced
+//! two-mass interface, monopole radiation, diagnostic sonification and PCM16.
+//! See docs/research/MODEL_REVIEW.md for the limits of these approximations.
+//! The historical H.872 names refer to local digital sample peak and RMS
+//! checks only. They establish neither standards conformance nor exposure.
 
 use std::collections::BTreeMap;
 
@@ -13,14 +13,14 @@ use fart_domain::{
     Temperature, Volume,
 };
 
-use crate::blowdown::{BlowdownSample, simulate_accurate, simulate_legacy};
+use crate::blowdown::{BlowdownSample, simulate_accurate};
 use crate::restriction::Regime;
 
 /// Default audio sample rate (48 kHz).
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
-/// Maximum safe peak ceiling under ITU-T H.872 (`-1.0 dBTP`).
+/// Local discrete sample peak ceiling (`-1.0 dBFS`).
 pub const SAFE_PEAK_CEILING_DBFS: f64 = -1.0;
-/// Default comfortable playback RMS ceiling (`-18.0 dBFS`).
+/// Local whole-buffer RMS ceiling (`-18.0 dBFS`).
 pub const SAFE_RMS_CEILING_DBFS: f64 = -18.0;
 
 /// Audio synthesis kind — physical acoustics and diagnostic sonification are
@@ -31,7 +31,7 @@ pub enum AudioRenderMode {
     /// and compact monopole radiator `p(t) = rho * (dQ/dt) / (4*pi*r)`.
     PhysicalAcoustics,
     /// Diagnostic mapping (`diagnostic.flow-pitch/v1`) with normalized log-pressure
-    /// pitch sweep, `t_0.999` windowing, and PolyBLEP antialiased square timbre.
+    /// pitch sweep, resampling across the recorded history, and PolyBLEP antialiased square timbre.
     DiagnosticSonification,
 }
 
@@ -162,9 +162,8 @@ impl AcousticPreset {
                 "small-butt".to_owned()
             }
             Self::Intensity(level) => {
-                // Five genuinely distinct physical points spaced logarithmically
-                // in jet kinetic energy above ref:rp1:v1; level 5 is choked and
-                // runs to completion rather than truncating at 2 ms.
+                // Five presets with increasing jet kinetic energy. Level 5
+                // starts choked and crosses into subsonic discharge.
                 let clamped = level.clamp(1, 5);
                 let (vol, dp, area, mass, k1, k2) = match clamped {
                     1 => (4.0e-5, 350.0, 5.5e-7, 9.0e-5, 95.0, 85.0),
@@ -308,23 +307,22 @@ pub struct ReducedExteriorPlume {
     pub nonclaim: String,
 }
 
-/// Cycle-energy ledger and radiation summary from the coupled two-mass
-/// Fletcher / Ishizaka-Flanagan compliant interface oscillator.
+/// Clip-integrated diagnostics and radiation summary from a forced two-mass model.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterfaceOscillatorSummary {
     /// Oscillator model identifier.
     pub model_id: String,
-    /// Fundamental valve flutter frequency (Hz).
+    /// Uncoupled natural frequency of mass 1 (Hz), prior to forcing and damping.
     pub fundamental_flutter_hz: f64,
     /// Work performed by reservoir overpressure on the valve walls (J).
     pub fluid_work_j: f64,
     /// Structural viscous dissipation inside the two-mass valve (J).
     pub structural_dissipation_j: f64,
-    /// Orifice fluid dissipation along the jet (J).
+    /// Empirical loss proxy based on modulated volume flow (J).
     pub fluid_dissipation_j: f64,
-    /// Cycle-energy balance `fluid_work - structural_dissipation - fluid_dissipation` (J).
+    /// Whole-clip difference `fluid_work - structural_dissipation - fluid_dissipation` (J).
     pub net_cycle_energy_j: f64,
-    /// True when the two-mass oscillator exhibits sustained pressure-driven flutter.
+    /// At least four displacement sign crossings and RMS above one micropascal.
     pub self_oscillation_detected: bool,
     /// True when ambient medium is vacuum (`Pb == 0` or `rho == 0`) — zero radiated audio.
     pub vacuum_silence: bool,
@@ -338,10 +336,10 @@ pub struct InterfaceOscillatorSummary {
     pub estimated_spl_db: Option<f64>,
 }
 
-/// ITU-T H.872 safe-listening compliance receipt.
+/// Digital sample peak and whole-clip RMS checks before PCM quantization.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SafeListeningReceipt {
-    /// Safety standard identifier.
+    /// Legacy reference string retained for wire compatibility.
     pub standard: String,
     /// Rendered audio mode.
     pub audio_mode: AudioRenderMode,
@@ -349,11 +347,11 @@ pub struct SafeListeningReceipt {
     pub sample_rate_hz: u32,
     /// Output duration (s).
     pub duration_s: f64,
-    /// Measured peak level after limiting (dBFS).
+    /// Sample peak level after limiting (dBFS). No intersample reconstruction.
     pub true_peak_dbfs: f64,
     /// Measured RMS level after limiting (dBFS).
     pub rms_dbfs: f64,
-    /// True if the limiter attenuated peaks or RMS to satisfy ITU-T H.872 bounds.
+    /// True if the limiter applied gain reduction for either local ceiling.
     pub limiter_engaged: bool,
     /// True when `true_peak_dbfs <= -1.0` and `rms_dbfs <= -18.0`.
     pub compliant: bool,
@@ -368,7 +366,7 @@ pub struct ProceduralAudioBundle {
     pub exterior: ReducedExteriorPlume,
     /// Two-mass valve oscillator + monopole radiation summary.
     pub oscillator: InterfaceOscillatorSummary,
-    /// Safe-listening compliance receipt.
+    /// Local digital level checks.
     pub listening: SafeListeningReceipt,
     /// Normalized floating-point mono PCM samples in `[-1.0, 1.0]`.
     pub samples: Vec<f64>,
@@ -447,10 +445,10 @@ pub fn synthesize_procedural_audio(
 ) -> Result<ProceduralAudioBundle, String> {
     let fs = sample_rate_hz.clamp(8_000, 96_000);
     let cfg = morphology.to_blowdown_config()?;
-    let opts = AccuracyOptions::new(1e-6, 0.0, 20_000).map_err(|e| e.reason().to_owned())?;
+    // The choked and vacuum presets need more than 20k quadrature evaluations.
+    let opts = AccuracyOptions::new(1e-8, 0.0, 40_000).map_err(|e| e.reason().to_owned())?;
     let acct = simulate_accurate(&cfg, opts)
         .map(|(r, _)| r)
-        .or_else(|_| simulate_legacy(&cfg))
         .map_err(|e| format!("blowdown failed: {e}"))?;
     let exterior =
         compute_reduced_exterior(morphology, &acct.samples, acct.signature.stroke_length_m);
@@ -728,7 +726,7 @@ pub fn synthesize_procedural_audio(
     })
 }
 
-/// Apply click-free cosine fade and ITU-T H.872 safe-listening peak & RMS caps.
+/// Apply a cosine fade and local sample peak and RMS caps.
 pub fn apply_itu_t_h872_limiter(
     samples: &mut [f64],
     mode: AudioRenderMode,

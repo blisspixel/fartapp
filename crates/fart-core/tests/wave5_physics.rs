@@ -222,3 +222,87 @@ fn presets_two_mass_oscillator_itu_limiter_polyblep_and_vacuum_silence_hold() {
     );
     assert_eq!(AcousticPreset::parse("nope"), None);
 }
+
+/// Independent composite Simpson quadrature of dm/q using the textbook
+/// nozzle relation. The variable w² = (p - pb)/dp0 stays positive here.
+fn integrate_air_release(m: &SourceMorphology, fraction: f64) -> f64 {
+    let rt = 287.05 * m.ambient_temperature_k;
+    let excess = m.overpressure_pa * m.reservoir_volume_m3 / rt;
+    let dt_dw = |w: f64| {
+        let flow = independent_textbook_mass_flow(
+            m.ambient_pressure_pa + m.overpressure_pa * w * w,
+            m.ambient_temperature_k,
+            m.ambient_pressure_pa,
+            287.05,
+            1.4,
+            m.aperture_area_m2,
+            m.discharge_coefficient,
+        );
+        2.0 * excess * w / flow
+    };
+    let integrate = |a: f64, b: f64| {
+        let h = (b - a) / 1024.0;
+        (0..1024)
+            .map(|i| {
+                let w = a + f64::from(i) * h;
+                h * (dt_dw(w) + 4.0 * dt_dw(w + 0.5 * h) + dt_dw(w + h)) / 6.0
+            })
+            .sum::<f64>()
+    };
+    let lower = (1.0 - fraction).sqrt();
+    let choke = ((1.2_f64.powf(3.5) - 1.0) * m.ambient_pressure_pa / m.overpressure_pa)
+        .sqrt()
+        .clamp(lower, 1.0);
+    integrate(lower, choke) + integrate(choke, 1.0)
+}
+
+#[test]
+fn quick_milestones_match_nozzle_quadrature_even_on_sparse_histories() {
+    for level in 1..=5 {
+        let (m, _) = AcousticPreset::Intensity(level).build();
+        let cfg = m.to_blowdown_config().unwrap();
+        let opts = AccuracyOptions::new(1e-8, 0.0, 40_000).unwrap();
+        let (run, _) = simulate_accurate(&cfg, opts).unwrap();
+        // Level 5 crosses choking within the single sparse interval.
+        let sparse = [run.samples[0].clone(), run.samples.last().unwrap().clone()];
+        for history in [&run.samples[..], &sparse[..]] {
+            let ms = compute_physical_milestones(&cfg, history).unwrap();
+            for (fraction, time) in [(0.9, ms.t_90_s), (0.99, ms.t_99_s), (0.999, ms.t_999_s)] {
+                let reference = integrate_air_release(&m, fraction);
+                assert!(
+                    (time.unwrap() - reference).abs() < 1e-10,
+                    "level {level} at {fraction}: {time:?} vs {reference}"
+                );
+            }
+        }
+        let partial = compute_physical_milestones(&cfg, &run.samples[..2]).unwrap();
+        assert_eq!(
+            (partial.t_90_s, partial.t_99_s, partial.t_999_s),
+            (None, None, None)
+        );
+    }
+}
+
+#[test]
+fn incomplete_histories_or_probes_cannot_bound_equalization() {
+    let opts = AccuracyOptions::new(1e-8, 0.0, 40_000).unwrap();
+    let mut vacuum = SourceMorphology::reference_pfft();
+    vacuum.ambient_pressure_pa = 0.0;
+    vacuum.ambient_density_kg_m3 = 0.0;
+    let cfg = vacuum.to_blowdown_config().unwrap();
+    let (run, evidence) = simulate_accurate(&cfg, opts).unwrap();
+    assert!(!evidence.discharge_complete);
+    let report = compute_flow_regime(&cfg, &run, 1.81e-5, [0.6, 0.9]).unwrap();
+    assert!(report.uncertainty_bracket.is_none());
+    let ms = compute_physical_milestones(&cfg, &run.samples).unwrap();
+    assert_eq!((ms.t_90_s, ms.t_99_s, ms.t_999_s), (None, None, None));
+
+    let cfg = SourceMorphology::reference_pfft()
+        .to_blowdown_config()
+        .unwrap();
+    let (run, evidence) = simulate_accurate(&cfg, opts).unwrap();
+    assert!(evidence.discharge_complete);
+    // The upper Cd is outside the domain, leaving just two of four corners.
+    let report = compute_flow_regime(&cfg, &run, 1.81e-5, [0.6, 1.1]).unwrap();
+    assert!(report.uncertainty_bracket.is_none());
+}
