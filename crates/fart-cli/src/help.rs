@@ -20,7 +20,7 @@ Core physics & metrology:
   expand       Run multiphase, chemistry, extreme-regime, G5 & Apocalypse.
 
 Play, worlds, sound & artifacts:
-  quick        Run ordinary ref:rp1:v1 acoustics, H.872 audio, & presets.
+  quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
   chill        Stream calm, scoreless offline Lab worlds.
   freestyle    Sweep parameters or run Everyday & Wind Tunnel challenges.
@@ -310,8 +310,8 @@ Usage:
              [--no-joke] [--vacuum] [--format text|json]
 
 Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
-independent physics checks, coupled two-mass valve monopole audio, ITU-T H.872
-safe-listening limiting, and read-only humor cue isolation.
+independent physics checks, coupled two-mass valve monopole audio, digital sample
+peak and RMS limits, and read-only humor cues. No ITU-T H.872 exposure assessment.
 ";
 
 pub(super) const BROADCAST: &str = "\
@@ -467,6 +467,7 @@ pub(super) const TUI: &str = "\
 2.0 Terminal Lab htop-style live instrument (fart-tui)
 
 Usage:
+  fart tui --live [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
            [--height 8..120] [--ascii] [--screen-reader]
 ";

@@ -24,7 +24,11 @@ fn pressure_standard_ident_symphony_and_offline_radio_removal_independence_hold(
     assert!(ident.wav_bytes.starts_with(b"RIFF"));
     assert_eq!(ident.haptic_envelope.len(), 60);
     assert!(ident.to_json().contains("pressure-standard.v1"));
-    assert!(ident.to_text().contains("ITU-T H.872 compliant: true"));
+    assert!(
+        ident
+            .to_text()
+            .contains("Digital level limits passed: true")
+    );
 
     for mode in [
         SymphonyMode::Evidence,

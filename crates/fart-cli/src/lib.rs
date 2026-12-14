@@ -143,7 +143,7 @@ pub fn run(
         return wave9::run_update_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "tui") {
-        return wave10::run_tui_cmd(&args[1..], stdout, stderr);
+        return wave10::run_tui_cmd(&args[1..], stdin, stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "enclosure") {
         return wave11::run_enclosure_cmd(&args[1..], stdout, stderr);

@@ -91,7 +91,7 @@ pub struct QuickRunReport {
     pub exterior: ReducedExteriorPlume,
     /// Two-mass valve oscillator & monopole radiation summary.
     pub oscillator: InterfaceOscillatorSummary,
-    /// ITU-T H.872 safe-listening receipt.
+    /// Legacy digital level receipt. It cannot establish listener exposure.
     pub listening: SafeListeningReceipt,
     /// SHA-256 of the canonical physics+audio payload (invariant to `no_joke`).
     pub physics_audio_digest: String,
@@ -301,7 +301,7 @@ impl QuickRunReport {
         }
         out.push_str("\nBlowdown\n");
         out.push_str(&format!(
-            "  Elapsed (accurate): {:.6} s  (legacy: {:.6} s)\n",
+            "  Model elapsed:      {:.6} s  (legacy: {:.6} s)\n",
             self.accurate_elapsed_s, self.legacy_elapsed_s
         ));
         if let Some(ms) = &self.milestones
@@ -313,16 +313,16 @@ impl QuickRunReport {
                 .and_then(|r| r.uncertainty_bracket.as_ref())
             {
                 out.push_str(&format!(
-                    "  Physical t_0.99:    {t99:.6} s  (Cd bracket: {:.3}..{:.3} s)\n",
+                    "  Excess mass t99:    {t99:.6} s  (total time, Cd bracket: {:.3}..{:.3} s)\n",
                     br.min_elapsed_s, br.max_elapsed_s
                 ));
             } else {
-                out.push_str(&format!("  Physical t_0.99:    {t99:.6} s\n"));
+                out.push_str(&format!("  Excess mass t99:    {t99:.6} s\n"));
             }
         }
         if let Some(regime) = &self.flow_regime {
             out.push_str(&format!(
-                "  Regime:             Re_D={:.0}, L/D={:.1}, ring={:.4}, f_H*t={:.1}\n",
+                "  Regime:             Re_D={:.0}, L/D={:.1}, ring proxy={:.4}, f_H*t={:.1}\n",
                 regime.reynolds_d,
                 regime.formation_number_l_d,
                 regime.gharib_ring_fraction,
@@ -345,18 +345,18 @@ impl QuickRunReport {
             out.push_str("  Radiation:          vacuum silence (no acoustic medium)\n");
         } else {
             out.push_str(&format!(
-                "  Radiation:          {:.1} Hz flutter, {:.1} dB SPL at {:.2} m\n",
+                "  Spring scale:       {:.1} Hz; modeled {:.1} dB SPL at {:.2} m\n",
                 self.oscillator.fundamental_flutter_hz,
                 self.oscillator.estimated_spl_db.unwrap_or(0.0),
                 self.oscillator.observer_distance_m
             ));
         }
         out.push_str(&format!(
-            "  Safe listening:     {} compliant={} ({:.3} s)\n",
-            self.listening.standard, self.listening.compliant, self.listening.duration_s
+            "  Digital limits:     passed={} ({:.3} s)\n",
+            self.listening.compliant, self.listening.duration_s
         ));
         out.push_str(&format!(
-            "  Levels:             peak {:.1} dBFS, rms {:.1} dBFS\n",
+            "  Levels:             sample peak {:.1} dBFS, RMS {:.1} dBFS (no exposure estimate)\n",
             self.listening.true_peak_dbfs, self.listening.rms_dbfs
         ));
         out.push_str("\nEvidence\n");
