@@ -98,6 +98,9 @@ pub fn run(
     if matches!(args,[a,b] if a=="tui" && b=="--dock") {
         return dock::run(&[], stdin, stdout, stderr);
     }
+    if args.first().is_some_and(|arg| arg == "bench") {
+        return bench(&args[1..], stdout, stderr);
+    }
     if args.first().is_some_and(|arg| arg == "vent") {
         return vent(&args[1..], stdout, stderr);
     }
@@ -421,4 +424,33 @@ fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Ok(s) => output(s.as_bytes(), out, err),
         Err(reason) => diagnostic(err, &format!("vent: {reason}\n")),
     }
+}
+
+fn bench(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if matches!(args,[a] if a=="--help"||a=="-h") {
+        return output(help::BENCH.as_bytes(), out, err);
+    }
+    let wav = match args {
+        [_, _, _, _] => None,
+        [_, _, _, _, key, path] if key == "--wav" => Some(path),
+        _ => return diagnostic(err, help::BENCH),
+    };
+    let mut values = [0.; 4];
+    for (v, arg) in values.iter_mut().zip(args) {
+        let Some(x) = arg.to_str().and_then(|s| s.parse().ok()) else {
+            return diagnostic(err, help::BENCH);
+        };
+        *v = x;
+    }
+    let record = match fart_services::bench::capture(values) {
+        Ok(r) => r,
+        Err(e) => return diagnostic(err, &format!("bench: {e}\n")),
+    };
+    if let Some(path) = wav
+        && let Err(e) =
+            fart_services::quick::write_wav_atomic(std::path::Path::new(path), &record.wav, false)
+    {
+        return diagnostic(err, &format!("bench: {e}\n"));
+    }
+    output(format!("{}\n", record.report).as_bytes(), out, err)
 }

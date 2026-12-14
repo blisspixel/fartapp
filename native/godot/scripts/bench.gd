@@ -2,16 +2,16 @@ extends Control
 ## Desktop presentation of immutable quick records. No solver or network calls.
 
 const Chamber = preload("res://scripts/chamber.gd")
-const INK = Color("0b0f12")
-const CARD = Color("11191e")
-const EDGE = Color("253338")
-const TEXT = Color("f2eee6")
-const MUTED = Color("9aadb2")
-const AQUA = Color("58d6d0")
-const GOLD = Color("e6b85c")
+var INK = Color("0b0f12")
+var CARD = Color("11191e")
+var EDGE = Color("253338")
+var TEXT = Color("f2eee6")
+var MUTED = Color("9aadb2")
+var TRACE = Color("e4e4e4")
+var GOLD = Color("999999")
 const NAMES = ["Whisper", "Murmur", "Braaap", "Aftershock", "Thunderhead"]
 const MODES = ["Experiment", "Compare", "Evidence"]
-const KEEP = Color("192629")
+var KEEP = Color("192629")
 var records: Array
 var selected := 2
 var base := 0
@@ -69,8 +69,7 @@ func _ready() -> void:
 	save_dialog.file_selected.connect(_save)
 	add_child(save_dialog)
 	_sync()
-	if "--smoke" in OS.get_cmdline_user_args():
-		_smoke.call_deferred()
+	set_process_input(false)
 
 func _button(id: String, label: String, box: Rect2, action: Callable) -> void:
 	var b := Button.new()
@@ -106,18 +105,18 @@ func _sync() -> void:
 	for id in buttons:
 		var b: Button = buttons[id]
 		var active: bool = id == "mode%d" % mode or id == "run%d" % selected or (id == "audio" and sound_on)
-		var fill: Color = Color("153234") if active else CARD
-		var outline: Color = Color("387b78") if active else EDGE
+		var fill: Color = KEEP if active else CARD
+		var outline: Color = TEXT if active else EDGE
 		if id.begins_with("mode") and not active:
 			fill = INK
 			outline = INK
 		var primary: bool = id == "play"
-		b.add_theme_stylebox_override("normal", _style(AQUA if primary else fill, AQUA if primary else outline))
-		b.add_theme_stylebox_override("hover", _style(Color("a3efe7") if primary else Color("1b3236"), AQUA))
+		b.add_theme_stylebox_override("normal", _style(TRACE if primary else fill, TRACE if primary else outline))
+		b.add_theme_stylebox_override("hover", _style(MUTED if primary else KEEP, TRACE))
 		b.add_theme_stylebox_override("pressed", _style(GOLD if primary else KEEP, GOLD))
 		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(state, INK if primary else (AQUA if active else TEXT))
+			b.add_theme_color_override(state, INK if primary else (TRACE if active else TEXT))
 	queue_redraw()
 
 func _select(i: int) -> void:
@@ -201,6 +200,8 @@ func _save(path: String) -> void:
 	_message("Image saved" if result == OK else "Image could not be saved")
 
 func _input(event: InputEvent) -> void:
+	if not visible:
+		return
 	if save_dialog.visible:
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -230,11 +231,11 @@ func _gui_input(event: InputEvent) -> void:
 	if scrubbing and (event is InputEventMouseButton or event is InputEventMouseMotion):
 		_seek((event.position.x - waveform.position.x) / waveform.size.x)
 
-func _label(x: float, y: float, text: String, px := 15, tint := TEXT, heavy := false) -> void:
-	draw_string(bold if heavy else font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tint)
+func _label(x: float, y: float, text: String, px := 15, tint := Color.TRANSPARENT, heavy := false) -> void:
+	draw_string(bold if heavy else font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT if tint == Color.TRANSPARENT else tint)
 
-func _box(x: float, y: float, w: float, h: float, bg := CARD) -> void:
-	draw_style_box(_style(bg, EDGE, 12), Rect2(x, y, w, h))
+func _box(x: float, y: float, w: float, h: float, bg := Color.TRANSPARENT) -> void:
+	draw_style_box(_style(CARD if bg == Color.TRANSPARENT else bg, EDGE, 12), Rect2(x, y, w, h))
 
 func _rule(x: float, y: float, end: float) -> void:
 	draw_line(Vector2(x, y), Vector2(end, y), EDGE, 1)
@@ -262,23 +263,23 @@ func _draw() -> void:
 		_evidence(r)
 	_box(336, 624, 900, 110)
 	_label(464, 649, "PCM ENVELOPE", 12, MUTED, true)
-	_label(1033, 649, "%6.1f   /   %6.1f ms" % [cursor * r.listening.duration_s * 1000, r.listening.duration_s * 1000], 14, AQUA)
+	_label(1033, 649, "%6.1f   /   %6.1f ms" % [cursor * r.listening.duration_s * 1000, r.listening.duration_s * 1000], 14, TRACE)
 	_trace(records[selected].peaks, waveform, cursor)
 	_rule(0, 752, 1280)
-	draw_circle(Vector2(45, 776), 4, AQUA)
+	draw_circle(Vector2(45, 776), 4, TRACE)
 	_label(59, 781, status if status else "Local model     /     %s" % r.physics_audio_digest.left(16), 13, MUTED)
 	_label(697, 781, "1–5  Run      Space  Replay      P  Pin      C  Compare      E  Evidence      M  Audio", 13, MUTED)
 
 func _experiment(r: Dictionary) -> void:
-	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, AQUA, true)
+	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
 	_label(358, 179, NAMES[selected], 34, TEXT, true)
 	_label(953, 139, "Illustrative projection   ·   Drag to rotate", 13, MUTED)
 	_label(973, 166, "Visual replay  %.2f×   /   Audio  1×" % speed, 14, GOLD)
 	for i in range(22):
 		for j in range(7):
-			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, Color("304148"))
+			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, EDGE)
 	for x in range(360, 1216, 10):
-		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), Color("466064"))
+		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), EDGE)
 	_label(360, 495, "Pulse origin", 13, MUTED)
 	_label(1055, 495, "Relative scale   /   no CFD", 13, MUTED)
 	_rule(337, 514, 1235)
@@ -294,14 +295,14 @@ func _experiment(r: Dictionary) -> void:
 		var m: Array = metrics[i]
 		_label(x, 544, m[0], 14, MUTED)
 		_label(x, 583, m[1], 29, TEXT, true)
-		_label(x + bold.get_string_size(m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 29).x + 9, 582, m[2], 15, AQUA)
+		_label(x + bold.get_string_size(m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 29).x + 9, 582, m[2], 15, TRACE)
 
 func _trace(peaks: Array, box: Rect2, progress: float) -> void:
 	for i in peaks.size():
 		var t := float(i) / (peaks.size() - 1)
 		var point := Vector2(box.position.x + t * box.size.x, box.get_center().y)
 		var height := Vector2(0, maxf(1.1, peaks[i] * 0.52 * box.size.y))
-		draw_line(point - height, point + height, AQUA if t <= progress else Color("41555e"), 1.7)
+		draw_line(point - height, point + height, TRACE if t <= progress else MUTED, 1.7)
 	var head := box.position + Vector2(progress * box.size.x, 3)
 	draw_line(head, head + Vector2(0, box.size.y - 6), GOLD, 1.5)
 	draw_circle(head, 3, GOLD)
@@ -317,20 +318,20 @@ func _comparison(r: Dictionary) -> void:
 	var titles := ["Overpressure (Pa)", "Reservoir (mL)", "Opening (mm²)", "Discharge (ms)", "Spring scale (Hz)", "Jet energy (mJ)"]
 	_label(365, 231, "QUANTITY", 13, MUTED, true)
 	_label(605, 231, "0%d   %s" % [base + 1, NAMES[base]], 16, GOLD, true)
-	_label(806, 231, "0%d   %s" % [selected + 1, NAMES[selected]], 16, AQUA, true)
+	_label(806, 231, "0%d   %s" % [selected + 1, NAMES[selected]], 16, TRACE, true)
 	_label(1057, 231, "CHANGE", 13, MUTED, true)
 	for i in titles.size():
 		var y := 273 + i * 52
 		_rule(365, y - 28, 1200)
 		_label(365, y, titles[i], 16)
 		_label(605, y, "%.3f" % first[i], 17, GOLD)
-		_label(806, y, "%.3f" % second[i], 17, AQUA)
+		_label(806, y, "%.3f" % second[i], 17, TRACE)
 		_label(1057, y, "%+.3f" % (second[i] - first[i]), 17)
 	_label(365, 580, "P  Pin the selected run as a baseline. Use 1–5 to switch the second column.", 14, MUTED)
 
 func _evidence(r: Dictionary) -> void:
 	_label(365, 152, "Run 0%d   /   Evidence" % (selected + 1), 26, TEXT, true)
-	_label(365, 192, "fart quick --preset %d --format json" % (selected + 1), 18, AQUA)
+	_label(365, 192, "fart quick --preset %d --format json" % (selected + 1), 18, TRACE)
 	var rows := [
 		["Account", r.preset_patch.preset_id + "    /    " + r.schema],
 		["Clock", "Isothermal air surrogate, fixed opening. Time to pressure equilibrium."],
@@ -386,5 +387,17 @@ func _smoke() -> void:
 			await RenderingServer.frame_post_draw
 			var path := OS.get_environment("LAB_SCREEN_DIR").path_join(MODES[i] + ".png")
 			get_viewport().get_texture().get_image().save_png(path)
-	print("Desktop smoke passed")
-	get_tree().quit()
+	return
+
+func apply_palette(bg: Color, card: Color, line: Color, ink: Color, muted: Color, soft: Color, accent: Color) -> void:
+	INK = bg
+	CARD = card
+	EDGE = line
+	TEXT = ink
+	MUTED = muted
+	KEEP = soft
+	TRACE = ink
+	GOLD = ink
+	chamber.trace_color = ink
+	chamber.highlight = accent
+	_sync()

@@ -1,43 +1,42 @@
 # F.A.R.T. Lab
 
-**Flatulence Aerodynamics Research & Testing** turns a puff of gas into a sound you can take apart.
-Choose a preset, listen to the synthesized result, then see how pressure, opening size and reservoir volume change the discharge.
+**Flatulence Aerodynamics Research & Testing** is an offline physics playground for desktop and terminal.
+Design a puff, hear it, then try to keep a seed courier in orbit around a very small moon.
 
-![Braaap in the desktop lab with a rotatable plume, discharge times and audio waveform](docs/media/readme/experiment.png)
+![Pressure, mass flow and a spectrogram for a 150 mL chamber beside a pinned 100 mL reference](docs/media/readme/lab.png)
 
 ## Install
 
-The [rc.4 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.4) includes the desktop app, terminal lab and both command-line tools.
+The [rc.5 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.5) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.4/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.5/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.4/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.5/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).
 Windows builds are unsigned and macOS builds are ad hoc signed without notarization.
 
-## Try a comparison
+## Try to fool the stopwatch
 
 Open **F.A.R.T. Lab** in your Mac user Applications folder, run `~/.local/bin/fart-lab` on Linux, or open the `Lab.exe` path printed on Windows.
 
-1. Select **Whisper** and pin it as the baseline.
-2. Select **Braaap** and open **Compare**. Check how long the extra gas takes to escape.
-3. Return to **Experiment** and drag across the waveform. Audio starts muted. Lower your device volume before turning it on and pressing **Replay**.
+1. **Pin run** at the default settings. Double both the volume and opening. The clock agrees. Does the flow meter?
+2. Drag across the plots to inspect the sound at the same instant. Start at low volume, enable sound and try **Hear A / B**.
+3. Open **Flight**. Can you recover the original orbit by changing only the payload?
 
-![Whisper and Braaap compared by pressure, volume, opening, discharge time, spring frequency and jet energy](docs/media/readme/compare.png)
+![A six-gram seed courier holding the ring around Silt in dark mode](docs/media/readme/flight.png)
 
-Prefer the terminal? Run `fart tui --live`. Enter `1`, `p`, then `3` to repeat the comparison. Press Enter after each command and use `q` to quit.
+Prefer the terminal? Run `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record and sound.
 
-The desktop preview replays five experiments calculated in Rust. The plume is an illustration. The waveform comes from the actual synthesized samples.
-The model has no biological calibration.
+The desktop includes 784 simulated air releases. The sound is synthesized and the moon is fictional. There is no biological calibration.
 
-[Play Pier 9 from source](docs/DOCK.md) · [Desktop controls](docs/NATIVE_ENCLOSURE.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
+[Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

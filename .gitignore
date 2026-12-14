@@ -22,3 +22,5 @@ node_modules/
 native/godot/.godot/
 native/godot/records.json
 native/godot/*.import
+native/godot/bench.json
+scripts/__pycache__/

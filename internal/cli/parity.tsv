@@ -38,3 +38,4 @@ enclosure	rust	fart enclosure inspect --mode reference
 expand	rust	fart expand pack cosmological --scale 1.0
 vent	rust	fart vent --ratio 2
 dock	rust	fart dock
+bench	rust	fart bench 100 1 0.8 930

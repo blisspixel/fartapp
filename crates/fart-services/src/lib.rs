@@ -7,6 +7,7 @@ pub mod agent_play;
 pub mod archive;
 pub mod artifact;
 pub mod ask;
+pub mod bench;
 pub mod capability;
 pub mod dock;
 pub mod ensemble;

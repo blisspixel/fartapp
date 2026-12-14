@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 pub(super) const ROOT: &str = "\
-F.A.R.T. Lab native Rust CLI (v0.9.0-rc.4)
+F.A.R.T. Lab native Rust CLI (v0.9.0-rc.5)
 
 Usage:
   fart <command> [options]
@@ -21,6 +21,7 @@ Core physics & metrology:
 
 Play, worlds, sound & artifacts:
   dock         Investigate the missing docking signal.
+  bench        Solve a custom puff with traces, spectrum and recoil.
   vent         Compare controlled changes to tank volume and opening.
   quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
@@ -526,6 +527,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("dock")] => Some(DOCK),
+        [Some("bench")] => Some(BENCH),
         [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
@@ -559,3 +561,4 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
 
 pub(super) const VENT: &str = "Usage: fart vent [--ratio 0.5..2] [--json]\nCompare a volume multiplier against its reciprocal opening multiplier.\nDefault time ratio 2. Use 1 as a null control.\n";
 pub(super) const DOCK: &str = "Usage: fart dock [--jsonl|--spectator]\nSelect a displayed choice and press Enter. q exits. JSONL uses challenger scope.\nSpectators receive a read-only opening observation.\n";
+pub(super) const BENCH: &str = "Usage: fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH]\nExample: fart bench 100 1 0.8 930\nBounds: 50..200 mL, 0.5..2 mm2, Cd 0.6..0.9, 350..4200 Pa. Returns JSON.\n";
