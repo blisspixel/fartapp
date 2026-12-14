@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 pub(super) const ROOT: &str = "\
-F.A.R.T. Lab native Rust CLI (v0.9.0-rc.3)
+F.A.R.T. Lab native Rust CLI (v0.9.0-rc.4)
 
 Usage:
   fart <command> [options]

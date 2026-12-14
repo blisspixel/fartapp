@@ -1,7 +1,53 @@
 {
   "schemaVersion": 2,
-  "reviewedAt": "2026-09-02",
+  "reviewedAt": "2026-12-13",
   "assets": [
+    {
+      "path": "docs/media/readme/experiment.png",
+      "kind": "current-desktop-capture",
+      "status": "current",
+      "width": 1280,
+      "height": 800,
+      "bytes": 273867,
+      "maxBytes": 350000,
+      "sha256": "9eed2dab734a5d92e98e07985a97179cde0779f9365d443e9e88d42e336d179e",
+      "origin": "captured-from-project",
+      "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Experiment)",
+      "sourceRevision": "3a23d6727f535fc9da8c580966a88f1f63701e05",
+      "license": "Apache-2.0",
+      "rightsStatus": "approved-for-public-repository",
+      "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
+      "rightsReviewedAt": "2026-12-13",
+      "reviewerRole": "automated-capture-review",
+      "replacementHistory": [],
+      "referencedBy": [
+        "README.md"
+      ],
+      "alt": "Run three with an illustrative plume, discharge milestones and PCM envelope"
+    },
+    {
+      "path": "docs/media/readme/compare.png",
+      "kind": "current-desktop-capture",
+      "status": "current",
+      "width": 1280,
+      "height": 800,
+      "bytes": 122189,
+      "maxBytes": 350000,
+      "sha256": "b24a1993c819c1fb3a77e98618f38c707b9ee2fe56d9670ad81d07bd6b08841a",
+      "origin": "captured-from-project",
+      "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Compare)",
+      "sourceRevision": "3a23d6727f535fc9da8c580966a88f1f63701e05",
+      "license": "Apache-2.0",
+      "rightsStatus": "approved-for-public-repository",
+      "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
+      "rightsReviewedAt": "2026-12-13",
+      "reviewerRole": "automated-capture-review",
+      "replacementHistory": [],
+      "referencedBy": [
+        "README.md"
+      ],
+      "alt": "Whisper and Braaap input and output differences in the desktop lab"
+    },
     {
       "path": "docs/media/readme/cli-v0.6-current.png",
       "kind": "current-cli-capture",
@@ -20,7 +66,7 @@
       "rightsReviewedAt": "2026-09-01",
       "reviewerRole": "repository-maintainer",
       "replacementHistory": [],
-      "referencedBy": ["README.md"],
+      "referencedBy": ["docs/HANDBOOK.md"],
       "alt": "Current Go CLI printing braaap with the respectable rating"
     },
     {
@@ -42,7 +88,7 @@
       "rightsReviewedAt": "2026-09-02",
       "reviewerRole": "repository-maintainer",
       "replacementHistory": [],
-      "referencedBy": ["README.md"],
+      "referencedBy": ["docs/HANDBOOK.md"],
       "alt": "Current v0.7 reservoir predictor reporting mixture endpoints, transfers, assumptions, nonclaims, and four balance checks"
     },
     {
@@ -63,7 +109,7 @@
       "rightsReviewedAt": "2026-09-01",
       "reviewerRole": "repository-maintainer",
       "replacementHistory": [],
-      "referencedBy": ["README.md"],
+      "referencedBy": ["docs/HANDBOOK.md"],
       "alt": "Planned Earth-discharge Terminal Lab dashboard with scientific panes and a character-cell plume"
     },
     {
@@ -104,7 +150,7 @@
           "reviewedAt": "2026-09-01"
         }
       ],
-      "referencedBy": ["README.md"],
+      "referencedBy": ["docs/HANDBOOK.md"],
       "alt": "Planned native Earth-profile view of a biology-neutral soft fixture producing a subtle flow in a reference enclosure"
     },
     {
@@ -133,7 +179,7 @@
       "rightsReviewedAt": "2026-09-01",
       "reviewerRole": "repository-maintainer",
       "replacementHistory": [],
-      "referencedBy": ["README.md"],
+      "referencedBy": ["docs/HANDBOOK.md"],
       "alt": "Planned Pressure Standard ident with chamber, wavefront, metrology grid, and ledger responses"
     },
     {
@@ -155,7 +201,7 @@
       "reviewerRole": "repository-maintainer",
       "replacementHistory": [],
       "clearanceStatus": "candidate-not-cleared",
-      "referencedBy": ["README.md", "docs/BRAND.md"],
+      "referencedBy": ["docs/HANDBOOK.md", "docs/BRAND.md"],
       "alt": "Open Isobar candidate mark with an ivory open contour and one cyan wavefront"
     }
   ]

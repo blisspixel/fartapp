@@ -1,5 +1,7 @@
 # Research basis
 
+[Research index](research/README.md) · [Quantitative model review](research/MODEL_REVIEW.md)
+
 This document records the authoritative sources behind the simulation, numerical,
 gameplay, and interface plans. It is a design bibliography, not evidence that a
 planned model has already been implemented or validated.

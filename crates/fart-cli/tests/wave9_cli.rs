@@ -175,7 +175,7 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert!(o_vh.contains("fart version"));
     let (c_v, o_v, _) = run_cli(&["-V"]);
     assert_eq!(c_v, 0);
-    assert!(o_v.contains("0.9.0-rc.3"));
+    assert!(o_v.contains("0.9.0-rc.4"));
 
     // a2a card rejects bogus args and handles --help
     assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
@@ -236,11 +236,11 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     };
     assert_ne!(verify(), 0);
     std::fs::write(&archive, data).unwrap();
-    write(2, 4102444800);
-    assert_ne!(verify(), 0);
-    write(3, 1);
-    assert_ne!(verify(), 0);
     write(3, 4102444800);
+    assert_ne!(verify(), 0);
+    write(4, 1);
+    assert_ne!(verify(), 0);
+    write(4, 4102444800);
     assert_eq!(verify(), 0);
     std::fs::write(&archive, b"changed").unwrap();
     assert_ne!(verify(), 0);

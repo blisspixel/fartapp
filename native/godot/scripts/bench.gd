@@ -1,0 +1,390 @@
+extends Control
+## Desktop presentation of immutable quick records. No solver or network calls.
+
+const Chamber = preload("res://scripts/chamber.gd")
+const INK = Color("0b0f12")
+const CARD = Color("11191e")
+const EDGE = Color("253338")
+const TEXT = Color("f2eee6")
+const MUTED = Color("9aadb2")
+const AQUA = Color("58d6d0")
+const GOLD = Color("e6b85c")
+const NAMES = ["Whisper", "Murmur", "Braaap", "Aftershock", "Thunderhead"]
+const MODES = ["Experiment", "Compare", "Evidence"]
+const KEEP = Color("192629")
+var records: Array
+var selected := 2
+var base := 0
+var mode := 0
+var sound_on := false
+var playing := false
+var cursor := 0.61
+var scrubbing := false
+var speed := 1.0
+var elapsed := 0.0
+var buttons := {}
+var font := ThemeDB.fallback_font
+var bold := FontVariation.new()
+var chamber := Chamber.new()
+var speaker := AudioStreamPlayer.new()
+var save_dialog := FileDialog.new()
+var status := ""
+var notice_until := 0
+var waveform := Rect2(464, 653, 747, 68)
+var logo := preload("res://icon.svg")
+
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless":
+		get_window().min_size = Vector2i(960, 600)
+	bold.base_font = font
+	bold.variation_embolden = 0.58
+	if not FileAccess.file_exists("res://records.json"):
+		push_error("Generate the retained quick records with scripts/prepare_desktop.py before launch.")
+		get_tree().quit(2)
+		return
+	records = JSON.parse_string(FileAccess.get_file_as_string("res://records.json"))
+	if records.size() != 5:
+		get_tree().quit(3)
+		return
+	add_child(speaker)
+	speaker.volume_db = -14
+	add_child(chamber)
+	chamber.position = Vector2(339, 194)
+	chamber.size = Vector2(894, 269)
+	_button("export", "Save image", Rect2(1090, 21, 146, 38), _export)
+	for i in 3:
+		_button("mode%d" % i, MODES[i], Rect2(412 + 147 * i, 19, 139, 42), _change_mode.bind(i))
+	for i in 5:
+		_button("run%d" % i, "0%d      %s" % [i + 1, NAMES[i]], Rect2(40, 164 + i * 68, 242, 58), _select.bind(i))
+	_button("pin", "Pin as baseline", Rect2(40, 554, 242, 42), _pin)
+	_button("audio", "Audio off", Rect2(40, 640, 242, 42), _toggle_sound)
+	_button("motion", "Replay speed   1×", Rect2(40, 694, 242, 40), _speed)
+	_button("play", "Replay", Rect2(354, 659, 93, 46), _play)
+	_button("copy", "Copy command", Rect2(1019, 123, 193, 40), _copy)
+	save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	save_dialog.filters = PackedStringArray(["*.png ; PNG image"])
+	save_dialog.title = "Save experiment image"
+	save_dialog.use_native_dialog = true
+	save_dialog.file_selected.connect(_save)
+	add_child(save_dialog)
+	_sync()
+	if "--smoke" in OS.get_cmdline_user_args():
+		_smoke.call_deferred()
+
+func _button(id: String, label: String, box: Rect2, action: Callable) -> void:
+	var b := Button.new()
+	b.text = label
+	b.position = box.position
+	b.size = box.size
+	b.add_theme_font_size_override("font_size", 15)
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.pressed.connect(action)
+	buttons[id] = b
+	add_child(b)
+
+func _style(bg: Color, line: Color, radius := 8) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = line
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	return style
+
+func _sync() -> void:
+	chamber.visible = mode == 0
+	chamber.envelope = records[selected].peaks
+	chamber.phase = cursor
+	chamber.strength = selected + 1
+	chamber.queue_redraw()
+	buttons.audio.text = "Audio on" if sound_on else "Audio off"
+	buttons.motion.text = "Replay speed   " + str(speed) + "×"
+	buttons.play.text = "Pause" if playing else ("Resume" if cursor > 0.0 and cursor < 1.0 and elapsed > 0 else "Replay")
+	buttons.copy.visible = mode == 2
+	buttons.pin.text = "Baseline pinned" if base == selected else "Pin as baseline"
+	for id in buttons:
+		var b: Button = buttons[id]
+		var active: bool = id == "mode%d" % mode or id == "run%d" % selected or (id == "audio" and sound_on)
+		var fill: Color = Color("153234") if active else CARD
+		var outline: Color = Color("387b78") if active else EDGE
+		if id.begins_with("mode") and not active:
+			fill = INK
+			outline = INK
+		var primary: bool = id == "play"
+		b.add_theme_stylebox_override("normal", _style(AQUA if primary else fill, AQUA if primary else outline))
+		b.add_theme_stylebox_override("hover", _style(Color("a3efe7") if primary else Color("1b3236"), AQUA))
+		b.add_theme_stylebox_override("pressed", _style(GOLD if primary else KEEP, GOLD))
+		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD))
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(state, INK if primary else (AQUA if active else TEXT))
+	queue_redraw()
+
+func _select(i: int) -> void:
+	selected = i
+	playing = false
+	speaker.stop()
+	elapsed = 0
+	cursor = 0.61
+	_sync()
+
+func _change_mode(i: int) -> void:
+	mode = i
+	_sync()
+
+func _pin() -> void:
+	base = selected
+	_message("Baseline pinned. Select a different run to compare.")
+	_sync()
+
+func _toggle_sound() -> void:
+	sound_on = not sound_on
+	speaker.stop()
+	_message("Play from low device volume." if sound_on else "Audio muted")
+	_sync()
+
+func _speed() -> void:
+	speed = 0.5 if speed == 1.0 else (0.25 if speed == 0.5 else 1.0)
+	_sync()
+
+func _play() -> void:
+	if playing:
+		playing = false
+		speaker.stop()
+	else:
+		if cursor >= 1 or elapsed == 0:
+			cursor = 0
+		playing = true
+		if sound_on and cursor == 0:
+			var clip := AudioStreamWAV.new()
+			clip.format = AudioStreamWAV.FORMAT_16_BITS
+			clip.mix_rate = 48000
+			clip.data = Marshalls.base64_to_raw(records[selected].pcm)
+			speaker.stream = clip
+			speaker.play()
+	_sync()
+
+func _process(delta: float) -> void:
+	if status != "" and Time.get_ticks_msec() > notice_until:
+		status = ""
+		queue_redraw()
+	if not playing:
+		return
+	elapsed += delta
+	cursor = minf(1.0, cursor + delta * speed / 2.6)
+	chamber.phase = cursor
+	chamber.queue_redraw()
+	queue_redraw()
+	if cursor >= 1.0:
+		playing = false
+		_sync()
+
+func _message(text: String) -> void:
+	status = text
+	notice_until = Time.get_ticks_msec() + 3400
+	queue_redraw()
+
+func _copy() -> void:
+	DisplayServer.clipboard_set("fart quick --preset %d --format json" % (selected + 1))
+	_message("CLI command copied")
+
+func _export() -> void:
+	playing = false
+	speaker.stop()
+	_sync()
+	save_dialog.current_file = "fart-lab-run-0%d.png" % (selected + 1)
+	save_dialog.popup_centered_ratio(0.75)
+
+func _save(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	var result := get_viewport().get_texture().get_image().save_png(path)
+	_message("Image saved" if result == OK else "Image could not be saved")
+
+func _input(event: InputEvent) -> void:
+	if save_dialog.visible:
+		return
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match event.keycode:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: _select(event.keycode - KEY_1)
+		KEY_SPACE: _play()
+		KEY_P: _pin()
+		KEY_M: _toggle_sound()
+		KEY_C: _change_mode(1)
+		KEY_E: _change_mode(2)
+		KEY_ESCAPE: _change_mode(0)
+		KEY_LEFT, KEY_RIGHT: _seek(cursor + (0.04 if event.keycode == KEY_RIGHT else -0.04))
+		_: return
+	get_viewport().set_input_as_handled()
+
+func _seek(t: float) -> void:
+	cursor = clampf(t, 0, 1)
+	elapsed = 0.01
+	playing = false
+	speaker.stop()
+	_sync()
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		scrubbing = event.pressed and waveform.has_point(event.position)
+	if scrubbing and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		_seek((event.position.x - waveform.position.x) / waveform.size.x)
+
+func _label(x: float, y: float, text: String, px := 15, tint := TEXT, heavy := false) -> void:
+	draw_string(bold if heavy else font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tint)
+
+func _box(x: float, y: float, w: float, h: float, bg := CARD) -> void:
+	draw_style_box(_style(bg, EDGE, 12), Rect2(x, y, w, h))
+
+func _rule(x: float, y: float, end: float) -> void:
+	draw_line(Vector2(x, y), Vector2(end, y), EDGE, 1)
+
+func _draw() -> void:
+	if records.is_empty():
+		return
+	var r: Dictionary = records[selected].report
+	draw_rect(Rect2(0, 0, 1280, 800), INK)
+	draw_texture_rect(logo, Rect2(26, 7, 65, 65), false)
+	_label(100, 48, "F.A.R.T. Lab", 25, TEXT, true)
+	_rule(0, 80, 1280)
+	_label(40, 121, "Run library", 22, TEXT, true)
+	_label(40, 146, "Choose an intensity preset", 14, MUTED)
+	_rule(40, 517, 282)
+	_label(40, 542, "BASELINE     0%d   %s" % [base + 1, NAMES[base]], 13, GOLD, true)
+	_label(40, 626, "PLAYBACK", 13, MUTED, true)
+	draw_line(Vector2(316, 80), Vector2(316, 752), EDGE)
+	_box(336, 104, 900, 503)
+	if mode == 0:
+		_experiment(r)
+	elif mode == 1:
+		_comparison(r)
+	else:
+		_evidence(r)
+	_box(336, 624, 900, 110)
+	_label(464, 649, "PCM ENVELOPE", 12, MUTED, true)
+	_label(1033, 649, "%6.1f   /   %6.1f ms" % [cursor * r.listening.duration_s * 1000, r.listening.duration_s * 1000], 14, AQUA)
+	_trace(records[selected].peaks, waveform, cursor)
+	_rule(0, 752, 1280)
+	draw_circle(Vector2(45, 776), 4, AQUA)
+	_label(59, 781, status if status else "Local model     /     %s" % r.physics_audio_digest.left(16), 13, MUTED)
+	_label(697, 781, "1–5  Run      Space  Replay      P  Pin      C  Compare      E  Evidence      M  Audio", 13, MUTED)
+
+func _experiment(r: Dictionary) -> void:
+	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, AQUA, true)
+	_label(358, 179, NAMES[selected], 34, TEXT, true)
+	_label(953, 139, "Illustrative projection   ·   Drag to rotate", 13, MUTED)
+	_label(973, 166, "Visual replay  %.2f×   /   Audio  1×" % speed, 14, GOLD)
+	for i in range(22):
+		for j in range(7):
+			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, Color("304148"))
+	for x in range(360, 1216, 10):
+		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), Color("466064"))
+	_label(360, 495, "Pulse origin", 13, MUTED)
+	_label(1055, 495, "Relative scale   /   no CFD", 13, MUTED)
+	_rule(337, 514, 1235)
+	var metrics := [
+		["Discharge", "%.2f" % (r.accurate_elapsed_s * 1000), "ms"],
+		["99% excess mass", "%.2f" % (r.milestones.t_99_s * 1000), "ms"],
+		["Spring scale", "%.1f" % r.oscillator.fundamental_flutter_hz, "Hz"],
+		["Sample peak", "%.1f" % r.listening.true_peak_dbfs, "dBFS"]]
+	for i in 4:
+		var x := 359 + i * 223
+		if i:
+			draw_line(Vector2(x - 21, 535), Vector2(x - 21, 588), EDGE)
+		var m: Array = metrics[i]
+		_label(x, 544, m[0], 14, MUTED)
+		_label(x, 583, m[1], 29, TEXT, true)
+		_label(x + bold.get_string_size(m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 29).x + 9, 582, m[2], 15, AQUA)
+
+func _trace(peaks: Array, box: Rect2, progress: float) -> void:
+	for i in peaks.size():
+		var t := float(i) / (peaks.size() - 1)
+		var point := Vector2(box.position.x + t * box.size.x, box.get_center().y)
+		var height := Vector2(0, maxf(1.1, peaks[i] * 0.52 * box.size.y))
+		draw_line(point - height, point + height, AQUA if t <= progress else Color("41555e"), 1.7)
+	var head := box.position + Vector2(progress * box.size.x, 3)
+	draw_line(head, head + Vector2(0, box.size.y - 6), GOLD, 1.5)
+	draw_circle(head, 3, GOLD)
+
+func _values(r: Dictionary) -> Array:
+	return [r.morphology.overpressure_pa, r.morphology.reservoir_volume_m3 * 1e6, r.morphology.aperture_area_m2 * 1e6, r.accurate_elapsed_s * 1000, r.oscillator.fundamental_flutter_hz, r.exterior.jet_kinetic_energy_j * 1000]
+
+func _comparison(r: Dictionary) -> void:
+	_label(364, 151, "Run comparison", 26, TEXT, true)
+	_label(364, 183, "Each preset changes multiple inputs. Differences cannot isolate a single cause.", 15, MUTED)
+	var first := _values(records[base].report)
+	var second := _values(r)
+	var titles := ["Overpressure (Pa)", "Reservoir (mL)", "Opening (mm²)", "Discharge (ms)", "Spring scale (Hz)", "Jet energy (mJ)"]
+	_label(365, 231, "QUANTITY", 13, MUTED, true)
+	_label(605, 231, "0%d   %s" % [base + 1, NAMES[base]], 16, GOLD, true)
+	_label(806, 231, "0%d   %s" % [selected + 1, NAMES[selected]], 16, AQUA, true)
+	_label(1057, 231, "CHANGE", 13, MUTED, true)
+	for i in titles.size():
+		var y := 273 + i * 52
+		_rule(365, y - 28, 1200)
+		_label(365, y, titles[i], 16)
+		_label(605, y, "%.3f" % first[i], 17, GOLD)
+		_label(806, y, "%.3f" % second[i], 17, AQUA)
+		_label(1057, y, "%+.3f" % (second[i] - first[i]), 17)
+	_label(365, 580, "P  Pin the selected run as a baseline. Use 1–5 to switch the second column.", 14, MUTED)
+
+func _evidence(r: Dictionary) -> void:
+	_label(365, 152, "Run 0%d   /   Evidence" % (selected + 1), 26, TEXT, true)
+	_label(365, 192, "fart quick --preset %d --format json" % (selected + 1), 18, AQUA)
+	var rows := [
+		["Account", r.preset_patch.preset_id + "    /    " + r.schema],
+		["Clock", "Isothermal air surrogate, fixed opening. Time to pressure equilibrium."],
+		["Mass-flow cross-check", "Relative error " + String.num_scientific(r.physics_audit.textbook_mass_flow_rel_err)],
+		["Spring frequency", "Uncoupled first spring scale, not a measured spectral peak."],
+		["Audio", "Synthesized PCM, 48 kHz mono. Playback level is independent of SPL."],
+		["Scope", "An illustrative model. No empirical biological or listening safety claim."]]
+	for i in rows.size():
+		var y := 241 + 42 * i
+		_rule(365, y - 26, 1205)
+		_label(365, y, rows[i][0], 15, MUTED)
+		_label(582, y, rows[i][1], 15)
+	_label(365, 507, "PHYSICS + AUDIO    /    SHA-256", 12, GOLD, true)
+	_label(365, 535, r.physics_audio_digest, 15)
+	_label(365, 579, "The waveform shows 256 windows of absolute sample peaks. Time runs left to right.", 14, MUTED)
+
+func _smoke() -> void:
+	for i in 5:
+		_select(i)
+		if not (records[i].peaks.size() == 256):
+			get_tree().quit(4)
+			return
+		if not (records[i].report.physics_audio_digest.length() == 64):
+			get_tree().quit(5)
+			return
+		_pin()
+		_change_mode(1)
+		_select((i + 1) % 5)
+		if not (selected != base):
+			get_tree().quit(6)
+			return
+		_change_mode(2)
+		_seek(0.5)
+		_play()
+		_process(3.0)
+		if not (not playing and cursor == 1.0):
+			get_tree().quit(7)
+			return
+		await get_tree().process_frame
+	sound_on = true
+	_play()
+	if speaker.stream == null or speaker.stream.get_length() <= 0:
+		get_tree().quit(8)
+		return
+	sound_on = false
+	status = ""
+	base = 0
+	_select(2)
+	for i in [1, 2, 0]:
+		_change_mode(i)
+		await get_tree().process_frame
+		if DisplayServer.get_name() != "headless" and OS.has_environment("LAB_SCREEN_DIR"):
+			await RenderingServer.frame_post_draw
+			var path := OS.get_environment("LAB_SCREEN_DIR").path_join(MODES[i] + ".png")
+			get_viewport().get_texture().get_image().save_png(path)
+	print("Desktop smoke passed")
+	get_tree().quit()

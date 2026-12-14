@@ -1,0 +1,70 @@
+name: Native desktop
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - native/godot/**
+      - scripts/**
+      - .github/workflows/desktop.yml
+      - crates/**
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/desktop.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bundle-desktop
+          path: dist/fart-lab-*.zip
+          if-no-files-found: error
+  smoke:
+    needs: export
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x86_64
+            binary: Lab.x86_64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+            binary: Lab.arm64
+          - os: windows-latest
+            target: windows-x86_64
+            binary: Lab.exe
+          - os: macos-latest
+            target: macos-universal
+            binary: F.A.R.T. Lab.app/Contents/MacOS/F.A.R.T. Lab
+          - os: macos-15-intel
+            target: macos-universal
+            binary: F.A.R.T. Lab.app/Contents/MacOS/F.A.R.T. Lab
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: bundle-desktop
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-install.ps1
+      - if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          BINARY: ${{ matrix.binary }}
+        run: |
+          bash scripts/test-install.sh

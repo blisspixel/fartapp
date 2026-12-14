@@ -176,7 +176,7 @@ func TestWAVForceUsageAndUnwritableDestinations(t *testing.T) {
 	assertNoWAVStagingFiles(t, dir)
 }
 
-func TestHelpAndReadmeDocumentWAVForce(t *testing.T) {
+func TestHelpAndHandbookDocumentWAVForce(t *testing.T) {
 	if !strings.Contains(rootHelp, "[--wav <out.wav>] [--force]") {
 		t.Fatal("root help omits --force")
 	}
@@ -185,12 +185,12 @@ func TestHelpAndReadmeDocumentWAVForce(t *testing.T) {
 			t.Fatalf("sonify help omits the refusal: %s", help)
 		}
 	}
-	readme, err := os.ReadFile("README.md")
+	handbook, err := os.ReadFile("docs/HANDBOOK.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), "unless `--force` is also given") {
-		t.Fatal("README omits --force")
+	if !strings.Contains(string(handbook), "unless `--force` is also given") {
+		t.Fatal("Handbook omits --force")
 	}
 	code, stdout, stderr := runCLI(t, "fartapp", "walk", "sonify", "--help")
 	if code != 0 || stderr != "" || !strings.Contains(stdout, "--force") {

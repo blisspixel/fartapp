@@ -19,3 +19,6 @@ artifacts/
 .radio-work/
 .agents/
 node_modules/
+native/godot/.godot/
+native/godot/records.json
+native/godot/*.import

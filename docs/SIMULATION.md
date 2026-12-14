@@ -1,5 +1,7 @@
 # Simulation contract
 
+[Research index](research/README.md) · [Quantitative model review](research/MODEL_REVIEW.md)
+
 This document defines the scientific spine of F.A.R.T. Lab. It is a researched
 contract. Most sections are design targets. The explicitly labeled v0.7
 finite-reservoir endpoint subset is implemented; no other planned physics is

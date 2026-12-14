@@ -3,7 +3,7 @@
 //! flow-regime dimensionless numbers, and closure/`Cd` uncertainty brackets.
 
 use fart_domain::Closure;
-use fart_domain::blowdown::{AccuracyOptions, BlowdownConfig};
+use fart_domain::blowdown::{AccuracyOptions, BlowdownConfig, StopReason};
 use fart_domain::restriction::DischargeCoefficient;
 
 use crate::blowdown::{BlowdownResult, BlowdownSample, simulate_accurate};
@@ -140,8 +140,23 @@ pub struct PhysicalMilestones {
     pub duration_note: String,
 }
 
+/// Dimensionless time remaining to equalization for a fixed-area, isothermal
+/// gas with gamma = 7/5. Integrate dp/(p Phi) using y² = (p/pb)^(2/7) - 1.
+/// Below choking the integrand becomes sqrt(7) (1 + y²)² dy. Above it,
+/// Phi is constant. See docs/research/MODEL_REVIEW.md for the derivation.
+fn air_clock(excess_ratio: f64) -> f64 {
+    let log_ratio = excess_ratio.ln_1p();
+    let choke = 3.5 * 1.2_f64.ln();
+    let y2 = (log_ratio.min(choke) * (2.0 / 7.0)).exp_m1();
+    let subsonic = 7.0_f64.sqrt() * y2.sqrt() * (1.0 + y2 * (2.0 / 3.0 + y2 / 5.0));
+    let sonic_flux = 1.4_f64.sqrt() * (5.0_f64 / 6.0).powi(3);
+    subsonic + (log_ratio - choke).max(0.0) / sonic_flux
+}
+
 /// Compute physical mass-release milestones `t_0.90`, `t_0.99`, `t_0.999` from
-/// a blowdown history.
+/// a blowdown history. Within a sampled interval, use the analytical clock
+/// shape for fixed-area isothermal air and linear mass interpolation otherwise.
+/// This preserves the supplied clock and never extends a truncated history.
 pub fn compute_physical_milestones(
     cfg: &BlowdownConfig,
     samples: &[BlowdownSample],
@@ -163,6 +178,10 @@ pub fn compute_physical_milestones(
     if excess_y <= 0.0 {
         return None;
     }
+    let use_air_clock = cfg.closure() == Closure::RigidIsothermal
+        && cfg.area_law().compliance().get() == 0.0
+        && (summary.gamma - 1.4).abs() <= 4.0 * f64::EPSILON
+        && me > 0.0;
     let find_fraction_time = |p_frac: f64| -> Option<f64> {
         let target_mass = m0 - p_frac * excess_y;
         for pair in samples.windows(2) {
@@ -173,7 +192,21 @@ pub fn compute_physical_milestones(
                 if dm <= 0.0 {
                     return Some(right.time_s);
                 }
-                let frac = (left.mass_kg - target_mass) / dm;
+                let mut frac = (left.mass_kg - target_mass) / dm;
+                if use_air_clock && frac > 0.0 && frac < 1.0 {
+                    // A sample at equalization can retain a few ulps of mass.
+                    // Taking their square root would amplify the roundoff.
+                    let start = air_clock((left.mass_kg - me) / me);
+                    let end = if right.pressure_pa - pb <= crate::blowdown::pressure_tolerance(pb) {
+                        0.0
+                    } else {
+                        air_clock(((right.mass_kg - me) / me).max(0.0))
+                    };
+                    let target = air_clock((1.0 - p_frac) * excess_y / me);
+                    if start.is_finite() && start > target && target > end {
+                        frac = (start - target) / (start - end);
+                    }
+                }
                 return Some(left.time_s + frac * (right.time_s - left.time_s));
             }
         }
@@ -482,7 +515,8 @@ pub fn compute_flow_regime(
     };
 
     let is_constant_area = cfg.area_law().compliance().get() == 0.0;
-    let bracket = if is_constant_area
+    let bracket = if result.stop == StopReason::Equalized
+        && is_constant_area
         && cfg.area_law().prescribed_area().get() > 0.0
         && cd_range[0] > 0.0
         && cd_range[1] >= cd_range[0]
@@ -503,14 +537,16 @@ pub fn compute_flow_regime(
                             cfg.max_steps(),
                             0.0,
                         )
-                        && let Ok((acc, _)) = simulate_accurate(&probe_cfg, opts)
+                        && let Ok((acc, evidence)) = simulate_accurate(&probe_cfg, opts)
+                        && evidence.discharge_complete
                     {
                         times.push(acc.elapsed_s);
                     }
                 }
             }
         }
-        if !times.is_empty() {
+        // Partial discharges and missing corners cannot bound equalization time.
+        if times.len() == 4 {
             let min_t = times.iter().copied().fold(f64::INFINITY, f64::min);
             let max_t = times.iter().copied().fold(0.0_f64, f64::max);
             Some(UncertaintyBracket {

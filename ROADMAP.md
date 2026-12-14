@@ -20,34 +20,12 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.3`)
+## Current delivery status (`v0.9.0-rc.4`)
 
-The release workflow builds five platform bundles. The offline verifier accepts downloaded archives. Signature verification remains a separate step using GitHub attestations.
-
-Every milestone on this roadmap is implemented, documented, and verified across
-the Go reference oracle (`fartapp`), the six-crate Rust workspace (`fart`,
-`unsafe_code = "forbid"`), and the clean-room C11 C-ABI reference
-(`native/kokkos/fart_field_cabi_ref.c`):
-
-1. **1.0 CLI Lab:** 31 native Rust commands covering reservoir, restriction,
-   coupled blowdown (`walk`), Reference Pfft (`ref:rp1:v1`), procedural acoustics
-   (`quick`), certified `.fart` archives (`archive`), 1D/axisymmetric/3D/MPI
-   finite-volume solvers (`field`), bounded surrogate (`surrogate`), seeded
-   worlds/ensembles/artifacts (`broadcast`, `chill`, `freestyle`, `ensemble`,
-   `translate`, `symphony`, `radio`, `artifact`, `card`), offline MCP `2026-07-28`
-   and A2A `1.0` adapters (`mcp`, `a2a`), and operations (`doctor`, `config`,
-   `update`).
-2. **2.0 Terminal Lab:** `fart-tui` live instrument with bounded `CellBuffer`,
-   ANSI/C1/BiDi sanitization, real physics discharge sparklines, Plumeprint
-   glyphs, and screen-reader parity.
-3. **3.0 Native Enclosure & Expansions:** `fart-gdext` Godot 4 bridge and scenes
-   plus multiphase, chemistry/hazard, extreme-regime, G5 Consortium, and
-   Apocalypse packs (`expand`), ratified schemas ([RFC_INDEX.md](docs/RFC_INDEX.md)),
-   and the production [assurance case](docs/ASSURANCE_CASE.md).
-
-Code verification, solution verification, and empirical validation remain
-strictly separate: passing suites, closed conservation ledgers, and Go/Rust
-parity never claim empirical biological validation.
+The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
+The [native preview](docs/NATIVE_ENCLOSURE.md) replays the same experiment set from build-time Rust records.
+The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
+The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
 
 ## Gate-level dependency graph
 
@@ -764,37 +742,18 @@ story branches, and passes native terminal tests on all supported systems.
 
 ## 3.0: Native Reference Enclosure
 
-- [x] Create a native Godot 4 app (`native/godot/`) and thin Rust GDExtension
-  (`crates/fart-gdext`) over the existing `fart-services` core ([docs/NATIVE_ENCLOSURE.md](docs/NATIVE_ENCLOSURE.md)).
-- [x] Prohibit browser runtimes, embedded webviews, HTML UI, localhost UI
-  servers, Electron, Tauri, and graphical-only simulation or gameplay logic (`browser_shell: false`).
-- [x] Build one biology-neutral Reference Enclosure (`reference`) and optional
-  authored Tiled Chamber (`tiled-chamber`) with capability-driven projections.
-- [x] Ship one native inspection path for the v0.8 no-occurrence,
-  non-acoustic conformance case (`no-occurrence`) refusing to fabricate room,
-  emitter, geometry, sound, or haptics.
-- [x] Build native Chill Mode (`chill`) with independent motion, flashing,
-  grossness, audio, and display-sleep comfort controls.
-- [x] Expose platform accessibility semantic trees (`AccessibilityNode`) and an
-  opt-in, visibly indicated native automation driver (`fart enclosure automate`).
-- [x] Prove frames, semantic nodes, input actions, and captions cite synchronized
-  `presentation_revision` and `source_physics_digest` without exposing hidden state.
-
-Exit gate: the native app reproduces the certified Reference Enclosure scenario
-already available in CLI and TUI, labels every spatial view as a projection when
-the source is lower-dimensional, higher-dimensional, discrete, or nonspatial,
-and every consumer cites the same Lab-account provenance.
+- [x] Export a native Godot application for Linux, Windows and macOS.
+- [x] Compare five retained runs, inspect provenance, scrub the sample envelope, play opt-in sound and save a PNG.
+- [ ] Validate live Rust service bindings against the retained fixtures and expose parameter editing with invalid-input explanations.
+- [ ] Test native accessibility with assistive technology, high contrast, large text and reduced motion on each operating system.
+- [ ] Demonstrate a no-occurrence case, a tiled chamber, Chill Mode and source-linked captions in the running app.
+- [ ] Ship platform signing and notarization with platform-specific installers.
 
 ## After the Reference Enclosure
 
 ### Native Broadcast and campaign
 
-- [x] Present Quick Play, Broadcast, Freestyle, and campaign in the native world
-  (`fart enclosure inspect --mode reference|broadcast|freestyle|campaign`,
-  `crates/fart-gdext`, `native/godot/scenes/native_broadcast.tscn`).
-- [x] Add spatial staging, characters, translation cards, callbacks, and replay
-  exhibits strictly projecting `fart-services` provenance (`StagingDescriptor`,
-  `native_only_narrative_truth: false`).
+- [ ] Present Broadcast, Freestyle and campaign staging in the running app with provenance-preserving replay.
 
 ### Extended field physics
 

@@ -121,10 +121,10 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
 
     let blow_cfg = morphology.to_blowdown_config()?;
     let legacy = simulate_legacy(&blow_cfg).map_err(|e| format!("legacy blowdown failed: {e}"))?;
-    let opts = AccuracyOptions::new(1e-8, 0.0, 20_000).map_err(|e| e.reason().to_owned())?;
+    let opts = AccuracyOptions::new(1e-8, 0.0, 40_000).map_err(|e| e.reason().to_owned())?;
     let accurate = simulate_accurate(&blow_cfg, opts)
         .map(|(r, _)| r)
-        .unwrap_or_else(|_| legacy.clone());
+        .map_err(|e| format!("accurate blowdown failed: {e}"))?;
     let legacy_clock_diagnostic =
         predict_legacy_clock_error(&blow_cfg, blow_cfg.max_withdrawal_fraction_per_step());
     let milestones = compute_physical_milestones(&blow_cfg, &accurate.samples);
@@ -342,6 +342,7 @@ impl QuickRunReport {
         }
         out.push_str("\nAcoustics & Audio\n");
         if self.oscillator.vacuum_silence {
+            out.push_str("  Partial model run at 1 Pa. Equilibrium was not reached.\n");
             out.push_str("  Radiation:          vacuum silence (no acoustic medium)\n");
         } else {
             out.push_str(&format!(

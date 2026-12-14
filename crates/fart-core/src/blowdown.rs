@@ -205,7 +205,7 @@ impl Accumulator {
     }
 }
 
-fn pressure_tolerance(back_pa: f64) -> f64 {
+pub(crate) fn pressure_tolerance(back_pa: f64) -> f64 {
     16.0 * f64::EPSILON * back_pa
 }
 
