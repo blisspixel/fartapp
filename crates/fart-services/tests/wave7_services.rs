@@ -189,7 +189,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 4);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")

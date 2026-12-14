@@ -610,7 +610,11 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         }
     };
 
+    if method == "notifications/initialized" && !obj.contains_key("id") {
+        return String::new();
+    }
     let result: Result<Value, (i32, &str)> = match method {
+        "ping" => Ok(json!({})),
         "initialize" => Ok(json!({
             "protocolVersion": MCP_PROTOCOL_VERSION,
             "serverInfo": {
@@ -624,10 +628,11 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         })),
         "tools/list" => Ok(json!({
             "tools": [
-                {"name": "reference_inspect", "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
-                {"name": "model_list", "description": "List versioned physics models without universal score"},
-                {"name": "capability_inspect", "description": "Inspect capabilities for a declared law context"},
-                {"name": "challenge_list", "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"}
+                crate::designer::tool(),
+                {"name": "reference_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
+                {"name": "model_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List versioned physics models without universal score"},
+                {"name": "capability_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"law_context":{"type":"string"}}}, "description": "Inspect capabilities for a declared law context"},
+                {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -639,7 +644,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         "tools/call" => {
             if params
                 .keys()
-                .any(|k| !matches!(k.as_str(), "name" | "arguments"))
+                .any(|k| !matches!(k.as_str(), "name" | "arguments" | "_meta"))
             {
                 return json!({
                     "jsonrpc": "2.0",
@@ -669,6 +674,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 }
             };
             match name {
+                "valve_design" => crate::designer::inspect(&args)
+                    .map_err(|_| (-32602, "invalid valve design, see tool limits")),
                 "reference_inspect" => {
                     if !args.is_empty() {
                         Err((-32602, "unknown tool argument"))

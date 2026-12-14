@@ -306,7 +306,7 @@ pub(super) fn run_config_cmd(
 
 // Release sequence is independent of the pre-release spelling. Increment with
 // each distribution and use the same value in the release manifest.
-const RELEASE_SEQUENCE: u64 = 6;
+const RELEASE_SEQUENCE: u64 = 7;
 
 fn verify_download(meta: &OsString, archive: &OsString) -> Result<String, String> {
     use std::io::Read as _;
