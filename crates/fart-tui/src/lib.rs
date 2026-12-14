@@ -692,8 +692,7 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     bot_bot,
                     &format!(
                         "Sample peak {:.1} dBFS | RMS {:.1} dBFS",
-                        rep.listening.true_peak_dbfs,
-                        rep.listening.rms_dbfs
+                        rep.listening.true_peak_dbfs, rep.listening.rms_dbfs
                     ),
                 );
                 put_in_box(
