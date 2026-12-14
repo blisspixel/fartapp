@@ -48,6 +48,7 @@ var revealed := false
 var pattern := [0, 0, 0]
 var status := ""
 var check := false
+var designer := preload("res://scripts/designer.gd").new()
 var response := preload("res://scripts/response_map.gd").new()
 var map_mode := false
 var chart := Rect2(417, 248, 796, 154)
@@ -63,7 +64,7 @@ var file := FileDialog.new()
 var pending_csv := ""
 
 func _ready() -> void:
-	check = "--smoke" in OS.get_cmdline_user_args()
+	check = "--smoke" in OS.get_cmdline_user_args() or "--film" in OS.get_cmdline_user_args()
 	bold.base_font = font
 	bold.variation_embolden = 0.51
 	body = _moon()
@@ -84,9 +85,10 @@ func _ready() -> void:
 	add_child(speaker)
 	speaker.volume_db = -14
 	for i in TABS.size():
-		_btn("tab" + str(i), TABS[i], Rect2(259 + i * 105, 20, 100, 38), _page.bind(i))
-	_btn("scale", "Scale", Rect2(781, 20, 79, 38), _page.bind(6))
-	_btn("library", "Replays", Rect2(863, 20, 94, 38), _page.bind(5))
+		_btn("tab" + str(i), TABS[i], Rect2(241 + i * 91, 20, 88, 38), _page.bind(i))
+	_btn("scale", "Scale", Rect2(696, 20, 66, 38), _page.bind(6))
+	_btn("library", "Replays", Rect2(764, 20, 86, 38), _page.bind(5))
+	_btn("designer","Designer",Rect2(852,20,102,38),_page.bind(7))
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
 	_btn("back", "Back to lab", Rect2(913, 21, 151, 38), _page.bind(0))
 	_btn("jokes", "", Rect2(964, 20, 136, 38), _jokes)
@@ -131,9 +133,12 @@ func _ready() -> void:
 	add_child(file)
 	if DisplayServer.has_method("set_system_theme_change_callback"):
 		DisplayServer.set_system_theme_change_callback(_palette)
+	designer.setup(self)
 	_palette()
 	_refresh()
-	if check:
+	if "--film" in OS.get_cmdline_user_args():
+		designer.film(OS.get_cmdline_user_args())
+	elif check:
 		_smoke.call_deferred()
 
 func _btn(id: String, title: String, box: Rect2, action: Callable) -> void:
@@ -165,7 +170,7 @@ func _palette() -> void:
 	muted = Color("ababaa" if dark else "61615f")
 	accent = Color("ffb473" if dark else "a33e0e")
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
-	for slider in knobs:
+	for slider in knobs + designer.sliders:
 		var track := _style(muted, muted, 2)
 		track.content_margin_top = 2
 		track.content_margin_bottom = 2
@@ -206,6 +211,9 @@ func _page(next: int) -> void:
 	library.speaker.stop()
 	library.playing = false
 	library._sync()
+	if page == 7:
+		designer.active = false
+		_render_audio()
 	page = next
 	library.visible = page == 5
 	library.set_process_input(library.visible)
@@ -217,6 +225,9 @@ func _page(next: int) -> void:
 	_sync()
 
 func _sync() -> void:
+	controls.pulse.text = "Stop" if designer.active else "Pulse"
+	for slider in designer.sliders:
+		slider.visible = page == 7
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.scheme.text = "Theme   " + THEMES[scheme]
@@ -237,10 +248,11 @@ func _sync() -> void:
 		slider.visible = page < 2
 	for id in controls:
 		var b: Button = controls[id]
-		var nav: bool = id.begins_with("tab") or id in ["scheme", "jokes", "library","scale"]
+		var nav: bool = id.begins_with("tab") or id in ["scheme", "jokes", "library","scale","designer"]
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
+			or (page == 7 and (id.begins_with("form") or id in ["pulse","designcopy","sound","evidence"]))
 			or (page < 2 and id in ["pin","restore","undo","reset","copy","csv","play","sound"])
 			or (page == 0 and id in ["task","hint","map","pair"])
 			or (page == 1 and id in ["lighter","heavier","assist"])
@@ -251,8 +263,8 @@ func _sync() -> void:
 		)
 		if not b.visible:
 			continue
-		var active: bool = id == "tab"+str(page) or (id=="scale" and page==6)
-		var primary: bool = id in ["play", "reveal"]
+		var active: bool = id == "tab"+str(page) or (id=="scale" and page==6) or (id=="designer" and page==7) or (id=="form"+str(designer.who) and designer.pick==designer.PRESETS[designer.who])
+		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if nav else panel))
 		var text := paper if primary else ink
 		b.add_theme_stylebox_override("normal", _style(fill, fill if nav or primary else faint))
@@ -450,6 +462,9 @@ func _play() -> void:
 	_sync()
 
 func _process(delta: float) -> void:
+	if page==7:
+		designer.tick(delta)
+		return
 	if status == "B   /   Current run" and not speaker.playing:
 		status = ""
 		queue_redraw()
@@ -487,7 +502,13 @@ func _input(event: InputEvent) -> void:
 	if library.save_dialog.visible or file.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if event.keycode == KEY_F6:
-		_page((page + 1) % 7)
+		_page((page + 1) % 8)
+	elif page == 7:
+		match event.keycode:
+			KEY_SPACE: designer.play()
+			KEY_M: _audio()
+			KEY_COMMA, KEY_PERIOD: designer.seek(designer.elapsed*48000.0/designer.row.samples + (0.005 if event.keycode==KEY_PERIOD else -0.005))
+			_: return
 	elif page == 0 and not map_mode and event.keycode in [KEY_COMMA, KEY_PERIOD]:
 		_seek(phase + (0.01 if event.keycode == KEY_PERIOD else -0.01))
 	elif page < 2:
@@ -503,6 +524,12 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _gui_input(event: InputEvent) -> void:
+	if page == 7:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			dragging = event.pressed and designer.GRAPH.has_point(event.position)
+		if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
+			designer.seek((event.position.x-designer.GRAPH.position.x)/designer.GRAPH.size.x)
+		return
 	if page != 0:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -574,6 +601,9 @@ func _draw() -> void:
 	draw_texture_rect(logo, Rect2(35,15,48,48), false)
 	_text(94,47,"F.A.R.T. Lab",22,ink,true)
 	_line(0,78,1280)
+	if page==7:
+		designer.draw(self)
+		return
 	if page < 2:
 		_sidebar()
 		_text(352,136,"Discharge" if page == 0 else "Transfer orbit",29,ink,true)
@@ -978,6 +1008,27 @@ func _smoke() -> void:
 	_page(2)
 	_restart()
 	ok = ok and pattern == [1,0,0] and dock_key.is_empty()
+	_page(7)
+	ok = ok and designer.atlas.runs.size()==972 and absf(designer.row.drive_hz-106.935)<0.001
+	designer.play()
+	designer.tick(0.27)
+	designer.active = false
+	_sync()
+	await _capture("Designer")
+	designer.compare()
+	await _capture("Anatomy")
+	designer.compare()
+	designer.seek(0.15)
+	designer.adjust(2,6)
+	designer.adjust(2,1)
+	designer.adjust(2,4)
+	ok = ok and designer.row.summit_goal
+	scheme = 1
+	_palette()
+	await _capture("Summit")
+	for i in 4:
+		designer.preset(i)
+		ok = ok and designer.motion.size()>0
 	_page(5)
 	await library._smoke()
 	first.stream = null

@@ -248,6 +248,9 @@ pub(super) fn run_mcp_cmd(
                     return diagnostic(stderr, "mcp stdio message count exceeds 128 limit\n");
                 }
                 let reply = handle_mcp_jsonrpc(line);
+                if reply.is_empty() {
+                    continue;
+                }
                 if output(format!("{reply}\n").as_bytes(), stdout, stderr) != 0 {
                     return 1;
                 }

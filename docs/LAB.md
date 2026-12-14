@@ -12,6 +12,8 @@ Open **Response map**. Pick a point along a line of constant time. The clock dep
 
 Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Between samples the cursor interpolates mass flow linearly and gauge pressure in square-root space, anchored at the 90% and 99% milestones. Comma and period move the cursor. CSV keeps the original samples. See the [display audit](research/INSTRUMENT_DESIGN.md). Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Choose System, Light or Dark and turn humor off independently.
 
+Explore the [valve designer](DESIGNER.md) for moving flaps, material settings and the summit challenge.
+
 ## Pick a question
 
 | Activity | What to try |
@@ -46,6 +48,8 @@ The desktop ships 7 × 7 × 4 × 4 individually solved settings. The CLI also ac
 The 96-column spectrogram measures synthesized 48 kHz mono PCM16. Each centered 32 ms periodic Hann window has 1536 samples, with zero padding outside the clip. For bins 1 through 64, the amplitude is four times the DFT magnitude divided by 1536 after scaling signed counts by 32768. Color encodes 20 log₁₀ of this amplitude from −80 to 0 dBFS. The 31.25 Hz bin spacing does not guarantee resolution of nearby tones. Edge windows can attenuate short events. [Audio study](research/SOUND_AND_SIGHT.md) explains why playback level needs separate calibration.
 
 ## Send a parcel
+
+![Six-gram courier on a bound orbit](../docs/media/readme/flight.png)
 
 Transfer the magnitude of the modeled lab impulse J to a point mass m initially at rest at radius 20 m. The tangent speed is J/m plus an optional fictional 5 mm/s assist. Silt has radius 10 m and gravitational parameter μ = 0.001 m³/s². The vacuum trajectory uses an equivalent instantaneous kick. Sound comes from the air experiment.
 

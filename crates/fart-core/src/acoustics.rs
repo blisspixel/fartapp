@@ -443,6 +443,20 @@ pub fn synthesize_procedural_audio(
     mode: AudioRenderMode,
     sample_rate_hz: u32,
 ) -> Result<ProceduralAudioBundle, String> {
+    synthesize_traced(morphology, mode, sample_rate_hz, None, |_, _, _| {})
+}
+
+/// Observe the two displacements in metres after each audio sample's mechanical
+/// substeps. A supplied frequency applies the Designer's explicit sinusoidal
+/// drive and 30 micrometre static deflection cap to the acoustic path only.
+/// The sample index is zero-based. Vacuum emits no motion callbacks.
+pub fn synthesize_traced(
+    morphology: &SourceMorphology,
+    mode: AudioRenderMode,
+    sample_rate_hz: u32,
+    drive_hz: Option<f64>,
+    mut observe: impl FnMut(usize, f64, f64),
+) -> Result<ProceduralAudioBundle, String> {
     let fs = sample_rate_hz.clamp(8_000, 96_000);
     let cfg = morphology.to_blowdown_config()?;
     // The choked and vacuum presets need more than 20k quadrature evaluations.
@@ -546,6 +560,19 @@ pub fn synthesize_procedural_audio(
         return Err("unstable_oscillator_timestep_refused".to_owned());
     }
 
+    let drive = if let Some(hz) = drive_hz {
+        if !(20.0..=500.).contains(&hz) {
+            return Err("invalid reed drive frequency".into());
+        }
+        let force = morphology.pressure_area_m2 * morphology.overpressure_pa;
+        let limit = 30e-6 * morphology.stiffness_k1_n_m;
+        Some((
+            std::f64::consts::TAU * hz,
+            if force > limit { limit / force } else { 1. },
+        ))
+    } else {
+        None
+    };
     let mut raw_pressure_pa = vec![0.0_f64; count];
     let mut prev_q_vol = 0.0_f64;
     let mut fluid_work = 0.0_f64;
@@ -570,6 +597,11 @@ pub fn synthesize_procedural_audio(
         };
         let dp = (p_res - morphology.ambient_pressure_pa).max(0.0);
 
+        let dp = if let Some((omega, gain)) = drive {
+            dp * gain * (1. + 0.35 * (omega * i as f64 * dt).sin())
+        } else {
+            dp
+        };
         for _ in 0..substeps {
             let gap = (x1.min(x2) + 4.0e-5).max(1.0e-6);
             let p2_eff = dp * (x1 - x2).clamp(-2.0e-4, 2.0e-4) / gap;
@@ -606,6 +638,7 @@ pub fn synthesize_procedural_audio(
             zero_crossings += 1;
         }
         prev_x1 = x1;
+        observe(i, x1, x2);
 
         let mod_factor = (1.0 + 0.55 * (x1 / 6.0e-5).clamp(-0.9, 1.5)).max(0.05);
         let q_vol = (q_mass / rho) * mod_factor;
@@ -656,13 +689,18 @@ pub fn synthesize_procedural_audio(
     };
 
     let oscillator = InterfaceOscillatorSummary {
-        model_id: "fletcher-ishizaka-flanagan.two-mass/v1".to_owned(),
+        model_id: if drive.is_some() {
+            "designer.driven-reed/v1"
+        } else {
+            "fletcher-ishizaka-flanagan.two-mass/v1"
+        }
+        .to_owned(),
         fundamental_flutter_hz: fundamental_hz,
         fluid_work_j: fluid_work,
         structural_dissipation_j: struct_diss,
         fluid_dissipation_j: fluid_diss,
         net_cycle_energy_j: fluid_work - struct_diss - fluid_diss,
-        self_oscillation_detected: zero_crossings >= 4 && rms_pa > 1e-6,
+        self_oscillation_detected: drive.is_none() && zero_crossings >= 4 && rms_pa > 1e-6,
         vacuum_silence: false,
         silence_reason: None,
         observer_distance_m: dist,

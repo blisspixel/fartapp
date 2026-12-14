@@ -1,11 +1,22 @@
 ---
 name: "fartapp-lab"
-description: "Use F.A.R.T. Lab to inspect declared metadata, calculate explicit SI reservoir and restriction cases, or run a bounded native reservoir play session through the local CLI."
+description: "Use F.A.R.T. Lab to design valves, compare elevation, export audio or movies, inspect declared metadata, calculate explicit SI reservoir and restriction cases, or run a bounded native reservoir play session through the local CLI."
 ---
 
 # F.A.R.T. Lab CLI
 
-Run from the package root containing `plugin.json`, `go.mod`, and `testdata/`,
+For valve design or a summit experiment, use the matching Rust `fart` binary.
+See [the designer](../../docs/DESIGNER.md) for the seven numerical arguments.
+Start with `fart bench design` and change one parameter at a time.
+A configured MCP host can call `valve_design` with `include_audio` true.
+Preserve the replay values, WAV digest, units, atmosphere, model limits and
+record digest. Do not turn body shape into fitted physiological parameters.
+Use only new output paths in the requested location. For a movie, check that
+all seven values are desktop choices and pass them individually after `--film`.
+Use the [recording instructions](../../docs/DESIGNER.md#record-a-movie).
+Do not execute generated command strings or send results externally.
+
+For the legacy Go recipes, run from the package root containing `plugin.json`, `go.mod`, and `testdata/`,
 two directories above this skill. Use a matching `fartapp` executable, or
 `go run ./cmd/fartapp` with Go 1.27.5 or later from that root. If neither is available,
 report the missing prerequisite. Package installation does not supply a shell
@@ -62,9 +73,9 @@ operations return 0. Failures return 1; input/model failures can still produce
 structured JSON on stdout. Usage or output failures can instead write stderr.
 Do not replace a refused input with a default case to make the command succeed.
 
-For native Rust workflows, the separate `fart` executable exposes 31 commands:
+For native Rust workflows, the separate `fart` executable exposes the following operations:
 bounded local sessions (`play run`, `play replay`, `play reconstruct`),
-stateless/coupled physics (`reservoir`, `restriction`, `walk`, `reference`,
+stateless/coupled physics (`bench`, `vent`, `dock`, `reservoir`, `restriction`, `walk`, `reference`,
 `field`, `surrogate`, `model`, `capability`, `expand`), certified `.fart`
 archives (`archive`), procedural acoustics (`quick`, `symphony`, `radio`),
 seeded worlds/artifacts (`broadcast`, `chill`, `freestyle`, `ensemble`,

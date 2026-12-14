@@ -68,12 +68,36 @@ def bench(binary, folder, index, setting):
     return report
 
 
+def designer(binary, folder):
+    axes = [[100,200,350],[0.65,1,2],[930,2000],[75,150,310],
+            [32,72,144],[0.025,0.12],[0,3000,8849]]
+    rows = []
+    for i, setting in enumerate(product(*axes)):
+        path = folder / f"reed-{i}.wav"
+        row = json.loads(subprocess.check_output(
+            [binary, "bench", "design", *map(str, setting), "--wav", path]))
+        raw = path.read_bytes()
+        path.unlink()
+        if (row["inputs"] != list(setting) or hashlib.sha256(raw).hexdigest() != row["wav_sha256"]
+                or len(raw) != 44 + 2 * row["samples"] or row["sample_rate_hz"] != 48000
+                or len(row["displacements_um"]) != (row["samples"]+11)//12):
+            raise ValueError("Unmatched valve record")
+        row["pcm"] = base64.b64encode(raw[44:]).decode("ascii")
+        pairs = row.pop("displacements_um")
+        row["motion"] = base64.b64encode(b"".join(struct.pack("<hh", *p) for p in pairs)).decode("ascii")
+        rows.append(row)
+    if not any(r["summit_goal"] for r in rows):
+        raise ValueError("No reachable summit design")
+    return {"axes": axes, "runs": rows}
+
+
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     missions = json.loads(subprocess.check_output([binary, "bench", "missions"]))
     axes = missions.pop("axes")
     project = Path(__file__).resolve().parents[1] / "native" / "godot"
     with TemporaryDirectory() as tmp:
+        (project / "designer.json").write_text(json.dumps(designer(binary, Path(tmp)), separators=(",", ":")), encoding="utf8")
         records = [capture(binary, Path(tmp), i) for i in range(1, 6)]
         atlas = [bench(binary, Path(tmp), i, setting) for i, setting in enumerate(product(*axes))]
         for idx, (row, (settings, t99, flow)) in enumerate(zip(atlas, missions.pop("rows"), strict=True)):

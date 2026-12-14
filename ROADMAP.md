@@ -20,8 +20,9 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.6`)
+## Current delivery status (`v0.9.0-rc.7`)
 
+The [Designer](docs/DESIGNER.md) adds 972 Rust valve runs, a summit challenge and optional agent-generated sound and movies.
 The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units and checks it against a forward run.
 [CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
 The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
@@ -36,41 +37,37 @@ the CLI, terminal and desktop.** Keep Go for compatibility, independent comparis
 and repository checks during the transition. The target is one production engine, a Rust desktop research client,
 one CLI and eventually a repository that builds and verifies without Go.
 
-### Order of work
+### Delivery waves
 
-Use this sequence for upcoming work. The version sections below retain the
-history and long-term release gates. The [workbench plan](docs/research/WORKBENCH.md)
-defines the experiments, Rust library candidates and scale tests.
+Work through the dependencies below. Each wave leaves a playable experiment, a
+reproduction command and a regression test. The version sections preserve earlier
+work and longer-term contracts. [Workbench](docs/research/WORKBENCH.md) defines the
+numerical tooling and scale tests.
 
-1. **Baseline one case.** Measure Pier 9 on rc.6 and record what a fresh player
-   and a second analyst can each accomplish offline.
-2. **Build the shared Rust analysis path.** Establish typed units, bounded
-   streaming inputs, run identity and replay first. Then implement the
-   four-clock fit, rank diagnostics and uncertainty checks in the CLI and TUI.
-3. **Expose one run at three depths.** Explorer, Lab and Research share identical
-   physics. Prove the live desktop workflow below, from a wordless prediction
-   through raw data, convergence and residual inspection. Offer two ways in.
-   [Missions](docs/research/MISSIONS.md) give a goal with multiple solutions.
-   Freestyle opens the same experiment without a score, deadline or unlocks.
-   Carry the run in either direction without changing the original.
-4. **Demonstrate independent usefulness.** Complete an offline recovery drill
-   with real Mars pressure and lunar thermal data. Publish the analysis,
-   limitations and reproduction results before broadening the model catalog.
-5. **Qualify scale progressively.** Move from laptop to out-of-core data,
-   then server, cluster and multi-site trials. Keep the small CPU reference
-   runnable at every stage. Publish measured limits for each workload.
+| Wave | Deliverable | Evidence for the next wave |
+| --- | --- | --- |
+| 1 · Shipped foundations | Rust clock, replay, inverse problem, local CSV statistics and Pier 9 | Reproduce the controlled tie, dataset summary and known ambiguous solution offline. |
+| 2 · rc.7 | [Designer](docs/DESIGNER.md), altitude, anatomy comparisons, MCP audio and film replay | Reproduce the same run in CLI and MCP, verify displacement timing, check a summit solution and retain measured versus simulated labels. |
+| 3 · Moving boundary | Start with the [bellows mass balance](docs/research/ANATOMY.md), then prescribed volume histories, pressure work and a compliant outlet | Recover the rigid limit, verify mass and energy ledgers, refine timesteps and compare independent reference cases before coupling the sound back to flow. |
+| 4 · Rust analysis | Typed worksheet operations, correlated errors, four-clock fit, rank diagnostics and local file interchange | Replay the analysis in the CLI and terminal. Flag unresolved parameters and stale dependencies. |
+| 5 · Native instruments | Rust research interface, live cancellation, saved characters and world profiles | Exercise Explorer, Lab and Research on the same evidence. [Missions](docs/research/MISSIONS.md) and Freestyle exchange runs without changing the original. Test desktop options below. |
+| 6 · Field use | Offline recovery exercise with measured Mars and lunar data | Retain source provenance, restore an interrupted job, export results and publish reproducible limitations. |
+| 7 · Scale | Laptop, beyond RAM, server, cluster and multi-site trials | Check partition failures and numerical error against the CPU reference before advertising each capacity. |
 
-Go retirement proceeds alongside these steps as each replacement passes its
-own checks. A language migration is never a prerequisite for a player trial.
+Go retirement and independent human evaluation proceed alongside these waves.
+**Development, merges and releases never wait for a playtest.** Keep unanswered
+usability questions visible. Claim observed learning or voluntary replay only
+when the corresponding independent evidence exists. The same distinction applies
+to empirical validation. Missing measurements limit claims while simulation
+engineering continues.
 
 ### Next experiment
 
 Can two puffs finish together for different reasons? Use [Pier 9](docs/DOCK.md)
-to test the question end to end before expanding the desktop or porting more code.
-Record the current rc.6 result first. Keep the same case and scoring rules across
+as a continuing regression case. Retain rc.6 as the comparison point. Keep the same case and scoring rules across
 candidate builds so a change in the puzzle cannot hide a regression in the app.
 
-| Who needs what? | Evidence required to accept the change |
+| Who needs what? | Evidence for that specific claim |
 | --- | --- |
 | A first-time player can discover the difference | In [the fresh-player trial](https://github.com/blisspixel/fartapp/issues/74), record the prediction, sensor choice, explanation and transfer to a new case. Record voluntary replay separately. A scripted solution only checks the protocol. |
 | A researcher can challenge the answer | Replay the inputs headlessly with model revision, units, assumptions and tolerances. Reproduce the clock and flow, then show an [ambiguous fit](docs/research/EXPERIMENT_DESIGN.md) where timing alone cannot resolve geometry. |
@@ -107,7 +104,7 @@ Profile real workloads before adding another language or compute backend.
   headlessly without Godot, a graphics device or a network.
 - [ ] Measure cold start, peak memory, missed audio deadlines and median and 95th
   percentile input-to-display latency. Report control feedback and completed
-  results separately. Set budgets from the baseline and player trials before
+  results separately. Set initial budgets from the measured baseline before
   comparing candidates. Publish hardware, OS, workloads and raw timings.
 - [ ] Complete the same experiment by keyboard and screen reader on macOS
   (VoiceOver), Windows (Narrator) and Linux (Orca). Check menus, shortcuts,
@@ -147,7 +144,7 @@ inform the decision and model credibility criteria. Platform references include
 ## Docking investigation on main
 
 1. **Controlled experiment.** [Compare independent histories](docs/research/VENT.md) and verify the discharge clock against the analytical integral.
-2. **Guided case.** [Pier 9](docs/DOCK.md) supports prediction, inspection, diagnosis, intervention and transfer from the same public record in the CLI and terminal. Retain a separate human playtest gate for [#74](https://github.com/blisspixel/fartapp/issues/74).
+2. **Guided case.** [Pier 9](docs/DOCK.md) supports prediction, inspection, diagnosis, intervention and transfer from the same public record in the CLI and terminal. Track independent feedback in [#74](https://github.com/blisspixel/fartapp/issues/74).
 3. **Desktop.** Pier 9 now reads the public evidence in system, light and dark themes. Next, test keyboard and assistive technology use with independent players and compare observations with the terminal.
 
 ## Gate-level dependency graph

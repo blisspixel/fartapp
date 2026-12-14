@@ -27,7 +27,7 @@ The [build script](../scripts/prepare_desktop.py) runs Rust Quick Play five time
 The desktop app selects those records offline. It never spawns a shell. Use the matching CLI version to inspect a record, for example `fart quick --preset 3 --format json`.
 The [bench](../native/godot/scripts/bench.gd) reads the reports. The [chamber](../native/godot/scripts/chamber.gd) uses the envelope for an illustrative projection. Its filaments have no calibrated velocity or length.
 
-The [studio](../native/godot/scripts/studio.gd) selects from a separate audited grid of 784 solutions. Arbitrary in-range inputs require the CLI. The Rust enclosure descriptors and sample extension configuration are development material. [Remaining gates](../ROADMAP.md#30-native-reference-enclosure) include a working runtime binding and native accessibility testing.
+The [studio](../native/godot/scripts/studio.gd) selects from a separate audited grid of 784 solutions. The [Designer](DESIGNER.md) adds 972 distinct driven-reed records. Arbitrary in-range inputs require the CLI. The Rust enclosure descriptors and sample extension configuration are development material. [Remaining gates](../ROADMAP.md#30-native-reference-enclosure) include a working runtime binding and native accessibility testing.
 
 ## Reproduce the screenshots
 
@@ -40,5 +40,5 @@ godot --headless --path native/godot --editor --import
 LAB_SCREEN_DIR="$PWD" godot --path native/godot --audio-driver Dummy -- --smoke
 ```
 
-A graphical session writes Lab.png, Map.png, Flight.png and the other smoke captures in the chosen directory. Omit the environment variable and add `--headless` for a logic check.
+A graphical session writes Lab.png, Map.png, Flight.png, Designer.png, Anatomy.png and the other smoke captures in the chosen directory. Omit the environment variable and add `--headless` for a logic check.
 Run `bash scripts/desktop.sh` on Linux x86-64 for the four distribution archives. It downloads the pinned editor and templates into temporary storage and checks SHA-256 before extraction.

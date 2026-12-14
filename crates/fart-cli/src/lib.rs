@@ -427,6 +427,25 @@ fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 }
 
 fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let [verb, rest @ ..] = args
+        && verb == "design"
+    {
+        let (fields, wav) = match rest {
+            [values @ .., key, path] if key == "--wav" => (values, Some(path)),
+            _ => (rest, None),
+        };
+        let mut settings = fart_services::designer::DEFAULT;
+        if !fields.is_empty() && fields.len() != settings.len() {
+            return diagnostic(err, help::BENCH);
+        }
+        for (field, x) in fields.iter().zip(&mut settings) {
+            let Some(number) = field.to_str().and_then(|s| s.parse().ok()) else {
+                return diagnostic(err, help::BENCH);
+            };
+            *x = number;
+        }
+        return emit_capture(fart_services::designer::capture(settings), wav, out, err);
+    }
     if let [verb, column] = args
         && verb == "stats"
         && let Some(name) = column.to_str()
@@ -468,7 +487,16 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
         };
         *v = x;
     }
-    let record = match fart_services::bench::capture(values) {
+    emit_capture(fart_services::bench::capture(values), wav, out, err)
+}
+
+fn emit_capture(
+    capture: Result<fart_services::bench::Capture, String>,
+    wav: Option<&OsString>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    let record = match capture {
         Ok(r) => r,
         Err(e) => return diagnostic(err, &format!("bench: {e}\n")),
     };

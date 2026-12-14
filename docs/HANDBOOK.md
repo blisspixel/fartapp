@@ -99,7 +99,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.6
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.7
 ```
 
 `fartapp version` prints the module version from that install. A commit is
@@ -150,7 +150,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | archive | no | yes | Rust CLI |
 | quick | no | yes | Rust CLI |
 | vent | no | yes | [Controlled experiments](research/VENT.md) |
-| bench | no | yes | [Bench and missions](LAB.md), [solve one unknown](research/NUMERICAL_METHODS.md), [CSV statistics](research/DATA.md) |
+| bench | no | yes | [Designer](DESIGNER.md), [bench and missions](LAB.md), [solve one unknown](research/NUMERICAL_METHODS.md), [CSV statistics](research/DATA.md) |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
 | chill | no | yes | Rust CLI |
