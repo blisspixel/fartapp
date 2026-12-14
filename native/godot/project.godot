@@ -1,15 +1,22 @@
-; Godot 4 native project for the F.A.R.T. Lab 3.0 Reference Enclosure.
-; Strictly native (Godot 4 + Rust GDExtension crates/fart-gdext).
-; Zero browser runtimes, zero embedded webviews, zero Electron/Tauri.
-
+; Native desktop instrument. The retained source records come from fart quick.
 config_version=5
 
 [application]
-config/name="F.A.R.T. Lab Reference Enclosure"
-config/description="Native biology-neutral Reference Enclosure over fart-gdext and fart-services"
+config/name="F.A.R.T. Lab"
+config/description="Discharge and acoustic comparison instrument"
+config/version="0.9.0"
 run/main_scene="res://scenes/reference_enclosure.tscn"
-config/features=PackedStringArray("4.3", "Forward Plus")
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://icon.svg"
 
 [display]
 window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_height=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/dpi/allow_hidpi=true
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.043, 0.059, 0.071, 1)
