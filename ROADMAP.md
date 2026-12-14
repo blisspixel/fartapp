@@ -20,8 +20,10 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.5`)
+## Current delivery status (`v0.9.0-rc.6`)
 
+The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units and checks it against a forward run.
+[CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
 The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
 The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, flight, inference, a silent relay and the original five replays. The terminal has Pier 9 and preset comparison. Full interactive bench controls remain a terminal goal.
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
@@ -31,7 +33,7 @@ The remaining native checkboxes describe delivery gates. Service descriptors alo
 
 **Rust owns new scientific models, application logic and the shared services behind
 the CLI, terminal and desktop.** Keep Go for compatibility, independent comparison
-and repository checks during the transition. The target is one production engine,
+and repository checks during the transition. The target is one production engine, a Rust desktop research client,
 one CLI and eventually a repository that builds and verifies without Go.
 
 ### Order of work
@@ -40,14 +42,17 @@ Use this sequence for upcoming work. The version sections below retain the
 history and long-term release gates. The [workbench plan](docs/research/WORKBENCH.md)
 defines the experiments, Rust library candidates and scale tests.
 
-1. **Baseline one case.** Measure Pier 9 on rc.5 and record what a fresh player
+1. **Baseline one case.** Measure Pier 9 on rc.6 and record what a fresh player
    and a second analyst can each accomplish offline.
 2. **Build the shared Rust analysis path.** Establish typed units, bounded
    streaming inputs, run identity and replay first. Then implement the
    four-clock fit, rank diagnostics and uncertainty checks in the CLI and TUI.
-3. **Expose one run at three depths.** Play, Lab and Research share identical
+3. **Expose one run at three depths.** Explorer, Lab and Research share identical
    physics. Prove the live desktop workflow below, from a wordless prediction
-   through raw data, convergence and residual inspection.
+   through raw data, convergence and residual inspection. Offer two ways in.
+   [Missions](docs/research/MISSIONS.md) give a goal with multiple solutions.
+   Freestyle opens the same experiment without a score, deadline or unlocks.
+   Carry the run in either direction without changing the original.
 4. **Demonstrate independent usefulness.** Complete an offline recovery drill
    with real Mars pressure and lunar thermal data. Publish the analysis,
    limitations and reproduction results before broadening the model catalog.
@@ -62,7 +67,7 @@ own checks. A language migration is never a prerequisite for a player trial.
 
 Can two puffs finish together for different reasons? Use [Pier 9](docs/DOCK.md)
 to test the question end to end before expanding the desktop or porting more code.
-Record the current rc.5 result first. Keep the same case and scoring rules across
+Record the current rc.6 result first. Keep the same case and scoring rules across
 candidate builds so a change in the puzzle cannot hide a regression in the app.
 
 | Who needs what? | Evidence required to accept the change |
@@ -79,6 +84,14 @@ with calibration and uncertainty passes the [validation plan](docs/VERIFICATION.
 label the result simulated. Fictional worlds declare their rules and test consistency.
 
 ### Live desktop decision
+
+Start with a Rust research client and a versioned headless interface. An outside
+team should be able to import its own data, reproduce a result on a second
+machine, inspect error bounds and export it into existing tools without
+installing a game engine. Keep the current desktop available during evaluation.
+Godot is a candidate for optional interactive scenes. Keep quantities, numerical
+decisions, downsampling rules and mission scoring in shared Rust services.
+Profile real workloads before adding another language or compute backend.
 
 - [ ] Give the Rust bench a cancellable request and result contract with run identity,
   units, input errors and provenance. Exercise intermediate settings through the

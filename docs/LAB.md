@@ -10,7 +10,7 @@ Open **Response map**. Pick a point along a line of constant time. The clock dep
 
 ![Volume and opening map of release time with selectable solutions and equal-time contours](../docs/media/readme/map.png)
 
-Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Values between them use linear interpolation. Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Choose System, Light or Dark and turn humor off independently.
+Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Between samples the cursor interpolates mass flow linearly and gauge pressure in square-root space, anchored at the 90% and 99% milestones. Comma and period move the cursor. CSV keeps the original samples. See the [display audit](research/INSTRUMENT_DESIGN.md). Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Choose System, Light or Dark and turn humor off independently.
 
 ## Pick a question
 
@@ -25,6 +25,13 @@ Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots
 | [Replays](NATIVE_ENCLOSURE.md) | Rotate the illustrative plume, compare the original five runs and save a picture. |
 
 The free sandbox and optional objectives draw on the [choice of play modes](https://store.steampowered.com/app/220200/?l=english) and [mission criteria](https://store.steampowered.com/app/283740/Kerbal_Space_Program_Making_History_Expansion/) in Kerbal Space Program. The [Swirltran gallery](https://github.com/pueo-labs/swirltran/blob/main/docs/gallery.md) inspired the use of multiple views of a computed result.
+
+If the pinned run makes a challenge impossible on the desktop grid, **Repin** offers a solvable reference. The current experiment stays in place. [Mission examples](research/MISSIONS.md) explain the science behind different solutions.
+For the complete answer key, `fart bench missions` prints the grid and winning indices. Each row holds the four bench inputs, release time in seconds and initial mass flow in kg/s. Indices start at zero. Last call has one list. Photo finish and Perfect alibi have a list for each pin.
+
+## Solve backward
+
+Run `fart bench solve 150mL auto 0.8 930Pa 79ms` to find the opening that gives a 79 ms release. Replace exactly one of volume, opening, coefficient, gauge pressure or time with `auto`. The [calculation guide](research/NUMERICAL_METHODS.md) shows the units, limits and independent check.
 
 ## Audit your run
 
@@ -48,6 +55,6 @@ $$
 r(\theta)=\frac{r_0q}{1+(q-1)\cos\theta},\qquad e=|q-1|.
 $$
 
-Contact ends a path at the surface. Escape begins at $q=2$. The ring requires $|q-1|\leq0.1$. The animation advances by angle and crops the path. Equal angular steps represent unequal times since $dt/d\theta=r^2/(r_0v)$. At default conditions a 4 g courier receives about 28.91 µN·s, giving 7.23 mm/s against a circular 7.07 mm/s. The assist exceeds the 10 mm/s escape speed.
+Contact ends a path at the surface. Escape begins at $q=2$. The ring requires $|q-1|\leq0.1$. The animation advances by angle and crops the path. Except on a circular orbit, equal angular steps can take different times because $dt/d\theta=r^2/(r_0v)$. At default conditions a 4 g courier receives about 28.91 µN·s, giving 7.23 mm/s against a circular 7.07 mm/s. With the 5 mm/s assist the same courier reaches 12.23 mm/s, above the 10 mm/s escape speed.
 
 Scale fixes the reference payload at 4 g. Compare $J^2/(2m)$ with $m\mu/r_0$ to escape from rest, the integrated jet energy and 9.80665 J to raise 1 kg by 1 m under standard gravity. For an ideal uniform sphere integrate $G M(r)\,dM/r$ over concentric shells to get binding magnitude $3\mu^2/(5GR)$ using [CODATA G](https://physics.nist.gov/cuu/pdf/JPCRD2022CODATA.pdf#page=44). The large comparison sphere has μ = 4 × 10¹⁴ m³/s² and radius 6.4 × 10⁶ m. These energy scales alone cannot predict energy transfer or physical outcomes.

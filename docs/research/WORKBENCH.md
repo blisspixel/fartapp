@@ -10,7 +10,7 @@ Pin the default 100 mL chamber, then double both the volume and opening at fixed
 
 | View | What the person does | What the app reveals |
 | --- | --- | --- |
-| Play | Tap one large control to change the chamber, guess which finishes first, replay and swap sides. | An animated race, optional sound, visual finish markers and a spoken or text hint. A tie opens the flow meter. No reading, arithmetic, timer pressure or hearing required to play. |
+| Explorer | Tap one large control to change the chamber, guess which finishes first, replay and swap sides. | An animated race, optional sound, visual finish markers and a spoken or text hint. A tie opens the flow meter. No reading, arithmetic, timer pressure or hearing required to play. |
 | Lab | Unlink the controls, change one variable, pin, scrub and compare. | Labeled axes, units, linked plots, a sample table and a short explanation of why the curves differ. |
 | Research | Reproduce the run, inspect the model, vary assumptions and challenge the fit. | Raw samples, equations, boundary conditions, solver revision, tolerances, convergence, conservation residuals, parameter covariance, identifiable combinations and exportable commands. |
 
@@ -35,6 +35,19 @@ Free the two opening coefficients. Show the flat profile, the unresolved directi
 | Columnar data and parallel batches | [Arrow IPC](https://docs.rs/arrow-ipc/latest/arrow_ipc/reader/index.html) and [Rayon](https://docs.rs/rayon/latest/rayon/iter/index.html) | Verify units, nulls and timestamps across chunk boundaries. Compare results under changed worker counts and partition order. |
 
 These are candidates for isolated benchmarks. Each adoption needs a measured advantage, dependency review, cross-platform tests and an update to the [Rust policy](../RUST_CORE.md). Keep a small independent reference implementation for each quantitative kernel. A numerical library cannot decide whether a model applies.
+
+## From calculator to reproducible worksheet
+
+The first delivered operation is [solve one missing bench quantity](NUMERICAL_METHODS.md). These next steps borrow useful workflows from Wolfram without requiring its runtime.
+
+| Workflow | Today | Next acceptance test |
+| --- | --- | --- |
+| [Quantities](https://reference.wolfram.com/language/guide/Units.html) and [uncertainty](https://reference.wolfram.com/language/ref/Around.html) | A small set of explicit bench units | Convert a quantity with uncertainty, retain shared calibration covariance and catch an absolute versus gauge pressure mismatch. |
+| [Constrained equations](https://reference.wolfram.com/language/ref/Reduce.html) and [root finding](https://reference.wolfram.com/language/ref/FindRoot.html) | One monotone clock on a bounded domain | Return the feasible interval for a rounded reading. Explain multiple, missing or unresolved roots without choosing one silently. |
+| [Fitting](https://reference.wolfram.com/language/ref/NonlinearModelFit.html) and [parametric integration](https://reference.wolfram.com/language/ref/ParametricNDSolveValue.html) | Fixed model families and a controlled inverse example | Fit local traces with a declared noise model. Plot residuals, sensitivity and prediction bands on held-out data. |
+| [Notebooks](https://reference.wolfram.com/language/ref/Notebook.html) and [interactive controls](https://reference.wolfram.com/language/ref/Manipulate) | Individual commands, linked desktop plots and export | Connect typed data, fit, chart and explanation cells. Change one input, recompute affected cells, flag stale output and replay the entire document offline from the CLI. |
+
+Start with a bounded declarative expression tree, explicit units, cycle detection, memory and operation budgets, cancellation and no arbitrary code or network access. Keep exact rational values where supported and identify the first numerical approximation. A general symbolic algebra system is outside this first scope.
 
 ## Offline field test
 

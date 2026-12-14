@@ -1,6 +1,6 @@
 # Install F.A.R.T. Lab
 
-[One-line commands](../README.md#install) · [Shell installer](../scripts/install.sh) · [PowerShell installer](../scripts/install.ps1) · [Release files](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.5)
+[One-line commands](../README.md#install) · [Shell installer](../scripts/install.sh) · [PowerShell installer](../scripts/install.ps1) · [Release files](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.6)
 
 The one-line commands execute code from the tagged source on GitHub. Read the script first or choose manual verification below.
 The scripts check both ZIPs against SHA256SUMS from the same release. This detects damaged downloads. It relies on GitHub and the release account for authenticity.
@@ -9,8 +9,8 @@ The scripts check both ZIPs against SHA256SUMS from the same release. This detec
 
 - **Linux** needs glibc, curl, unzip and sha256sum or shasum. Run `~/.local/bin/fart-lab`.
 - **macOS** uses the system curl, unzip and shasum. Open the link in `~/Applications`. The app has an ad hoc signature and lacks notarization. Gatekeeper may block it.
-- **Both Unix systems** store the version under `~/.local/share/fart-lab/v0.9.0-rc.5`. Existing links and files are preserved. If the shell cannot find `fart`, use `~/.local/bin/fart tui --live` or the full path printed by the installer.
-- **Windows** uses 64-bit PowerShell. Open `%LOCALAPPDATA%\FartLab\v0.9.0-rc.5\desktop\Lab.exe`. Keep Lab.pck beside it. The installer adds the sibling cli folder to the current PowerShell session only. The binaries lack an Authenticode signature.
+- **Both Unix systems** store the version under `~/.local/share/fart-lab/v0.9.0-rc.6`. Existing links and files are preserved. After an upgrade, existing shortcuts may still select an earlier version. Run `~/.local/share/fart-lab/v0.9.0-rc.6/cli/fart version` to check the new copy. If the shell cannot find `fart`, use `~/.local/bin/fart tui --live` or the full path printed by the installer.
+- **Windows** uses 64-bit PowerShell. Open `%LOCALAPPDATA%\FartLab\v0.9.0-rc.6\desktop\Lab.exe`. Keep Lab.pck beside it. The installer adds the sibling cli folder to the current PowerShell session only. The binaries lack an Authenticode signature.
 
 Use a graphical session with OpenGL compatibility support for the desktop. If platform policy blocks a build, use a trusted local [source build](NATIVE_ENCLOSURE.md#reproduce-the-screenshots).
 No installer requires administrator rights. To uninstall, remove only links pointing into the version directory, then remove that directory. Reinstalling into an existing version directory stops without replacing it.

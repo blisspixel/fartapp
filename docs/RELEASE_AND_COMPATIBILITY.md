@@ -56,14 +56,14 @@ Every tagged release bundle follows a reproducible verification pipeline:
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
 
-## Verifying the rc.5 bundles
+## Verifying the rc.6 bundles
 
 Download the ZIP and matching JSON for your platform from GitHub Releases.
 Authenticate both before unpacking or executing anything. Using the Linux
 x86-64 pair as an example, run the following from the download directory.
 
 ```sh
-base=fartapp-v0.9.0-rc.5-x86_64-unknown-linux-gnu
+base=fartapp-v0.9.0-rc.6-x86_64-unknown-linux-gnu
 for file in "$base.zip" "$base.json" SHA256SUMS; do
   gh attestation verify "$file" --repo blisspixel/fartapp \
     --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
@@ -77,7 +77,7 @@ unzip "$base.zip" -d lab
 
 Check that the attestation source digest is the commit of the intended tag.
 The offline command checks the archive digest, linked metadata hashes, minimum
-release sequence (5 for rc.5) and expiry against the system clock. It accepts
+release sequence (6 for rc.6) and expiry against the system clock. It accepts
 regular archives up to 128 MiB. It does not authenticate the signer, persist
 update state or install anything. The no-argument command is a self-test.
 GitHub artifact attestations provide the signatures for distribution. These
