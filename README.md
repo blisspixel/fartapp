@@ -7,23 +7,29 @@ Design a puff, hear it, then try to keep a seed courier in orbit around a very s
 
 ## Install
 
-The [rc.6 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.6) includes the desktop app, terminal lab and both command-line tools.
+The [rc.7 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.7) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.6/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.6/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).
 Windows builds are unsigned and macOS builds are ad hoc signed without notarization.
+
+## Design a pulse
+
+In [Designer](docs/DESIGNER.md), try the Human, Robot, Alien or Rocket starting point. Take it to 8,849 m. Can you keep the same timing and change its sound? Open **Human data** to see what the model misses.
+
+![A chamber cutaway with adjustable opening, springs, two moving flaps and a displacement trace](docs/media/readme/designer.png)
 
 ## Try to fool the stopwatch
 
@@ -33,13 +39,13 @@ Open **F.A.R.T. Lab** in your Mac user Applications folder, run `~/.local/bin/fa
 2. Drag across the plots to inspect the sound at the same instant. Start at low volume, enable sound and try **Hear A / B**.
 3. Open **Flight**. Can you recover the original orbit by changing only the payload?
 
-![A six-gram seed courier holding the ring around Silt in dark mode](docs/media/readme/flight.png)
+[See the orbital experiment](docs/LAB.md#send-a-parcel)
 
 Prefer the terminal? Run `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record and sound.
 
 Want to work backward? [Solve for the opening](docs/research/NUMERICAL_METHODS.md) with `fart bench solve 150mL auto 0.8 930Pa 79ms`.
 You can also [analyze a local CSV](docs/research/DATA.md) with `fart bench stats gauge_pa < vent.csv`.
 
-The desktop includes 784 simulated air releases. The sound is synthesized and the moon is fictional. There is no biological calibration.
+The desktop includes 784 bench settings and 972 valve designs. The sound is synthesized and the moon is fictional. There is no biological calibration.
 
-[Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
+[Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Agent tools](docs/AGENT_INTEGRATION.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

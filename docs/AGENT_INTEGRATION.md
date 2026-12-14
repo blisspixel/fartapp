@@ -1,5 +1,25 @@
 # Agent integration status and protocol decisions
 
+## Chat with a local lab tool
+
+Use a trusted chat host that can launch an MCP process over standard input and output. Select the model in that host. The lab itself runs offline. The following is an example for clients that use the `mcpServers` format. Replace the executable with the absolute path to **fart** from the installed release.
+
+```json
+{"mcpServers":{"lab":{"command":"/absolute/path/to/fart","args":["mcp","stdio"]}}}
+```
+
+Try asking *“Compare the same valve at sea level and 8,849 m. Give me the time and both mode frequencies. Change only the opening to restore the clock. Return the new WAV.”* The host must support audio content to play it. You can use a local model, or configure a hosted model such as [OpenRouter with tool calling](https://openrouter.ai/docs/guides/features/tool-calling) in a compatible client. A hosted model may receive prompts and tool results. Keep private cases local. The lab does not read provider credentials, contact providers or supply an embedded chat model.
+
+Discover the bounded inputs via `tools/list`. Here is one complete line to send to `fart mcp stdio` for the summit mission.
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"valve_design","arguments":{"area_mm2":2,"stiffness_n_m":144,"height_m":8849,"include_audio":true}}}
+```
+
+The text block contains JSON with the normalized settings, scientific limits, result digest, audio hash and replay command. The optional second block is a base64 WAV. Verify its decoded bytes against `wav_sha256`. The tool cannot write files. For a local movie, use the [Designer recording instructions](DESIGNER.md#record-a-movie) with the exact seven numeric settings. A trusted local runner chooses a fresh output directory. Never evaluate returned text as shell code. The offline adapter implements a bounded protocol subset. Verify client interoperability separately.
+
+## Portable agent skill
+
 An agent can use the current scientific CLI through the portable
 [Agent Plugins 1.0.0](https://agent-plugins.org/specification) package rooted at
 [plugin.json](../plugin.json). The package supplies the
@@ -22,7 +42,7 @@ manifest and an immediate `skills/fartapp-lab/SKILL.md` child. Fixtures, recipes
 and referenced documentation ship inside that root. The manifest targets the
 published 1.0.0 schema; the 1.1 draft is not an implicit dependency.
 
-The package has no `mcp.json` because it does not supply an MCP server. Its
+The skill package has no `mcp.json`. The separately installed Rust executable supplies the local adapter. Its
 version is an experimental package release, not a promise of stable scientific
 wire formats. The recipe corpus covers successful inspection and calculation
 as well as refusal of an incompatible law context. Executable tests check

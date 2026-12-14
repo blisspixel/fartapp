@@ -10,6 +10,8 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 | I want to… | Start here | Status |
 | --- | --- | --- |
 | Analyze a local CSV and check an external dataset | [Data guide](DATA.md) | Streaming Rust command and a pinned Jena weather archive example |
+| Design and record a character | [Designer](../DESIGNER.md) and [valve equations](VALVE_DESIGN.md) | Desktop, CLI, agent audio and film |
+| Compare with anatomical evidence | [Human measurements and the volume discrepancy](ANATOMY.md) | Literature comparison and proposed validation |
 | Solve for a missing input or reproduce a number | [Numerical methods](NUMERICAL_METHODS.md) | Rust CLI with independent quadrature example |
 | Pick a mission or invent a game | [Mission route and Freestyle](MISSIONS.md) | Playable examples and proposed progression |
 | Check the plot against the solver | [Can you trust the picture?](INSTRUMENT_DESIGN.md) | Reproduction and visual acceptance tests |
