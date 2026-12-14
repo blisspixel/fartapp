@@ -7,6 +7,8 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 
 ## Working studies
 
+- [One experiment, three depths](WORKBENCH.md) plans Rust numerical tooling, independent offline analysis and scale qualification.
+
 - [Inverse problem and likelihood](EXPERIMENT_DESIGN.md) derives the hidden vent experiment and tests an exact ambiguity in the solver.
 - [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
 - [Play design](PLAY_DESIGN.md) proposes challenges and a way to evaluate learning and enjoyment separately.

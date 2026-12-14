@@ -34,6 +34,30 @@ the CLI, terminal and desktop.** Keep Go for compatibility, independent comparis
 and repository checks during the transition. The target is one production engine,
 one CLI and eventually a repository that builds and verifies without Go.
 
+### Order of work
+
+Use this sequence for upcoming work. The version sections below retain the
+history and long-term release gates. The [workbench plan](docs/research/WORKBENCH.md)
+defines the experiments, Rust library candidates and scale tests.
+
+1. **Baseline one case.** Measure Pier 9 on rc.5 and record what a fresh player
+   and a second analyst can each accomplish offline.
+2. **Build the shared Rust analysis path.** Establish typed units, bounded
+   streaming inputs, run identity and replay first. Then implement the
+   four-clock fit, rank diagnostics and uncertainty checks in the CLI and TUI.
+3. **Expose one run at three depths.** Play, Lab and Research share identical
+   physics. Prove the live desktop workflow below, from a wordless prediction
+   through raw data, convergence and residual inspection.
+4. **Demonstrate independent usefulness.** Complete an offline recovery drill
+   with real Mars pressure and lunar thermal data. Publish the analysis,
+   limitations and reproduction results before broadening the model catalog.
+5. **Qualify scale progressively.** Move from laptop to out-of-core data,
+   then server, cluster and multi-site trials. Keep the small CPU reference
+   runnable at every stage. Publish measured limits for each workload.
+
+Go retirement proceeds alongside these steps as each replacement passes its
+own checks. A language migration is never a prerequisite for a player trial.
+
 ### Next experiment
 
 Can two puffs finish together for different reasons? Use [Pier 9](docs/DOCK.md)
@@ -63,6 +87,11 @@ label the result simulated. Fictional worlds declare their rules and test consis
   it with an isolated local Rust worker on the same hardware and inputs. Use the
   current offline grid as a latency and replay baseline. Test rapid edits, invalid
   inputs, interrupted work and recovery. Keep simulation work off the UI thread.
+- [ ] Build the same research panel in Rust using [egui](https://github.com/emilk/egui)
+  and [egui_plot](https://docs.rs/egui_plot/latest/egui_plot/). Compare it with
+  Godot on the same linked plots, sample table, accessibility tasks and export.
+  Choose the client independently of the solver. Every analysis must work
+  headlessly without Godot, a graphics device or a network.
 - [ ] Measure cold start, peak memory, missed audio deadlines and median and 95th
   percentile input-to-display latency. Report control feedback and completed
   results separately. Set budgets from the baseline and player trials before
@@ -71,7 +100,7 @@ label the result simulated. Fictional worlds declare their rules and test consis
   (VoiceOver), Windows (Narrator) and Linux (Orca). Check menus, shortcuts,
   file dialogs, scaling, high contrast and reduced motion. Provide a navigable
   data table for every essential plot.
-- [ ] Keep Godot where it meets those requirements. For a failed platform test,
+- [ ] Retain Godot for interactive scenes where it earns its cost. For a failed platform test,
   compare a native implementation of the affected control or window using the
   same Rust service. Record the choice, test results, maintenance cost and
   conditions for revisiting it. A fast render cannot compensate for an

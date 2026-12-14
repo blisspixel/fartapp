@@ -7,23 +7,24 @@ mapping witnesses, and conformance checks. High-fidelity cases may be slow.
 GPUs reduce time to solution. They do not change governing laws, grant
 accuracy, or turn an unvalidated closure into science.
 
-This is a design contract. The current repository contains only the tiny Go CLI
-and no CFD or GPU implementation.
+This is a design contract. The [Rust core](RUST_CORE.md) includes CPU field
+solvers. The [workbench plan](research/WORKBENCH.md) defines future data-scale
+tests. A listed backend requires separate qualification on measured hardware.
 
 ## Language boundaries
 
-The project chooses languages by assurance and hardware fit, not fashion:
+The [engineering roadmap](../ROADMAP.md#engineering-direction) sets migration priorities.
 
 | Layer | Primary language | Reason |
 | --- | --- | --- |
-| Analytical oracle | Go | Small auditable executable, exact fixtures, simple cross-platform builds |
+| Analytical oracle | Go during migration | Small auditable executable, exact fixtures, simple cross-platform builds |
 | Product core and scalar CPU reference | Rust | Memory-safe ownership, dimension-safe APIs, deterministic orchestration, strong CLI and native boundaries |
 | Production field kernels | C++20 with Kokkos | One HPC-oriented implementation targeting CPU, CUDA, HIP, and SYCL builds |
 | NVIDIA acceleration | Kokkos CUDA with measured native CUDA escape hatches | Mature scientific and multi-GPU hardware path |
 | AMD acceleration | Kokkos HIP with measured native HIP escape hatches | Native ROCm path and explicit parity testing |
 | Intel acceleration | Kokkos SYCL | Optional qualified backend with device capability checks |
 | Apple preview kernels | Metal Shading Language plus a thin native host | Native interactive compute, without an FP64 quantitative CFD claim |
-| Native presentation | Godot, Rust GDExtension, and native shaders | Native Windows, macOS, and Linux interaction without a browser runtime |
+| Native presentation | Godot today, Rust client under evaluation | Compare on the same accessible Windows, macOS and Linux workflows |
 | Scenarios, closures, and law packs | Versioned declarative data | Reviewable inputs with no arbitrary executable extension |
 
 C++ is confined to the production field-kernel library and a narrow versioned C
@@ -35,7 +36,7 @@ Go oracle never depends on the field library or an accelerator.
 
 No Python, JavaScript, JVM, browser, or vendor runtime is required to run the
 application. Python may appear in isolated research notebooks or reference-data
-preparation, never as the production solver or a release dependency.
+preparation and desktop packaging. Installed applications run without Python.
 
 ## Backend contract
 
