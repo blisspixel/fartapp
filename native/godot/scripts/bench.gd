@@ -194,8 +194,17 @@ func _export() -> void:
 	save_dialog.current_file = "fart-lab-run-0%d.png" % (selected + 1)
 	save_dialog.popup_centered_ratio(0.75)
 
+static func export_allowed(path: String, extension: String) -> bool:
+	if not path.is_absolute_path() or path.contains("://") or path.get_extension().to_lower() != extension:
+		return false
+	var parent := DirAccess.open(path.get_base_dir())
+	return parent != null and not parent.is_link(path.get_file())
+
 func _save(path: String) -> void:
 	await RenderingServer.frame_post_draw
+	if not export_allowed(path,"png"):
+		_message("Choose a local .png file without a symbolic link.")
+		return
 	var result := get_viewport().get_texture().get_image().save_png(path)
 	_message("Image saved" if result == OK else "Image could not be saved")
 

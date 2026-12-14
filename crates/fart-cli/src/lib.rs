@@ -430,6 +430,17 @@ fn bench(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     if matches!(args,[a] if a=="--help"||a=="-h") {
         return output(help::BENCH.as_bytes(), out, err);
     }
+    if let [verb, rest @ ..] = args
+        && verb == "solve"
+    {
+        let Some(fields) = rest.iter().map(|s| s.to_str()).collect::<Option<Vec<_>>>() else {
+            return diagnostic(err, help::BENCH);
+        };
+        return match fart_services::bench_solve::solve(&fields) {
+            Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench solve: {e}\n")),
+        };
+    }
     let wav = match args {
         [_, _, _, _] => None,
         [_, _, _, _, key, path] if key == "--wav" => Some(path),
