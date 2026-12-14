@@ -24,6 +24,7 @@ mkdir -p "$root" "$bin"
 tmp=$(mktemp -d "$root/stage.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
+mkdir package
 fetch() {
     curl --proto '=https' --proto-redir '=https' -fsSL "$base/$1" -o "$1"
 }

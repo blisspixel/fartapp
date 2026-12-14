@@ -68,15 +68,19 @@ func TestCompletionListsCatalogCommandsAndOperations(t *testing.T) {
 	}
 }
 
-func TestReadmeMatchesParityCatalog(t *testing.T) {
-	readme, err := os.ReadFile("README.md")
+func TestHandbookMatchesParityCatalog(t *testing.T) {
+	index, err := os.ReadFile("README.md")
+	if err != nil || !strings.Contains(string(index), "](docs/HANDBOOK.md)") {
+		t.Fatal("README must link the command handbook")
+	}
+	handbook, err := os.ReadFile("docs/HANDBOOK.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(readme)
+	text := string(handbook)
 	start := strings.Index(text, "## Command parity")
 	if start < 0 {
-		t.Fatal("README has no command parity section")
+		t.Fatal("Handbook has no command parity section")
 	}
 	section := text[start:]
 	if end := strings.Index(section[len("## Command parity"):], "\n## "); end >= 0 {
@@ -94,7 +98,7 @@ func TestReadmeMatchesParityCatalog(t *testing.T) {
 		"fartapp completion bash",
 	} {
 		if !strings.Contains(text, phrase) {
-			t.Errorf("README missing %s", phrase)
+			t.Errorf("Handbook missing %s", phrase)
 		}
 	}
 }
