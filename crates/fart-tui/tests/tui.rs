@@ -128,3 +128,27 @@ fn hostile_escape_sanitization_cell_buffer_and_raii_terminal_restoration_hold() 
     assert!(bytes.starts_with("\x1b[?1049h\x1b[?25l"));
     assert!(bytes.ends_with("\x1b[?25h\x1b[?1049l"));
 }
+
+#[test]
+fn comparison_bench_retains_results_and_bounds_input() {
+    use fart_tui::bench::session;
+    let mut bytes = Vec::new();
+    session(
+        &mut &b"p\n5\ni\n3\nc\n?\nq\n"[..],
+        &mut bytes,
+        false,
+        false,
+        false,
+    )
+    .unwrap();
+    let frames = String::from_utf8(bytes).unwrap();
+    assert!(frames.contains("vs run 03") && frames.contains("Physics+Audio SHA"));
+    assert!(frames.contains("Choose a listed command"));
+    assert!(!frames.contains('\x1b'));
+    let mut bytes = Vec::new();
+    session(&mut &b"2\n"[..], &mut bytes, true, true, true).unwrap();
+    assert!(bytes.is_ascii() && !bytes.contains(&27));
+    session(&mut &b"q\n"[..], &mut bytes, false, true, true).unwrap();
+    assert!(bytes.contains(&27));
+    assert!(session(&mut &[b'x'; 65][..], &mut bytes, false, false, false).is_err());
+}

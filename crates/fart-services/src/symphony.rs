@@ -1,6 +1,6 @@
 //! v0.13 Sound, Symphony, and 100% deterministic offline procedural radio:
 //! - `pressure-standard.v1`: original 6-second internally verified audio ident
-//!   synthesized from `ref:rp1:v1` with ITU-T H.872 safe-listening compliance.
+//!   synthesized from `ref:rp1:v1` with sample-peak and RMS limits.
 //! - Symphony modes (`evidence`, `concert`, `split`) & versioned score mappings
 //!   (`Snowflake Etude`, `Comparative Canon`, `Similarity Fugue`).
 //! - Offline procedural radio station packs (`Drift 93.7`, `Night Side 106.1`,
@@ -120,7 +120,7 @@ pub struct SymphonyBundle {
     pub captions: Vec<String>,
     /// Downsampled haptic envelope (10 Hz) in `[0.0, 1.0]`.
     pub haptic_envelope: Vec<f64>,
-    /// ITU-T H.872 safe-listening receipt.
+    /// Digital level receipt.
     pub listening: SafeListeningReceipt,
     /// Explicit mapping loss disclosure.
     pub mapping_loss_note: String,
@@ -131,7 +131,7 @@ pub struct SymphonyBundle {
 }
 
 /// Synthesize the original 6-second `pressure-standard.v1` ident from the fixed
-/// `ref:rp1:v1` definition event with ITU-T H.872 compliance, captions, and
+/// `ref:rp1:v1` definition event with digital level checks, captions, and
 /// haptic envelope.
 pub fn synthesize_pressure_standard_ident(sample_rate_hz: u32) -> Result<SymphonyBundle, String> {
     let fs = sample_rate_hz.clamp(8_000, 48_000);
@@ -360,7 +360,7 @@ impl SymphonyBundle {
     /// Accessible plain-text summary.
     pub fn to_text(&self) -> String {
         format!(
-            "Symphony {} (mode={}, A4={:.1}Hz)\nEvents: {}  Duration: {:.2}s  ITU-T H.872 compliant: {}\nWAV sha256: {}\n",
+            "Symphony {} (mode={}, A4={:.1}Hz)\nEvents: {}  Duration: {:.2}s  Digital level limits passed: {}\nWAV sha256: {}\n",
             self.asset_id,
             self.mode.as_str(),
             self.tuning_a4_hz,

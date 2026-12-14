@@ -7,7 +7,37 @@ use fart_tui::{TuiConfig, TuiScene, render_tui_frame};
 
 use crate::{diagnostic, help, output};
 
-pub(super) fn run_tui_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+pub(super) fn run_tui_cmd(
+    args: &[OsString],
+    stdin: &mut dyn std::io::Read,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.first().is_some_and(|v| v == "--live") {
+        if args[1..]
+            .iter()
+            .any(|v| v != "--ascii" && v != "--screen-reader")
+        {
+            return diagnostic(
+                stderr,
+                "usage: fart tui --live [--ascii] [--screen-reader]\n",
+            );
+        }
+        use std::io::IsTerminal;
+        let reader = args.iter().any(|v| v == "--screen-reader");
+        let color =
+            !reader && std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+        return match fart_tui::bench::session(
+            stdin,
+            stdout,
+            reader,
+            !args.iter().any(|v| v == "--ascii"),
+            color,
+        ) {
+            Ok(()) => 0,
+            Err(e) => diagnostic(stderr, &format!("terminal session: {e}\n")),
+        };
+    }
     let mut cfg = TuiConfig::default();
     let mut i = 0;
     while i < args.len() {

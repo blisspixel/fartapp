@@ -51,3 +51,19 @@ fn wave10_tui_cli_renders_all_scenes_layouts_ascii_and_screen_reader() {
         assert_ne!(run_cli(&bad).0, 0);
     }
 }
+
+#[test]
+fn interactive_commands_use_the_supplied_stream_and_match_quick() {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let args = ["tui", "--live", "--screen-reader"].map(OsString::from);
+    let mut input = Cursor::new(b"p\n4\ni\nq\n");
+    assert_eq!(fart_cli::run(&args, &mut input, &mut out, &mut err), 0);
+    let text = String::from_utf8(out).unwrap();
+    let json = run_cli(&["quick", "--preset", "4", "--format", "json"]).1;
+    let data: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(text.contains(&data["physics_audio_digest"].as_str().unwrap()[..16]));
+    assert!(text.contains("vs run 03"));
+    assert!(!text.contains("H.872 compliant"));
+    assert_ne!(run_cli(&["tui", "--live", "--unknown"]).0, 0);
+}

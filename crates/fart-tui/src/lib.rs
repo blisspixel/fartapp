@@ -4,6 +4,8 @@
 //! mode, hostile escape sanitization, RAII terminal restoration, and both RP-1
 //! and no-occurrence conformance scenes without inventing undeclared panes.
 
+pub mod bench;
+
 use std::io::Write;
 
 use fart_services::artifact::build_plumeprint;
@@ -666,7 +668,7 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     bot_y + 2,
                     bot_bot,
                     &format!(
-                        "Oscillator:    {:.1} Hz flutter ({})",
+                        "Spring scale:  {:.1} Hz ({})",
                         rep.oscillator.fundamental_flutter_hz, rep.oscillator.model_id
                     ),
                 );
@@ -689,8 +691,7 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     bot_y + 4,
                     bot_bot,
                     &format!(
-                        "ITU-T H.872:   compliant={}  peak={:.1} dBFS  rms={:.1} dBFS",
-                        rep.listening.compliant,
+                        "Sample peak {:.1} dBFS | RMS {:.1} dBFS",
                         rep.listening.true_peak_dbfs,
                         rep.listening.rms_dbfs
                     ),
@@ -843,7 +844,7 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     left_w,
                     11,
                     box_bottom,
-                    &format!("ITU-T H.872:   compliant={}", rep.listening.compliant),
+                    &format!("Sample peak: {:.1} dBFS", rep.listening.true_peak_dbfs),
                 );
                 if let Some(audit) = &rep.physics_audit {
                     let st = if audit.textbook_mass_flow_passed {
@@ -934,10 +935,10 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     7,
                     box_bottom,
                     &format!(
-                        "Audio:   {:.0} Hz | {:.1} dB | H.872={}",
+                        "Spring: {:.0} Hz | {:.1} dB SPL | RMS {:.1} dBFS",
                         rep.oscillator.fundamental_flutter_hz,
                         rep.oscillator.estimated_spl_db.unwrap_or(0.0),
-                        rep.listening.compliant
+                        rep.listening.rms_dbfs
                     ),
                 );
                 put_in_box(

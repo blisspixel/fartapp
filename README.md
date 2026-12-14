@@ -41,7 +41,7 @@ solution verification, and empirical validation.
 | Coupled blowdown (legacy + regularized 7/15 Gauss-Kronrod + fixed-time Newton-bisection + Trefethen Bernstein-ellipse certificate) | Prerecorded sound effects or commercial sound-logo imitation |
 | Hurwitz zeta clock error diagnostics, physical `t_0.90/0.99/0.999` milestones, independent `Phi(r)` / stroke / impulse cross-checks, and closure/`Cd` uncertainty brackets | Hosted cloud servers, telemetry, or paid API requirements |
 | Biology-neutral Reference Pfft (`ref:rp1:v1`), BIPM SI defining-constant coordinate chain, everyday realizations, and traceability | Automatic scientific ratification from passing software ledgers |
-| Coupled two-mass Fletcher / Ishizaka-Flanagan valve oscillator + monopole acoustics + ITU-T H.872 safe-listening limiter + PolyBLEP + vacuum silence proof | Resolved 3D turbulent CFD or clinical acoustic measurements |
+| Coupled two-mass Fletcher / Ishizaka-Flanagan valve oscillator + monopole acoustics + digital sample peak and RMS limits + PolyBLEP + vacuum silence proof | Resolved 3D turbulent CFD or clinical acoustic measurements |
 | Certified `fart.archive/v1` `.fart` case archives, atomic no-clobber/force publication, privacy-safe export, and legacy `.fartevidence` migration | External PKI or legal/standards-body endorsement |
 | Philox4x32-10 256-bit seeded worlds, 10,000-seed sweep, 7 reviewed transcreation locale packs (`en`, `fr`, `ar`, `ja`, `ko`, pseudo-locales), `broadcast`, and `chill` | Word-for-word machine translation or unprotected humor targets |
 | 7-class typed ensembles, Forecast Desk (`no_shared_observable`), `freestyle` sweeps & Wind Tunnel challenges, semantic Pi-group verifier, and Pareto Interpretation Council | Consensus probability without declared weighting/calibration |
@@ -70,6 +70,19 @@ software account. The supporting catalog and authority experiments are summarize
 Both Go (`fartapp`) and Rust (`fart`) are built and tested on Linux, macOS, and
 Windows in required CI jobs. Repository policy checks run in Go; PowerShell is
 not a build or runtime prerequisite.
+
+### Compare runs in the terminal
+
+Build with `cargo build --release --locked --bin fart`. Start
+`./target/release/fart tui --live`, then press Enter after each command.
+Pin the first run with `p`, select a preset from `1` through `5`, and inspect
+the change in discharge time and spring frequency. Use `i` for evidence,
+`c` to clear the comparison and `q` to leave. Each preset is solved once
+per session. Use `--screen-reader` for an append-only text transcript or
+`--ascii` for simpler graphics. The digest matches `fart quick --preset N`.
+
+Sample peak and whole-clip RMS describe digital samples. Neither establishes
+headphone exposure, perceived loudness or safe playback volume.
 
 ### Fastest 30-second tour (native Rust `fart`)
 
