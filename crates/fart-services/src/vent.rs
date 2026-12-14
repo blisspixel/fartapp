@@ -26,7 +26,7 @@ pub struct Reading {
 }
 
 impl Reading {
-    fn solve(volume_factor: f64, area_factor: f64) -> Result<Self, String> {
+    pub(crate) fn solve(volume_factor: f64, area_factor: f64) -> Result<Self, String> {
         let mut source = SourceMorphology::reference_pfft();
         source.reservoir_volume_m3 *= volume_factor;
         source.aperture_area_m2 *= area_factor;

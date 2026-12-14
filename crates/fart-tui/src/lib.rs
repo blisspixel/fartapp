@@ -5,6 +5,7 @@
 //! and no-occurrence conformance scenes without inventing undeclared panes.
 
 pub mod bench;
+pub mod dock;
 
 use std::io::Write;
 

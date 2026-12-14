@@ -20,6 +20,7 @@ Core physics & metrology:
   expand       Run multiphase, chemistry, extreme-regime, G5 & Apocalypse.
 
 Play, worlds, sound & artifacts:
+  dock         Investigate the missing docking signal.
   vent         Compare controlled changes to tank volume and opening.
   quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
@@ -468,6 +469,7 @@ pub(super) const TUI: &str = "\
 2.0 Terminal Lab htop-style live instrument (fart-tui)
 
 Usage:
+  fart tui --dock
   fart tui --live [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
            [--height 8..120] [--ascii] [--screen-reader]
@@ -523,6 +525,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         | [Some("model"), Some("compare")] => Some(MODEL),
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
+        [Some("dock")] => Some(DOCK),
         [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
@@ -555,3 +558,4 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
 }
 
 pub(super) const VENT: &str = "Usage: fart vent [--ratio 0.5..2] [--json]\nCompare a volume multiplier against its reciprocal opening multiplier.\nDefault time ratio 2. Use 1 as a null control.\n";
+pub(super) const DOCK: &str = "Usage: fart dock [--jsonl|--spectator]\nSelect a displayed choice and press Enter. q exits. JSONL uses challenger scope.\nSpectators receive a read-only opening observation.\n";

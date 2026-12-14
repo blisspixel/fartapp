@@ -150,6 +150,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | archive | no | yes | Rust CLI |
 | quick | no | yes | Rust CLI |
 | vent | no | yes | [Controlled experiments](research/VENT.md) |
+| dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
 | chill | no | yes | Rust CLI |
 | freestyle | no | yes | Rust CLI |

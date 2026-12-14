@@ -40,4 +40,4 @@ Prefer the terminal? Run `fart tui --live`. Enter `1`, `p`, then `3` to repeat t
 The desktop preview replays five experiments calculated in Rust. The plume is an illustration. The waveform comes from the actual synthesized samples.
 The model has no biological calibration.
 
-[Desktop controls](docs/NATIVE_ENCLOSURE.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
+[Play Pier 9 from source](docs/DOCK.md) · [Desktop controls](docs/NATIVE_ENCLOSURE.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

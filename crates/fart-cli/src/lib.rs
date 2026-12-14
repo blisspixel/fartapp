@@ -1,6 +1,7 @@
 //! Thin native command presentation over bounded service facades.
 
 mod catalog;
+mod dock;
 mod help;
 mod play;
 mod restriction;
@@ -90,6 +91,12 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "archive") {
         return wave4::run_archive(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "dock") {
+        return dock::run(&args[1..], stdin, stdout, stderr);
+    }
+    if matches!(args,[a,b] if a=="tui" && b=="--dock") {
+        return dock::run(&[], stdin, stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "vent") {
         return vent(&args[1..], stdout, stderr);

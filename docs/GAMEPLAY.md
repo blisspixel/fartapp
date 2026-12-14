@@ -1,5 +1,7 @@
 # Gameplay and procedural broadcast contract
 
+[Play the Pier 9 investigation](DOCK.md) on current main.
+
 F.A.R.T. Lab treats science as the deadpan foil and comedy as the interpretation
 layer. The result should be the world's most overengineered and fun fart app,
 whether a represented case supports a person-like source, a machine, a

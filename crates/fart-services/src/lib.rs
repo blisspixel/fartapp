@@ -8,6 +8,7 @@ pub mod archive;
 pub mod artifact;
 pub mod ask;
 pub mod capability;
+pub mod dock;
 pub mod ensemble;
 pub mod expansions;
 mod json;
