@@ -1,5 +1,7 @@
 # Research index
 
+[Try a controlled experiment](VENT.md) to see how an extra sensor can distinguish equal discharge clocks.
+
 Start with [What the model can predict](MODEL_REVIEW.md) for the equations, assumptions, independent clock, numerical corrections and a proposed validation experiment.
 The [design bibliography](../RESEARCH.md) covers the wider research programme. A cited method may still be a proposal.
 

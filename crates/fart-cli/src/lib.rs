@@ -91,6 +91,9 @@ pub fn run(
     if args.first().is_some_and(|arg| arg == "archive") {
         return wave4::run_archive(&args[1..], stdin, stdout, stderr);
     }
+    if args.first().is_some_and(|arg| arg == "vent") {
+        return vent(&args[1..], stdout, stderr);
+    }
     if args.first().is_some_and(|arg| arg == "quick") {
         return wave5::run_quick_cmd(&args[1..], stdout, stderr);
     }
@@ -390,4 +393,25 @@ fn diagnostic(stderr: &mut dyn Write, message: &str) -> u8 {
 fn diagnostic_code(stderr: &mut dyn Write, message: &str, code: u8) -> u8 {
     let _ = stderr.write_all(message.as_bytes());
     code
+}
+
+fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let args: Vec<_> = args.iter().map(|a| a.to_str()).collect();
+    let (ratio, machine) = match args.as_slice() {
+        [Some("-h" | "--help")] => return output(help::VENT.as_bytes(), out, err),
+        [] => (Some(2.), false),
+        [Some("--json")] => (Some(2.), true),
+        [Some("--ratio"), Some(r)] => (r.parse().ok(), false),
+        [Some("--ratio"), Some(r), Some("--json")] | [Some("--json"), Some("--ratio"), Some(r)] => {
+            (r.parse().ok(), true)
+        }
+        _ => return diagnostic(err, help::VENT),
+    };
+    let Some(ratio) = ratio else {
+        return diagnostic(err, help::VENT);
+    };
+    match fart_services::vent::report(ratio, machine) {
+        Ok(s) => output(s.as_bytes(), out, err),
+        Err(reason) => diagnostic(err, &format!("vent: {reason}\n")),
+    }
 }

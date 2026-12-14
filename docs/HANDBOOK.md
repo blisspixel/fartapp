@@ -149,6 +149,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | capability | no | yes | Rust CLI |
 | archive | no | yes | Rust CLI |
 | quick | no | yes | Rust CLI |
+| vent | no | yes | [Controlled experiments](research/VENT.md) |
 | broadcast | no | yes | Rust CLI |
 | chill | no | yes | Rust CLI |
 | freestyle | no | yes | Rust CLI |
