@@ -1,0 +1,53 @@
+# The open lab
+
+[Install](INSTALL.md) · [Research index](research/README.md) · [Build and capture](NATIVE_ENCLOSURE.md)
+
+## Start with a prediction
+
+Reset, then pin the 100 mL run. Before changing anything, predict which plot will move if you double the tank volume. Try it. Double the opening too. The 99% release time returns to 52.55 ms. The initial mass flow doubles. The stopwatch has declined to comment.
+
+Open **Response map**. Pick a point along a line of constant time. The clock depends on volume divided by effective opening at fixed initial pressure. Try changing the coefficient, then find the old time on the new map. Only the marked conditions have stored histories.
+
+![Volume and opening map of release time with selectable solutions and equal-time contours](../docs/media/readme/map.png)
+
+Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Values between them use linear interpolation. Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Choose System, Light or Dark and turn humor off independently.
+
+## Pick a question
+
+| Activity | What to try |
+| --- | --- |
+| Free play | Cycle to Last call and land between 78 and 80 ms. Try Photo finish with a different initial flow, then Perfect alibi with different hardware. Use Hint if stuck. |
+| [Pier 9](DOCK.md) | Choose one more sensor before signing off on a maintenance ticket. The desktop reads the same public steps as the terminal. |
+| [Inference](research/EXPERIMENT_DESIGN.md) | Predict a fourth time from three observations. Look for a case where the prediction succeeds and the inferred geometry is wrong. |
+| Flight | Match the ring, change payload, then enable the fictional assist and find the escape boundary. |
+| Scale | Compare energy orders of magnitude. Check which values would change if you doubled the courier mass. |
+| Relay | Match three phases modulo five in a fictional world without sound or spatial motion. |
+| [Replays](NATIVE_ENCLOSURE.md) | Rotate the illustrative plume, compare the original five runs and save a picture. |
+
+The free sandbox and optional objectives draw on the [choice of play modes](https://store.steampowered.com/app/220200/?l=english) and [mission criteria](https://store.steampowered.com/app/283740/Kerbal_Space_Program_Making_History_Expansion/) in Kerbal Space Program. The [Swirltran gallery](https://github.com/pueo-labs/swirltran/blob/main/docs/gallery.md) inspired the use of multiple views of a computed result.
+
+## Audit your run
+
+Use **Export CSV** for the time series and **Copy CLI** to reproduce a setting. The [Rust bench](../crates/fart-services/src/bench.rs) accepts volume in mL (50–200), opening in mm² (0.5–2), dimensionless discharge coefficient (0.6–0.9) and gauge pressure in Pa (350–4200), in that order.
+
+```sh
+fart bench 100 1 0.8 930 --wav puff.wav > run.json
+```
+
+The desktop ships 7 × 7 × 4 × 4 individually solved settings. The CLI also accepts intermediate inputs. The [build audit](../scripts/bench_audit.py) compares both milestone times with an [integrated clock](research/MODEL_REVIEW.md#independent-discharge-clock) to 10 ns and checks excess mass and mass balance to 1 pg. These tolerances test agreement under shared assumptions. They say nothing about physical instrument accuracy.
+
+The 96-column spectrogram measures synthesized 48 kHz mono PCM16. Each centered 32 ms periodic Hann window has 1536 samples, with zero padding outside the clip. For bins 1 through 64, the amplitude is four times the DFT magnitude divided by 1536 after scaling signed counts by 32768. Color encodes 20 log₁₀ of this amplitude from −80 to 0 dBFS. The 31.25 Hz bin spacing does not guarantee resolution of nearby tones. Edge windows can attenuate short events. [Audio study](research/SOUND_AND_SIGHT.md) explains why playback level needs separate calibration.
+
+## Send a parcel
+
+Transfer the magnitude of the modeled lab impulse J to a point mass m initially at rest at radius 20 m. The tangent speed is J/m plus an optional fictional 5 mm/s assist. Silt has radius 10 m and gravitational parameter μ = 0.001 m³/s². The vacuum trajectory uses an equivalent instantaneous kick. Sound comes from the air experiment.
+
+Using [two-body mechanics](https://openstax.org/books/university-physics-volume-1/pages/13-key-equations), define $q=v^2r_0/\mu$. With angle measured from launch, conservation of specific angular momentum $r_0v$ and energy gives
+
+$$
+r(\theta)=\frac{r_0q}{1+(q-1)\cos\theta},\qquad e=|q-1|.
+$$
+
+Contact ends a path at the surface. Escape begins at $q=2$. The ring requires $|q-1|\leq0.1$. The animation advances by angle and crops the path. Equal angular steps represent unequal times since $dt/d\theta=r^2/(r_0v)$. At default conditions a 4 g courier receives about 28.91 µN·s, giving 7.23 mm/s against a circular 7.07 mm/s. The assist exceeds the 10 mm/s escape speed.
+
+Scale fixes the reference payload at 4 g. Compare $J^2/(2m)$ with $m\mu/r_0$ to escape from rest, the integrated jet energy and 9.80665 J to raise 1 kg by 1 m under standard gravity. For an ideal uniform sphere integrate $G M(r)\,dM/r$ over concentric shells to get binding magnitude $3\mu^2/(5GR)$ using [CODATA G](https://physics.nist.gov/cuu/pdf/JPCRD2022CODATA.pdf#page=44). The large comparison sphere has μ = 4 × 10¹⁴ m³/s² and radius 6.4 × 10⁶ m. These energy scales alone cannot predict energy transfer or physical outcomes.

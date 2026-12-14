@@ -4,7 +4,7 @@ A cargo tug is waiting for its docking light. Maintenance changed one component.
 
 ## First run
 
-Build from current main. The rc.4 download predates this case.
+From rc.5 onward, select Pier 9 or run `fart tui --dock`. To build from source, use the following commands.
 
 ```sh
 cargo build --locked --bin fart

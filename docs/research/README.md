@@ -5,6 +5,13 @@
 Start with [What the model can predict](MODEL_REVIEW.md) for the equations, assumptions, independent clock, numerical corrections and a proposed validation experiment.
 The [design bibliography](../RESEARCH.md) covers the wider research programme. A cited method may still be a proposal.
 
+## Working studies
+
+- [Inverse problem and likelihood](EXPERIMENT_DESIGN.md) derives the hidden vent experiment and tests an exact ambiguity in the solver.
+- [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
+- [Play design](PLAY_DESIGN.md) proposes challenges and a way to evaluate learning and enjoyment separately.
+- [Lab guide](../LAB.md) describes what ships, from the spectral estimator to the orbit and energy comparisons.
+
 ## Trace a result
 
 | Question | Read | Inspect or reproduce |

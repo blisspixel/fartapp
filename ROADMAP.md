@@ -20,10 +20,10 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.4`)
+## Current delivery status (`v0.9.0-rc.5`)
 
 The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
-The [native preview](docs/NATIVE_ENCLOSURE.md) replays the same experiment set from build-time Rust records.
+The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, flight, inference, a silent relay and the original five replays. The terminal has Pier 9 and preset comparison. Full interactive bench controls remain a terminal goal.
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
 The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
 
@@ -31,7 +31,7 @@ The remaining native checkboxes describe delivery gates. Service descriptors alo
 
 1. **Controlled experiment.** [Compare independent histories](docs/research/VENT.md) and verify the discharge clock against the analytical integral.
 2. **Guided case.** [Pier 9](docs/DOCK.md) supports prediction, inspection, diagnosis, intervention and transfer from the same public record in the CLI and terminal. Retain a separate human playtest gate for [#74](https://github.com/blisspixel/fartapp/issues/74).
-3. **Desktop.** Present the same evidence with neutral system, light and dark themes, keyboard access and explicit data provenance.
+3. **Desktop.** Pier 9 now reads the public evidence in system, light and dark themes. Next, test keyboard and assistive technology use with independent players and compare observations with the terminal.
 
 ## Gate-level dependency graph
 
