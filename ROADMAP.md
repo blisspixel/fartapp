@@ -30,7 +30,7 @@ The remaining native checkboxes describe delivery gates. Service descriptors alo
 ## Docking investigation on main
 
 1. **Controlled experiment.** [Compare independent histories](docs/research/VENT.md) and verify the discharge clock against the analytical integral.
-2. **Guided case.** Require a prediction, inspection, explanation, intervention and transfer. Check the same public record in the CLI and terminal. Retain a separate human playtest gate for [#74](https://github.com/blisspixel/fartapp/issues/74).
+2. **Guided case.** [Pier 9](docs/DOCK.md) supports prediction, inspection, diagnosis, intervention and transfer from the same public record in the CLI and terminal. Retain a separate human playtest gate for [#74](https://github.com/blisspixel/fartapp/issues/74).
 3. **Desktop.** Present the same evidence with neutral system, light and dark themes, keyboard access and explicit data provenance.
 
 ## Gate-level dependency graph

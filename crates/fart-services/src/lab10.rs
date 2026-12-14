@@ -300,6 +300,7 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "capture inspect verify replay export migrate",
             "Manage certified .fart case archives.",
         ),
+        ("dock", "", "Investigate the missing docking signal."),
         (
             "vent",
             "",

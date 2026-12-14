@@ -201,6 +201,9 @@ jobs:
       - name: Build release executable
         run: cargo build --locked --release --workspace
 
+      - name: Run independent docking challenger against public observations
+        run: python3 scripts/dock_challenger.py target/release/fart
+
       - name: Compile-check C11 C-ABI reference
         run: |
           mkdir -p artifacts

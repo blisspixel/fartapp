@@ -19,7 +19,7 @@ pub fn session(
     let mut details = false;
     let mut notice = "";
     let (accent, reset) = if color && !reader {
-        ("\x1b[38;2;88;214;208m", "\x1b[0m")
+        ("\x1b[1m", "\x1b[0m")
     } else {
         ("", "")
     };

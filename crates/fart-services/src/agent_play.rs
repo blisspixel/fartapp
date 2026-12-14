@@ -38,6 +38,14 @@ pub enum PlayRole {
 }
 
 impl PlayRole {
+    pub(crate) fn require_write(self) -> Result<(), &'static str> {
+        if self == Self::Spectator {
+            Err("spectator_cannot_mutate")
+        } else {
+            Ok(())
+        }
+    }
+
     /// Wire string spelling.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -263,8 +271,8 @@ impl GeneralizedPlayService {
         if self.tick > h.expires_at_tick {
             return Err("expired_play_handle");
         }
-        if require_write && h.role == PlayRole::Spectator {
-            return Err("spectator_cannot_mutate");
+        if require_write {
+            h.role.require_write()?;
         }
         Ok(h)
     }
@@ -847,7 +855,7 @@ pub fn run_a2a_task_json(
     }
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
