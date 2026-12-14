@@ -55,3 +55,37 @@ Every tagged release bundle follows a reproducible verification pipeline:
 4. **Install / uninstall hygiene:** Binaries are self-contained executables with
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
+
+## Verifying the rc.3 bundles
+
+Download the ZIP and matching JSON for your platform from GitHub Releases.
+Authenticate both before unpacking or executing anything. Using the Linux
+x86-64 pair as an example, run the following from the download directory.
+
+```sh
+base=fartapp-v0.9.0-rc.3-x86_64-unknown-linux-gnu
+for file in "$base.zip" "$base.json" SHA256SUMS; do
+  gh attestation verify "$file" --repo blisspixel/fartapp \
+    --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
+    --deny-self-hosted-runners || exit 1
+done
+sha256sum --check --ignore-missing SHA256SUMS
+unzip "$base.zip" -d lab
+(cd lab && sha256sum --check SHA256SUMS)
+./lab/fart update verify --meta "$base.json" --artifact "$base.zip"
+```
+
+Check that the attestation source digest is the commit of the intended tag.
+The offline command checks the archive digest, linked metadata hashes, minimum
+release sequence (3 for rc.3) and expiry against the system clock. It accepts
+regular archives up to 128 MiB. It does not authenticate the signer, persist
+update state or install anything. The no-argument command is a self-test.
+GitHub artifact attestations provide the signatures for distribution. These
+are not OS-native code signatures or Apple notarization.
+
+Maintainers dispatch **Release bundles** on green main and verify its source
+commit before tagging. The read-only build uploads five ZIP/JSON pairs. The
+attestation job signs the pairs and SHA256SUMS. Download the release-assets
+artifact, verify it, and attach all eleven files to an empty draft before
+publication. Each archive includes the two CLIs, license, completion scripts,
+manpage, schemas, a CycloneDX lockfile inventory and internal SHA256SUMS.

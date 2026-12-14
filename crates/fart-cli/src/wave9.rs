@@ -304,6 +304,39 @@ pub(super) fn run_config_cmd(
     }
 }
 
+// Release sequence is independent of the pre-release spelling. Increment with
+// each distribution and use the same value in the release manifest.
+const RELEASE_SEQUENCE: u64 = 3;
+
+fn verify_download(meta: &OsString, archive: &OsString) -> Result<String, String> {
+    use std::io::Read as _;
+    let read = |path: &OsString, limit: u64| {
+        let file = std::fs::File::open(path).map_err(|_| "cannot open update file")?;
+        if !file
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= limit)
+        {
+            return Err("expected a bounded regular update file");
+        }
+        let mut bytes = Vec::new();
+        file.take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| "cannot read update file")?;
+        if bytes.is_empty() || bytes.len() as u64 > limit {
+            return Err("empty or oversized update file");
+        }
+        Ok(bytes)
+    };
+    let metadata = read(meta, 65_536)?;
+    let text = std::str::from_utf8(&metadata).map_err(|_| "invalid metadata encoding")?;
+    let bytes = read(archive, 128 * 1024 * 1024)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "invalid system clock")?
+        .as_secs();
+    verify_tuf_update_bundle(text, &bytes, RELEASE_SEQUENCE, now)
+}
+
 pub(super) fn run_update_cmd(
     args: &[OsString],
     stdout: &mut dyn Write,
@@ -328,7 +361,9 @@ pub(super) fn run_update_cmd(
             let payload = b"fart-release-self-check";
             // Exact SHA-256 of b"fart-release-self-check".
             let meta = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
-            let res = if args.len() == 1 {
+            let res = if args.len() == 5 && args[1] == "--meta" && args[3] == "--artifact" {
+                verify_download(&args[2], &args[4])
+            } else if args.len() == 1 {
                 verify_tuf_update_bundle(meta, payload, 1, 50)
             } else if args.len() == 3 && args[1] == "--meta" {
                 let raw = args[2].to_str().unwrap_or("");

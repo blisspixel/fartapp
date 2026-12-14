@@ -175,7 +175,7 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert!(o_vh.contains("fart version"));
     let (c_v, o_v, _) = run_cli(&["-V"]);
     assert_eq!(c_v, 0);
-    assert!(o_v.contains("0.9.0-rc.2"));
+    assert!(o_v.contains("0.9.0-rc.3"));
 
     // a2a card rejects bogus args and handles --help
     assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
@@ -207,4 +207,42 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert_eq!(c_cb, 0);
     assert!(o_cb.contains("COMP_CWORD -eq 1"));
     assert!(!o_cb.ends_with("\n\n"));
+}
+
+#[test]
+fn downloaded_archive_checks_digest_expiry_and_release_floor() {
+    let root = std::env::temp_dir().join(format!("fart-verify-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let meta = root.join("target.json");
+    let archive = root.join("download.zip");
+    let verify = || {
+        run_cli(&[
+            "update",
+            "verify",
+            "--meta",
+            meta.to_str().unwrap(),
+            "--artifact",
+            archive.to_str().unwrap(),
+        ])
+        .0
+    };
+    let data = b"local release smoke test";
+    let write = |version: u64, expiry: u64| {
+        let document = serde_json::json!({
+            "root":{"version":1},"timestamp":{"expires_tick":expiry},
+            "snapshot":{"version":version},"targets":{"version":version,"sha256":"440c00f441aa407ce4f16f6af40a133c62881dc02495ee36a1cbed3c0d44a3b3"}
+        });
+        std::fs::write(&meta, document.to_string()).unwrap();
+    };
+    assert_ne!(verify(), 0);
+    std::fs::write(&archive, data).unwrap();
+    write(2, 4102444800);
+    assert_ne!(verify(), 0);
+    write(3, 1);
+    assert_ne!(verify(), 0);
+    write(3, 4102444800);
+    assert_eq!(verify(), 0);
+    std::fs::write(&archive, b"changed").unwrap();
+    assert_ne!(verify(), 0);
+    std::fs::remove_dir_all(root).unwrap();
 }

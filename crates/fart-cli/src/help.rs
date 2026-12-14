@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 
 pub(super) const ROOT: &str = "\
-F.A.R.T. Lab native Rust CLI (v0.9.0-rc.2)
+F.A.R.T. Lab native Rust CLI (v0.9.0-rc.3)
 
 Usage:
   fart <command> [options]
@@ -456,7 +456,11 @@ TUF-structured offline update check and anti-rollback verifier
 
 Usage:
   fart update check
-  fart update verify [--meta <tuf.json|json>]
+  fart update verify [--meta <tuf.json|json>]  (sample payload only)
+  fart update verify --meta <file> --artifact <archive>
+
+Authenticate both files with GitHub attestations first. Offline verification
+checks the digest, release sequence and expiry. It does not verify signatures.
 ";
 
 pub(super) const TUI: &str = "\
