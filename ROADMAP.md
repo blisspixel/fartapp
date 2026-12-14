@@ -20,7 +20,7 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.3`)
+## Current delivery status (`v0.9.0-rc.4`)
 
 The release workflow builds five platform bundles. The offline verifier accepts downloaded archives. Signature verification remains a separate step using GitHub attestations.
 

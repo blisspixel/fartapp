@@ -342,6 +342,7 @@ impl QuickRunReport {
         }
         out.push_str("\nAcoustics & Audio\n");
         if self.oscillator.vacuum_silence {
+            out.push_str("  Partial model run at 1 Pa. Equilibrium was not reached.\n");
             out.push_str("  Radiation:          vacuum silence (no acoustic medium)\n");
         } else {
             out.push_str(&format!(

@@ -23,11 +23,11 @@ not one universal equation. See [Bounded universality](docs/UNIVERSALITY.md).
 ## Status
 
 Current workspace release:
-[v0.9.0-rc.3](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.3)
+[v0.9.0-rc.4](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.4)
 (full 1.0 CLI Lab, 2.0 Terminal Lab, 3.0 Native Reference Enclosure bridge, and
 Post-3.0 Expansion Packs landed on `main`).
 
-Download both CLIs in one platform ZIP. [Verify its provenance and contents](docs/RELEASE_AND_COMPATIBILITY.md#verifying-the-rc3-bundles) before use.
+Download both CLIs in one platform ZIP. [Verify its provenance and contents](docs/RELEASE_AND_COMPATIBILITY.md#verifying-the-rc4-bundles) before use.
 
 The premise is deeply silly. The engineering is dead serious: zero prerecorded
 audio, zero browser shells or Electron, zero external Go modules, a tiny
@@ -133,7 +133,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.3
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.4
 ```
 
 `fartapp version` prints the module version from that install. A commit is
