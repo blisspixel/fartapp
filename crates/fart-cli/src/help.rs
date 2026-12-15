@@ -567,14 +567,26 @@ pub(super) const BENCH: &str = "\
 Usage:
   fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH] [--force]
   fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M] [--wav PATH] [--force]
-  fart bench solve VOL AREA CD PRESSURE T99   (replace exactly one value with auto)
+  fart bench solve VOL AREA CD PRESSURE T99 [--uncertainty DT]
+  fart bench bellows V0_ML VF_ML SQUEEZE_S AREA_MM2 CD GAUGE_PA [options]
+  fart bench spectrum VOLUME_ML AREA_MM2 CD PRESSURE_PA | --wav PATH
+  fart bench fit [JSON_PATH]                  (four-clock Cholesky/QR/SVD + GUM fit)
+  fart bench worksheet [JSON_PATH]            (declarative fart.worksheet/v1 DAG)
   fart bench missions                         (desktop answer key, includes spoilers)
   fart bench stats COLUMN < data.csv          (flat UTF-8 CSV, 1 GiB, 64 KiB/line)
+
+Bellows options:
+  --closure isothermal|adiabatic    --trajectory rigid|linear|cosine
+  --compliance MM2_PER_KPA          --max-area MM2
+  --max-duration S                  --steps 100..50000    --verify
 
 Examples:
   fart bench 100 1 0.8 930 --wav puff.wav
   fart bench design 200 2 930 150 144 0.025 8849 --wav summit.wav
-  fart bench solve 150mL auto 0.8 930Pa 79ms
+  fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms
+  fart bench bellows 200 100 0.08 1.0 0.8 930 --closure isothermal --trajectory cosine --verify
+  fart bench spectrum 100 1 0.8 930
+  fart bench worksheet < notebook.json
   fart bench stats gauge_pa < vent.csv
 
 Units for solve: mL/L/m3, mm2/cm2/m2, dimensionless Cd, gauge Pa/kPa, t99 ms/s.

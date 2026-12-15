@@ -400,10 +400,10 @@ pub fn analyze_spectrum(samples: &[f64], sample_rate_hz: u32) -> Result<Spectrum
         let mut h = 1usize;
         while (h as f64 * interp_hz) < 0.5 * fs && h <= 16 {
             let center = ((h as f64 * interp_hz) / df).round() as usize;
-            for idx in center.saturating_sub(1)..=(center + 1).min(bins - 1) {
-                if idx > 0 {
-                    is_harm[idx] = true;
-                }
+            let start = center.saturating_sub(1).max(1);
+            let end = (center + 1).min(bins - 1);
+            if start <= end {
+                is_harm[start..=end].fill(true);
             }
             h += 1;
         }
@@ -502,8 +502,10 @@ pub fn decode_wav_pcm16(bytes: &[u8]) -> Result<(u32, Vec<f64>), String> {
     let sr = sample_rate.ok_or("missing WAV fmt chunk")?;
     let data = pcm_data.ok_or("missing WAV data chunk")?;
     let samples: Vec<f64> = data
-        .chunks_exact(2)
-        .map(|p| f64::from(i16::from_le_bytes([p[0], p[1]])) / 32768.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&p| f64::from(i16::from_le_bytes(p)) / 32768.0)
         .collect();
     Ok((sr, samples))
 }

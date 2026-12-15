@@ -21,6 +21,12 @@ fn quantity(text: &str, i: usize) -> Result<f64, String> {
                     if let Some(&(lo, hi)) = BOUNDS.get(i)
                         && !(lo..=hi).contains(&x)
                     {
+                        if i == 3 && x >= 90_000.0 {
+                            return Err(format!(
+                                "{} outside {lo}..{hi} (overpressure_pa is gauge pressure above 101325 Pa, not absolute pressure)",
+                                NAMES[i]
+                            ));
+                        }
                         return Err(format!("{} outside {lo}..{hi}", NAMES[i]));
                     }
                     return Ok(x);
@@ -43,11 +49,49 @@ fn clock([volume, area, cd, pressure, _]: [f64; 5]) -> f64 {
     volume / (area * cd) * (7_f64 / (287.05 * 293.15)).sqrt() * (h(pressure) - h(0.01 * pressure))
 }
 
+fn invert_coordinate(x: [f64; 5], index: usize, target_t: f64) -> f64 {
+    let (mut lo, mut hi) = BOUNDS[index];
+    let time = |value| {
+        let mut trial = x;
+        trial[index] = value;
+        clock(trial)
+    };
+    let (a, b) = (time(lo), time(hi));
+    if (a < b && target_t <= a) || (a > b && target_t >= a) {
+        return lo;
+    }
+    if (a < b && target_t >= b) || (a > b && target_t <= b) {
+        return hi;
+    }
+    for _ in 0..60 {
+        let mid = lo.midpoint(hi);
+        if (time(mid) < target_t) == (a < b) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo.midpoint(hi)
+}
+
 /// Require one unknown. Return an auditable answer only after forward verification.
 pub fn solve(args: &[&str]) -> Result<String, String> {
+    solve_with_uncertainty(args, None)
+}
+
+/// Invert one bench coordinate with an optional timing uncertainty band
+/// (e.g. `"0.5ms"` or `"0.001s"`) to compute exact feasible parameter intervals.
+pub fn solve_with_uncertainty(
+    args: &[&str],
+    uncertainty_text: Option<&str>,
+) -> Result<String, String> {
     if args.len() != 5 || args.iter().filter(|s| **s == "auto").count() != 1 {
         return Err("choose exactly one auto in V A Cd gauge t99; timing alone cannot identify multiple unknowns".into());
     }
+    let dt_opt = match uncertainty_text {
+        Some(text) => Some(quantity(text, 4)?),
+        None => None,
+    };
     let mut x = [0.; 5];
     let mut index = 0;
     for (i, text) in args.iter().enumerate() {
@@ -60,7 +104,7 @@ pub fn solve(args: &[&str]) -> Result<String, String> {
     if index == 4 {
         x[4] = clock(x);
     } else {
-        let (mut lo, mut hi) = BOUNDS[index];
+        let (lo, hi) = BOUNDS[index];
         let time = |value| {
             let mut trial = x;
             trial[index] = value;
@@ -75,16 +119,7 @@ pub fn solve(args: &[&str]) -> Result<String, String> {
                 NAMES[index]
             ));
         }
-        // All four coordinates are strictly monotone on this subsonic domain.
-        for _ in 0..60 {
-            let mid = lo.midpoint(hi);
-            if (time(mid) < x[4]) == (a < b) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        x[index] = lo.midpoint(hi);
+        x[index] = invert_coordinate(x, index, x[4]);
     }
     let [v, a, c, p, target] = x;
     let run = crate::bench::capture([v, a, c, p])?;
@@ -94,12 +129,41 @@ pub fn solve(args: &[&str]) -> Result<String, String> {
     if !residual.is_finite() || residual.abs() > 1e-8 {
         return Err("forward check failed".into());
     }
-    Ok(
-        json!({"schema":"fart.bench.solve/v1","inputs":args,"solved":NAMES[index],"value":x[index],
+    let mut out = json!({"schema":"fart.bench.solve/v1","inputs":args,"solved":NAMES[index],"value":x[index],
         "volume_ml":v,"area_mm2":a,"cd":c,"overpressure_pa":p,"t99_s":target,
         "model":"simulated rigid isothermal air, fixed opening, 293.15 K, 101325 Pa ambient",
         "forward_s":forward,"residual_s":residual,"tolerance_s":1e-8,
-        "record_sha256":report["record_sha256"],"replay":format!("fart bench {v} {a} {c} {p}")})
-        .to_string(),
-    )
+        "record_sha256":report["record_sha256"],"replay":format!("fart bench {v} {a} {c} {p}")});
+    if let Some(dt) = dt_opt {
+        let t_lo = (target - dt).max(1e-12);
+        let t_hi = target + dt;
+        if index == 4 {
+            out["uncertainty_band"] = json!({
+                "t99_uncertainty_s": dt,
+                "min_value": t_lo,
+                "max_value": t_hi,
+                "clipped_low": false,
+                "clipped_high": false
+            });
+        } else {
+            let (lo, hi) = BOUNDS[index];
+            let time = |value| {
+                let mut trial = x;
+                trial[index] = value;
+                clock(trial)
+            };
+            let (ta, tb) = (time(lo), time(hi));
+            let (tmin, tmax) = (ta.min(tb), ta.max(tb));
+            let v1 = invert_coordinate(x, index, t_lo);
+            let v2 = invert_coordinate(x, index, t_hi);
+            out["uncertainty_band"] = json!({
+                "t99_uncertainty_s": dt,
+                "min_value": v1.min(v2),
+                "max_value": v1.max(v2),
+                "clipped_low": (v1.min(v2) - lo).abs() <= 1e-12 && (t_lo < tmin || t_hi > tmax),
+                "clipped_high": (v1.max(v2) - hi).abs() <= 1e-12 && (t_lo < tmin || t_hi > tmax)
+            });
+        }
+    }
+    Ok(out.to_string())
 }

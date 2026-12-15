@@ -19,6 +19,7 @@ pub mod diagnostics;
 pub mod expansions;
 pub mod field;
 pub mod field3d;
+pub mod identifiability;
 pub mod prng;
 pub mod restriction;
 pub mod rp1;

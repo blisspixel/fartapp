@@ -26,6 +26,7 @@ pub mod restriction;
 pub mod symphony;
 pub mod vent;
 pub mod walk;
+pub mod worksheet;
 pub mod worlds;
 
 use fart_core::{Transition, withdraw_fraction};

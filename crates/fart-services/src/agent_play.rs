@@ -688,7 +688,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "reference_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
                 {"name": "model_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List versioned physics models without universal score"},
                 {"name": "capability_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"law_context":{"type":"string"}}}, "description": "Inspect capabilities for a declared law context"},
-                {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"}
+                {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"},
+                {"name": "bench_worksheet", "inputSchema":{"type":"object","additionalProperties":false,"required":["worksheet"],"properties":{"worksheet":{"type":"object"}}}, "description": "Evaluate a bounded read-only fart.worksheet/v1 declarative scientific DAG"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -764,6 +765,27 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     let bounded: String = e.chars().filter(|c| !c.is_control()).take(128).collect();
                     (-32602, format!("invalid valve design: {bounded}"))
                 }),
+                "bench_worksheet" => {
+                    if args.keys().any(|k| k != "worksheet") {
+                        Err((-32602, "unknown argument for bench_worksheet".to_owned()))
+                    } else if let Some(sheet) = args.get("worksheet").filter(|v| v.is_object()) {
+                        match crate::worksheet::evaluate_worksheet(&sheet.to_string()) {
+                            Ok(report) => Ok(json!({
+                                "content": [{"type": "text", "text": report}]
+                            })),
+                            Err(e) => {
+                                let bounded: String =
+                                    e.chars().filter(|c| !c.is_control()).take(128).collect();
+                                Err((-32602, format!("invalid worksheet: {bounded}")))
+                            }
+                        }
+                    } else {
+                        Err((
+                            -32602,
+                            "bench_worksheet requires an object 'worksheet' argument".to_owned(),
+                        ))
+                    }
+                }
                 "reference_inspect" => {
                     if !args.is_empty() {
                         Err((-32602, "unknown tool argument".to_owned()))

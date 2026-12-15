@@ -524,12 +524,69 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
     if let [verb, rest @ ..] = args
         && verb == "solve"
     {
-        let Some(fields) = rest.iter().map(|s| s.to_str()).collect::<Option<Vec<_>>>() else {
-            return diagnostic(err, help::BENCH);
-        };
-        return match fart_services::bench_solve::solve(&fields) {
+        let mut fields = Vec::new();
+        let mut uncertainty: Option<&str> = None;
+        let mut i = 0usize;
+        while i < rest.len() {
+            match rest[i].to_str() {
+                Some("--uncertainty") => {
+                    i += 1;
+                    let Some(val) = rest.get(i).and_then(|s| s.to_str()) else {
+                        return diagnostic(err, "bench solve: --uncertainty requires a duration\n");
+                    };
+                    if uncertainty.is_some() {
+                        return diagnostic(err, "bench solve: duplicate --uncertainty option\n");
+                    }
+                    uncertainty = Some(val);
+                }
+                Some(s) => fields.push(s),
+                None => return diagnostic(err, help::BENCH),
+            }
+            i += 1;
+        }
+        return match fart_services::bench_solve::solve_with_uncertainty(&fields, uncertainty) {
             Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
             Err(e) => diagnostic(err, &format!("bench solve: {e}\n")),
+        };
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "bellows"
+    {
+        return bench_bellows(rest, out, err);
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "spectrum"
+    {
+        return bench_spectrum(rest, out, err);
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "fit"
+    {
+        let raw = match read_bounded_utf8_source(rest, input, 65_536) {
+            Ok(s) => s,
+            Err(e) => return diagnostic(err, &format!("bench fit: {e}\n")),
+        };
+        return match fart_services::bench::fit_four_clock_json(&raw) {
+            Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench fit: {e}\n")),
+        };
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "worksheet"
+    {
+        let raw = match read_bounded_utf8_source(rest, input, 65_536) {
+            Ok(s) => s,
+            Err(e) => return diagnostic(err, &format!("bench worksheet: {e}\n")),
+        };
+        return match fart_services::worksheet::evaluate_worksheet_checked(&raw) {
+            Ok((doc, all_passed)) => {
+                let code = output(format!("{doc}\n").as_bytes(), out, err);
+                if code != 0 {
+                    return code;
+                }
+                if all_passed { 0 } else { 1 }
+            }
+            Err(e) => diagnostic(err, &format!("bench worksheet: {e}\n")),
         };
     }
     let (positional, wav, force) = match parse_bench_wav_flags(args) {
@@ -567,4 +624,209 @@ fn emit_capture(
         return diagnostic(err, &format!("bench: {e}\n"));
     }
     output(format!("{}\n", record.report).as_bytes(), out, err)
+}
+
+fn read_bounded_utf8_source(
+    args: &[OsString],
+    stdin: &mut dyn Read,
+    max_bytes: usize,
+) -> Result<String, String> {
+    let bytes = match args {
+        [] => {
+            let mut buf = Vec::new();
+            stdin
+                .take((max_bytes as u64) + 1)
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("failed reading stdin: {e}"))?;
+            buf
+        }
+        [path] => {
+            let meta =
+                std::fs::metadata(path).map_err(|e| format!("cannot stat input file: {e}"))?;
+            if !meta.is_file() {
+                return Err("input path must be a regular file".to_owned());
+            }
+            let file =
+                std::fs::File::open(path).map_err(|e| format!("cannot open input file: {e}"))?;
+            let mut buf = Vec::new();
+            file.take((max_bytes as u64) + 1)
+                .read_to_end(&mut buf)
+                .map_err(|e| format!("failed reading input file: {e}"))?;
+            buf
+        }
+        _ => return Err("expected at most one JSON file path (or read stdin)".to_owned()),
+    };
+    if bytes.len() > max_bytes {
+        return Err(format!("input exceeds {max_bytes} byte limit"));
+    }
+    String::from_utf8(bytes).map_err(|_| "input is not valid UTF-8".to_owned())
+}
+
+fn bench_bellows(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let mut positional = Vec::new();
+    let mut closure = "isothermal".to_owned();
+    let mut trajectory = "cosine".to_owned();
+    let mut compliance = 0.0_f64;
+    let mut max_area: Option<f64> = None;
+    let mut max_duration = 2.0_f64;
+    let mut steps = 2000usize;
+    let mut verify = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(err, help::BENCH);
+        };
+        match tok {
+            "--closure" => {
+                i += 1;
+                let Some(v) = args.get(i).and_then(|s| s.to_str()) else {
+                    return diagnostic(
+                        err,
+                        "bench bellows: --closure requires isothermal|adiabatic\n",
+                    );
+                };
+                closure = v.to_owned();
+            }
+            "--trajectory" => {
+                i += 1;
+                let Some(v) = args.get(i).and_then(|s| s.to_str()) else {
+                    return diagnostic(
+                        err,
+                        "bench bellows: --trajectory requires rigid|linear|cosine\n",
+                    );
+                };
+                trajectory = v.to_owned();
+            }
+            "--compliance" => {
+                i += 1;
+                let Some(v) = args
+                    .get(i)
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse().ok())
+                else {
+                    return diagnostic(
+                        err,
+                        "bench bellows: --compliance requires a finite number\n",
+                    );
+                };
+                compliance = v;
+            }
+            "--max-area" => {
+                i += 1;
+                let Some(v) = args
+                    .get(i)
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse().ok())
+                else {
+                    return diagnostic(err, "bench bellows: --max-area requires a finite number\n");
+                };
+                max_area = Some(v);
+            }
+            "--max-duration" => {
+                i += 1;
+                let Some(v) = args
+                    .get(i)
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse().ok())
+                else {
+                    return diagnostic(
+                        err,
+                        "bench bellows: --max-duration requires a finite number\n",
+                    );
+                };
+                max_duration = v;
+            }
+            "--steps" => {
+                i += 1;
+                let Some(v) = args
+                    .get(i)
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.parse().ok())
+                else {
+                    return diagnostic(
+                        err,
+                        "bench bellows: --steps requires an integer in 100..=50000\n",
+                    );
+                };
+                steps = v;
+            }
+            "--verify" => verify = true,
+            other if other.starts_with("--") => {
+                return diagnostic(err, &format!("bench bellows: unknown option '{other}'\n"));
+            }
+            _ => positional.push(tok),
+        }
+        i += 1;
+    }
+    if positional.len() != 6 {
+        return diagnostic(err, help::BENCH);
+    }
+    let mut vals = [0.0_f64; 6];
+    for (slot, tok) in vals.iter_mut().zip(positional) {
+        let Ok(x) = tok.parse::<f64>() else {
+            return diagnostic(err, help::BENCH);
+        };
+        *slot = x;
+    }
+    let req = fart_services::bench::BellowsRequest {
+        initial_volume_ml: vals[0],
+        final_volume_ml: vals[1],
+        squeeze_duration_s: vals[2],
+        area_mm2: vals[3],
+        compliance_mm2_per_kpa: compliance,
+        max_area_mm2: max_area.unwrap_or(vals[3]),
+        cd: vals[4],
+        overpressure_pa: vals[5],
+        closure,
+        trajectory,
+        max_duration_s: max_duration,
+        steps,
+        verify,
+    };
+    match fart_services::bench::bellows_report(&req) {
+        Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+        Err(e) => diagnostic(err, &format!("bench bellows: {e}\n")),
+    }
+}
+
+fn bench_spectrum(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if let [flag, path] = args
+        && flag == "--wav"
+    {
+        let meta = match std::fs::metadata(path) {
+            Ok(m) if m.is_file() => m,
+            Ok(_) => return diagnostic(err, "bench spectrum: --wav path must be a regular file\n"),
+            Err(e) => return diagnostic(err, &format!("bench spectrum: {e}\n")),
+        };
+        const MAX_WAV: u64 = 16 * 1024 * 1024;
+        if meta.len() > MAX_WAV {
+            return diagnostic(err, "bench spectrum: WAV file exceeds 16 MiB limit\n");
+        }
+        let file = match std::fs::File::open(path) {
+            Ok(f) => f,
+            Err(e) => return diagnostic(err, &format!("bench spectrum: {e}\n")),
+        };
+        let mut bytes = Vec::new();
+        if let Err(e) = file.take(MAX_WAV + 1).read_to_end(&mut bytes) {
+            return diagnostic(err, &format!("bench spectrum: {e}\n"));
+        }
+        return match fart_services::bench::spectrum_from_wav(&bytes) {
+            Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench spectrum: {e}\n")),
+        };
+    }
+    if args.len() != 4 {
+        return diagnostic(err, help::BENCH);
+    }
+    let mut vals = [0.0_f64; 4];
+    for (slot, arg) in vals.iter_mut().zip(args) {
+        let Some(x) = arg.to_str().and_then(|s| s.parse().ok()) else {
+            return diagnostic(err, help::BENCH);
+        };
+        *slot = x;
+    }
+    match fart_services::bench::spectrum_from_bench(vals) {
+        Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
+        Err(e) => diagnostic(err, &format!("bench spectrum: {e}\n")),
+    }
 }

@@ -303,8 +303,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "bench",
-            "design solve missions stats",
-            "Solve custom puffs, valve designs, inverse problems, missions, and CSV stats.",
+            "design solve bellows spectrum fit worksheet missions stats",
+            "Solve custom puffs, valves, moving-boundary bellows, spectra, identifiability fits, worksheets, and CSV stats.",
         ),
         ("dock", "", "Investigate the missing docking signal."),
         (
