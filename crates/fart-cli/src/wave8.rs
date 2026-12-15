@@ -24,8 +24,10 @@ pub(super) fn run_artifact_cmd(
     let op = args[0].to_str().unwrap_or("");
     let mut preset = AcousticPreset::ReferencePfft;
     let mut preset_b = AcousticPreset::BigButt;
+    let mut other_set = false;
     let mut flat = false;
     let mut format = "json".to_owned();
+    let mut format_set = false;
     let mut out_path: Option<&OsStr> = None;
     let mut force = false;
     let mut i = 1;
@@ -44,6 +46,7 @@ pub(super) fn run_artifact_cmd(
                 None => return diagnostic(stderr, "invalid --preset for artifact\n"),
             }
         } else if a == "--other" {
+            other_set = true;
             i += 1;
             match args
                 .get(i)
@@ -56,6 +59,7 @@ pub(super) fn run_artifact_cmd(
         } else if a == "--flat" {
             flat = true;
         } else if a == "--format" {
+            format_set = true;
             i += 1;
             format = args
                 .get(i)
@@ -63,6 +67,7 @@ pub(super) fn run_artifact_cmd(
                 .unwrap_or("")
                 .to_owned();
         } else if let Some(v) = a.strip_prefix("--format=") {
+            format_set = true;
             format = v.to_owned();
         } else if a == "--output" {
             i += 1;
@@ -84,6 +89,12 @@ pub(super) fn run_artifact_cmd(
 
     match op {
         "plumeprint" => {
+            if other_set || flat {
+                return diagnostic(
+                    stderr,
+                    "fart artifact plumeprint does not accept --other or --flat\n",
+                );
+            }
             let p = match build_plumeprint(preset) {
                 Ok(v) => v,
                 Err(e) => return diagnostic(stderr, &format!("plumeprint failed: {e}\n")),
@@ -95,7 +106,11 @@ pub(super) fn run_artifact_cmd(
                 _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
             };
             if let Some(dest) = out_path {
-                let to_write = if format == "json" {
+                let dest_is_svg = Path::new(dest)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+                let to_write = if format == "json" && dest_is_svg {
                     p.svg.as_bytes()
                 } else {
                     export_bytes.as_slice()
@@ -110,6 +125,12 @@ pub(super) fn run_artifact_cmd(
             output(&export_bytes, stdout, stderr)
         }
         "grow" | "verify" => {
+            if other_set {
+                return diagnostic(
+                    stderr,
+                    "fart artifact grow/verify does not accept --other\n",
+                );
+            }
             if op == "verify" && (out_path.is_some() || force) {
                 return diagnostic(
                     stderr,
@@ -138,10 +159,18 @@ pub(super) fn run_artifact_cmd(
             }
             output(&export_bytes, stdout, stderr)
         }
-        "compare" => match compare_fartflakes_json(preset, preset_b) {
-            Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
-            Err(e) => diagnostic(stderr, &format!("artifact compare failed: {e}\n")),
-        },
+        "compare" => {
+            if out_path.is_some() || force || flat || format_set {
+                return diagnostic(
+                    stderr,
+                    "fart artifact compare only accepts --preset and --other\n",
+                );
+            }
+            match compare_fartflakes_json(preset, preset_b) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("artifact compare failed: {e}\n")),
+            }
+        }
         _ => diagnostic(
             stderr,
             "usage: fart artifact <plumeprint|grow|verify|compare> ...\n",
@@ -219,7 +248,11 @@ pub(super) fn run_card_cmd(
         _ => return diagnostic(stderr, "invalid --format; use text, json, or svg\n"),
     };
     if let Some(dest) = out_path {
-        let to_write = if format == "json" {
+        let dest_is_svg = Path::new(dest)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+        let to_write = if format == "json" && dest_is_svg {
             card.svg.as_bytes()
         } else {
             export_bytes.as_slice()

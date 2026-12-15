@@ -18,12 +18,18 @@ pub fn session(
     let mut baseline = None;
     let mut details = false;
     let mut notice = "";
+    let mut turns = 0usize;
+    const MAX_SESSION_TURNS: usize = 512;
     let (accent, reset) = if color && !reader {
         ("\x1b[1m", "\x1b[0m")
     } else {
         ("", "")
     };
     loop {
+        turns += 1;
+        if turns > MAX_SESSION_TURNS {
+            return Err(io::Error::other("interactive session turn budget exceeded"));
+        }
         let slot = &mut records[usize::from(level - 1)];
         if slot.is_none() {
             *slot = Some(
@@ -85,7 +91,10 @@ pub fn session(
         if details {
             writeln!(out, "{}", record.to_text())?;
         }
-        writeln!(out, "1-5 select   p pin   c clear   i inspect   q quit")?;
+        writeln!(
+            out,
+            "1-5 select   p pin   c clear   i inspect   ? help   q quit"
+        )?;
         write!(out, "{notice}> ")?;
         out.flush()?;
         let mut line = Vec::new();
@@ -100,12 +109,31 @@ pub fn session(
             ));
         }
         notice = "";
-        match line.trim_ascii() {
-            b"q" => return Ok(()),
-            [value @ b'1'..=b'5'] => level = value - b'0',
-            b"p" => baseline = Some((level, ms, hz)),
-            b"c" => baseline = None,
-            b"i" => details = !details,
+        let cmd = std::str::from_utf8(line.trim_ascii())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match cmd.as_str() {
+            "q" | "quit" | "exit" => return Ok(()),
+            "1" | "2" | "3" | "4" | "5" => level = cmd.as_bytes()[0] - b'0',
+            "p" | "pin" => {
+                baseline = Some((level, ms, hz));
+                notice = "Pinned current run. ";
+            }
+            "c" | "clear" => {
+                baseline = None;
+                notice = "Cleared pinned run. ";
+            }
+            "i" | "inspect" => {
+                details = !details;
+                notice = if details {
+                    "Full details on. "
+                } else {
+                    "Full details off. "
+                };
+            }
+            "?" | "help" => {
+                notice = "Commands: 1..5 select preset, p pin, c clear, i toggle details, q quit. ";
+            }
             _ => notice = "Choose a listed command. ",
         }
     }

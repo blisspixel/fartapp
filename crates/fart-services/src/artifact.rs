@@ -842,6 +842,27 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);
         if force {
+            #[cfg(windows)]
+            {
+                let mut last_err = None;
+                for attempt in 0..8u64 {
+                    match fs::rename(&tmp, dest) {
+                        Ok(()) => {
+                            last_err = None;
+                            break;
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                            last_err = Some(e);
+                            std::thread::sleep(std::time::Duration::from_millis(5 * (attempt + 1)));
+                        }
+                        Err(e) => return Err(e.to_string()),
+                    }
+                }
+                if let Some(e) = last_err {
+                    return Err(e.to_string());
+                }
+            }
+            #[cfg(not(windows))]
             fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
             created = false;
         } else {

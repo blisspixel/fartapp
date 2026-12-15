@@ -21,29 +21,50 @@ root="$HOME/.local/share/fart-lab"
 dest="$root/$tag"
 bin="$HOME/.local/bin"
 mkdir -p "$root" "$bin"
+chmod 700 "$root"
 tmp=$(mktemp -d "$root/stage.XXXXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"' EXIT INT TERM HUP
 cd "$tmp"
 mkdir package
 fetch() {
-    curl --proto '=https' --proto-redir '=https' -fsSL "$base/$1" -o "$1"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "$base/$1" -o "$1"
 }
 fetch SHA256SUMS
+verify_attestation() {
+    if [ "${FART_VERIFY_ATTESTATION:-0}" = "1" ]; then
+        command -v gh >/dev/null || { echo "gh CLI required when FART_VERIFY_ATTESTATION=1" >&2; exit 1; }
+        gh attestation verify "$1" --repo blisspixel/fartapp \
+            --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
+            --deny-self-hosted-runners >/dev/null
+    fi
+}
+verify_attestation SHA256SUMS
 unpack() {
     fetch "$1"
     expected=$(awk -v file="$1" '$2 == file {print $1}' SHA256SUMS)
+    if [ -z "$expected" ]; then echo "Bad checksum for $1" >&2; exit 1; fi
     if command -v sha256sum >/dev/null; then hash=$(sha256sum "$1")
     else hash=$(shasum -a 256 "$1"); fi
     if [ "${hash%% *}" != "$expected" ]; then echo "Bad checksum for $1" >&2; exit 1; fi
+    verify_attestation "$1"
+    if unzip -Z -1 "$1" | grep -Eq '(^/|^\.\./|/\.\./|/\.\.$)'; then
+        echo "Unsafe path in archive $1" >&2
+        exit 1
+    fi
     unzip -q "$1" -d "package/$2"
+    if [ -n "$(find "package/$2" -type l 2>/dev/null)" ]; then
+        echo "Refused symlink inside archive $1" >&2
+        exit 1
+    fi
 }
 unpack "fartapp-$tag-$target.zip" cli
 unpack "fart-lab-$tag-$desktop.zip" desktop
-test -x package/cli/fart && test -x package/cli/fartapp || exit 1
+test -f package/cli/fart && test ! -L package/cli/fart && test -x package/cli/fart || exit 1
+test -f package/cli/fartapp && test ! -L package/cli/fartapp && test -x package/cli/fartapp || exit 1
 if [ "$desktop" = macos-universal ]; then
-    test -x "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab"
+    test -f "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab" && test ! -L "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab" && test -x "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab"
 else
-    test -x "package/desktop/$app"
+    test -f "package/desktop/$app" && test ! -L "package/desktop/$app" && test -x "package/desktop/$app"
 fi
 if [ -e "$dest" ] || [ -L "$dest" ]; then
     echo "Already present at $dest. Move it aside before reinstalling." >&2

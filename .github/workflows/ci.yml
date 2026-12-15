@@ -26,7 +26,7 @@ jobs:
 
       - name: Select pinned npm
         run: |
-          pkg_mgr="$(node -p "require('./package.json').packageManager")"
+          pkg_mgr="$(node -e "const fs=require('node:fs'); process.stdout.write(JSON.parse(fs.readFileSync('package.json','utf8')).packageManager);")"
           if [[ ! "$pkg_mgr" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "invalid packageManager: $pkg_mgr" >&2
             exit 1
@@ -118,7 +118,7 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 
       - name: Vulnerability analysis
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       - name: Lint workflows
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
@@ -204,6 +204,15 @@ jobs:
       - name: Run independent docking challenger against public observations
         run: python3 scripts/dock_challenger.py target/release/fart
 
+      - name: Run independent bench identifiability and clock audit
+        run: python3 scripts/bench_audit.py target/release/fart
+
+      - name: Verify Python and shell script syntax
+        run: |
+          python3 -m py_compile scripts/*.py
+          bash -n scripts/desktop.sh scripts/test-install.sh
+          sh -n scripts/install.sh
+
       - name: Compile-check C11 C-ABI reference
         run: |
           mkdir -p artifacts
@@ -211,8 +220,8 @@ jobs:
 
       - name: Install pinned Rust quality tools
         run: |
-          cargo install --locked --version 0.20.2 cargo-deny
-          cargo install --locked --version 0.9.0 cargo-llvm-cov
+          cargo install --locked --version 0.22.3 cargo-deny
+          cargo install --locked --version 0.9.4 cargo-llvm-cov
 
       - name: Audit Rust dependencies
         run: cargo deny --locked check

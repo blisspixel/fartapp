@@ -108,7 +108,24 @@ pub struct Grid3D {
 impl Grid3D {
     /// Create a room-enclosure initial condition with a central overpressure puff.
     pub fn room_puff(nx: usize, ny: usize, nz: usize, dx: f64, gamma: f64) -> Self {
-        let mut cells = Vec::with_capacity(nx * ny * nz);
+        let total = nx
+            .checked_mul(ny)
+            .and_then(|v| v.checked_mul(nz))
+            .filter(|&v| v > 0 && v <= 262_144);
+        let (Some(total), true) = (
+            total,
+            dx.is_finite() && dx > 0.0 && gamma.is_finite() && gamma > 1.0,
+        ) else {
+            return Self {
+                nx: 0,
+                ny: 0,
+                nz: 0,
+                dx: 1.0,
+                gamma: 1.4,
+                cells: Vec::new(),
+            };
+        };
+        let mut cells = Vec::with_capacity(total);
         let cx = nx as f64 / 2.0;
         let cy = ny as f64 / 2.0;
         let cz = nz as f64 / 2.0;
@@ -172,6 +189,10 @@ impl Grid3D {
                 && self.dx > 0.0
                 && self.gamma.is_finite()
                 && self.gamma > 1.0)
+            || !self
+                .cells
+                .iter()
+                .all(|c| c.rho.is_finite() && c.rho > 0.0 && c.energy.is_finite())
         {
             return;
         }

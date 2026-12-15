@@ -1,13 +1,14 @@
 use std::ffi::OsString;
 
-pub(super) const ROOT: &str = "\
-F.A.R.T. Lab native Rust CLI (v0.9.0-rc.7)
-
-Usage:
-  fart <command> [options]
-  fart <intensity>
-  fart help [command]
-
+pub(super) const ROOT: &str = concat!(
+    "F.A.R.T. Lab native Rust CLI (v",
+    env!("CARGO_PKG_VERSION"),
+    ")\n\n\
+Usage:\n\
+  fart <command> [options]\n\
+  fart <intensity>\n\
+  fart help [command]\n",
+    "
 Core physics & metrology:
   reservoir    Predict an explicit analytical SI endpoint.
   restriction  Predict flow or integrate a prescribed area history.
@@ -60,7 +61,8 @@ Start here:
 
 The permanent toy accepts an integer from 1 to 5.
 No empirical biological validation is claimed.
-";
+"
+);
 
 pub(super) const RESERVOIR: &str = "\
 Reservoir predict
@@ -527,7 +529,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("dock")] => Some(DOCK),
-        [Some("bench")] => Some(BENCH),
+        [Some("bench")] | [Some("bench"), _] => Some(BENCH),
         [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
@@ -561,4 +563,22 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
 
 pub(super) const VENT: &str = "Usage: fart vent [--ratio 0.5..2] [--json]\nCompare a volume multiplier against its reciprocal opening multiplier.\nDefault time ratio 2. Use 1 as a null control.\n";
 pub(super) const DOCK: &str = "Usage: fart dock [--jsonl|--spectator]\nSelect a displayed choice and press Enter. q exits. JSONL uses challenger scope.\nSpectators receive a read-only opening observation.\n";
-pub(super) const BENCH: &str = "Usage: fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH]\n       fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M] [--wav PATH]\nExample: fart bench 100 1 0.8 930\n       fart bench solve 150mL auto 0.8 930Pa 79ms\n       fart bench missions  (desktop answer key, includes spoilers)\n       fart bench stats COLUMN < data.csv  (flat UTF-8 CSV, 1 GiB, 64 KiB per line)\nChoose one auto. Units: mL/L/m3, mm2/cm2/m2, dimensionless Cd, gauge Pa/kPa, t99 ms/s.\nBounds: 50..200 mL, 0.5..2 mm2, Cd 0.6..0.9, 350..4200 Pa. Returns JSON.\n";
+pub(super) const BENCH: &str = "\
+Usage:
+  fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH] [--force]
+  fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M] [--wav PATH] [--force]
+  fart bench solve VOL AREA CD PRESSURE T99   (replace exactly one value with auto)
+  fart bench missions                         (desktop answer key, includes spoilers)
+  fart bench stats COLUMN < data.csv          (flat UTF-8 CSV, 1 GiB, 64 KiB/line)
+
+Examples:
+  fart bench 100 1 0.8 930 --wav puff.wav
+  fart bench design 200 2 930 150 144 0.025 8849 --wav summit.wav
+  fart bench solve 150mL auto 0.8 930Pa 79ms
+  fart bench stats gauge_pa < vent.csv
+
+Units for solve: mL/L/m3, mm2/cm2/m2, dimensionless Cd, gauge Pa/kPa, t99 ms/s.
+Bench bounds:  50..200 mL, 0.5..2 mm2, Cd 0.6..0.9, 350..4200 Pa.
+Design bounds: 50..400 mL, 0.5..2 mm2, 350..2400 Pa, 50..350 mg, 30..150 N/m, 0.015..0.2, 0..9000 m.
+Returns JSON.
+";

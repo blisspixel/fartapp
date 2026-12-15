@@ -134,7 +134,7 @@ fn comparison_bench_retains_results_and_bounds_input() {
     use fart_tui::bench::session;
     let mut bytes = Vec::new();
     session(
-        &mut &b"p\n5\ni\n3\nc\n?\nq\n"[..],
+        &mut &b"p\n5\ni\n3\nc\n?\nz\nq\n"[..],
         &mut bytes,
         false,
         false,
@@ -143,6 +143,7 @@ fn comparison_bench_retains_results_and_bounds_input() {
     .unwrap();
     let frames = String::from_utf8(bytes).unwrap();
     assert!(frames.contains("vs run 03") && frames.contains("Physics+Audio SHA"));
+    assert!(frames.contains("Commands: 1..5"));
     assert!(frames.contains("Choose a listed command"));
     assert!(!frames.contains('\x1b'));
     let mut bytes = Vec::new();

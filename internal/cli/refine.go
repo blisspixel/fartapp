@@ -32,9 +32,10 @@ Time uses absolute tolerance + relative tolerance * elapsed time. Impulse and
 stroke use the relative tolerance. Estimates are not rigorous error bounds;
 they exclude input uncertainty, floating-point representation, and model error.
 
-For flowing cases, step.max_time_s must be 0 and the resting area positive.
-Both thermal closures and capped linear compliance are supported. A zero-rest
-compliant opening approaches equalization at infinite time and is refused.
+For flowing cases, resting area must be positive; step.max_time_s may be 0
+(complete discharge) or positive (fixed-time inversion). Both thermal closures
+and capped linear compliance are supported. A zero-rest compliant opening
+approaches equalization at infinite time and is refused.
 step.max_withdrawal_fraction_per_step selects retained samples; step.max_steps
 can truncate an otherwise accurate path. Completion is reported separately.
 

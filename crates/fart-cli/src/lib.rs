@@ -95,8 +95,16 @@ pub fn run(
     if args.first().is_some_and(|arg| arg == "dock") {
         return dock::run(&args[1..], stdin, stdout, stderr);
     }
-    if matches!(args,[a,b] if a=="tui" && b=="--dock") {
-        return dock::run(&[], stdin, stdout, stderr);
+    if args.first().is_some_and(|arg| arg == "tui") && args[1..].iter().any(|arg| arg == "--dock") {
+        if has_help_flag(&args[1..]) {
+            return output(help::TUI.as_bytes(), stdout, stderr);
+        }
+        let forwarded: Vec<OsString> = args[1..]
+            .iter()
+            .filter(|a| *a != "--dock")
+            .cloned()
+            .collect();
+        return dock::run(&forwarded, stdin, stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "bench") {
         return bench(&args[1..], stdin, stdout, stderr);
@@ -211,15 +219,18 @@ pub fn run(
             .and_then(|arg| arg.to_str())
             .is_some_and(|token| !catalog::looks_like_intensity(token))
         {
-            let token = args[0].to_string_lossy();
+            let token: String = args[0].to_string_lossy().chars().take(64).collect();
             let kind = if token.starts_with('-') {
                 "option"
             } else {
                 "command"
             };
+            let hint = catalog::suggest_command(&token)
+                .map(|c| format!("; did you mean '{c}'?"))
+                .unwrap_or_default();
             return diagnostic(
                 stderr,
-                &format!("unknown {kind} {token:?}; run 'fart help'\n"),
+                &format!("unknown {kind} {token:?}{hint}; run 'fart help'\n"),
             );
         }
         return diagnostic(stderr, "usage: fart <intensity>\n");
@@ -231,15 +242,18 @@ pub fn run(
         .to_str()
         .is_some_and(|token| !catalog::looks_like_intensity(token))
     {
-        let token = args[0].to_string_lossy();
+        let token: String = args[0].to_string_lossy().chars().take(64).collect();
         let kind = if token.starts_with('-') {
             "option"
         } else {
             "command"
         };
+        let hint = catalog::suggest_command(&token)
+            .map(|c| format!("; did you mean '{c}'?"))
+            .unwrap_or_default();
         return diagnostic(
             stderr,
-            &format!("unknown {kind} {token:?}; run 'fart help'\n"),
+            &format!("unknown {kind} {token:?}{hint}; run 'fart help'\n"),
         );
     }
     let token: String = args[0].to_string_lossy().chars().take(32).collect();
@@ -406,9 +420,11 @@ fn diagnostic_code(stderr: &mut dyn Write, message: &str, code: u8) -> u8 {
 }
 
 fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if has_help_flag(args) {
+        return output(help::VENT.as_bytes(), out, err);
+    }
     let args: Vec<_> = args.iter().map(|a| a.to_str()).collect();
     let (ratio, machine) = match args.as_slice() {
-        [Some("-h" | "--help")] => return output(help::VENT.as_bytes(), out, err),
         [] => (Some(2.), false),
         [Some("--json")] => (Some(2.), true),
         [Some("--ratio"), Some(r)] => (r.parse().ok(), false),
@@ -426,13 +442,46 @@ fn vent(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     }
 }
 
+fn parse_bench_wav_flags<'a>(
+    args: &'a [OsString],
+) -> Result<(Vec<&'a OsString>, Option<&'a OsString>, bool), &'static str> {
+    let mut positional = Vec::new();
+    let mut wav: Option<&'a OsString> = None;
+    let mut force = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].to_str() {
+            Some("--wav") => {
+                i += 1;
+                let Some(path) = args.get(i).filter(|p| is_valid_output_path(p.as_os_str())) else {
+                    return Err("--wav requires a valid file path");
+                };
+                if wav.is_some() {
+                    return Err("duplicate --wav option");
+                }
+                wav = Some(path);
+            }
+            Some("--force") => force = true,
+            _ => positional.push(&args[i]),
+        }
+        i += 1;
+    }
+    Ok((positional, wav, force))
+}
+
 fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    if has_help_flag(args) {
+        return output(help::BENCH.as_bytes(), out, err);
+    }
+    if args.is_empty() {
+        return diagnostic(err, help::BENCH);
+    }
     if let [verb, rest @ ..] = args
         && verb == "design"
     {
-        let (fields, wav) = match rest {
-            [values @ .., key, path] if key == "--wav" => (values, Some(path)),
-            _ => (rest, None),
+        let (fields, wav, force) = match parse_bench_wav_flags(rest) {
+            Ok(parsed) => parsed,
+            Err(reason) => return diagnostic(err, &format!("bench design: {reason}\n")),
         };
         let mut settings = fart_services::designer::DEFAULT;
         if !fields.is_empty() && fields.len() != settings.len() {
@@ -444,21 +493,29 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
             };
             *x = number;
         }
-        return emit_capture(fart_services::designer::capture(settings), wav, out, err);
+        return emit_capture(
+            fart_services::designer::capture(settings),
+            wav,
+            force,
+            out,
+            err,
+        );
     }
-    if let [verb, column] = args
+    if let [verb, rest @ ..] = args
         && verb == "stats"
-        && let Some(name) = column.to_str()
     {
+        let [column] = rest else {
+            return diagnostic(err, help::BENCH);
+        };
+        let Some(name) = column.to_str() else {
+            return diagnostic(err, help::BENCH);
+        };
         return match fart_services::bench_stats::summarize(input, name) {
             Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
             Err(e) => diagnostic(err, &format!("bench stats: {e}\n")),
         };
     }
-    if matches!(args,[a] if a=="--help"||a=="-h") {
-        return output(help::BENCH.as_bytes(), out, err);
-    }
-    if matches!(args,[a] if a=="missions") {
+    if matches!(args, [a] if a == "missions") {
         return match fart_services::bench::missions() {
             Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),
             Err(e) => diagnostic(err, &format!("bench missions: {e}\n")),
@@ -475,24 +532,27 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
             Err(e) => diagnostic(err, &format!("bench solve: {e}\n")),
         };
     }
-    let wav = match args {
-        [_, _, _, _] => None,
-        [_, _, _, _, key, path] if key == "--wav" => Some(path),
-        _ => return diagnostic(err, help::BENCH),
+    let (positional, wav, force) = match parse_bench_wav_flags(args) {
+        Ok(parsed) => parsed,
+        Err(reason) => return diagnostic(err, &format!("bench: {reason}\n")),
     };
+    if positional.len() != 4 {
+        return diagnostic(err, help::BENCH);
+    }
     let mut values = [0.; 4];
-    for (v, arg) in values.iter_mut().zip(args) {
+    for (v, arg) in values.iter_mut().zip(positional) {
         let Some(x) = arg.to_str().and_then(|s| s.parse().ok()) else {
             return diagnostic(err, help::BENCH);
         };
         *v = x;
     }
-    emit_capture(fart_services::bench::capture(values), wav, out, err)
+    emit_capture(fart_services::bench::capture(values), wav, force, out, err)
 }
 
 fn emit_capture(
     capture: Result<fart_services::bench::Capture, String>,
     wav: Option<&OsString>,
+    force: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
@@ -502,7 +562,7 @@ fn emit_capture(
     };
     if let Some(path) = wav
         && let Err(e) =
-            fart_services::quick::write_wav_atomic(std::path::Path::new(path), &record.wav, false)
+            fart_services::quick::write_wav_atomic(std::path::Path::new(path), &record.wav, force)
     {
         return diagnostic(err, &format!("bench: {e}\n"));
     }

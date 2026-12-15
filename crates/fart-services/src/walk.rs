@@ -355,14 +355,14 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
             .as_object()
             .ok_or_else(|| Diagnostic::new("schema", "/branch", "invalid_type"))?;
         reject_unknown_keys(branch_obj, &["prescribed_area_m2"], "/branch")?;
-        if let Some(area_val) = branch_obj.get("prescribed_area_m2") {
-            let area = area_val.as_f64().ok_or_else(|| {
-                Diagnostic::new("schema", "/branch/prescribed_area_m2", "invalid_type")
-            })?;
-            Area::new(area).map_err(|_| {
-                Diagnostic::new("model", "/branch/prescribed_area_m2", "invalid_area")
-            })?;
-        }
+        let area_val = branch_obj.get("prescribed_area_m2").ok_or_else(|| {
+            Diagnostic::new("schema", "/branch/prescribed_area_m2", "missing_member")
+        })?;
+        let area = area_val.as_f64().ok_or_else(|| {
+            Diagnostic::new("schema", "/branch/prescribed_area_m2", "invalid_type")
+        })?;
+        Area::new(area)
+            .map_err(|_| Diagnostic::new("model", "/branch/prescribed_area_m2", "invalid_area"))?;
     }
     if let Some(witness_val) = root.get("expected_witness") {
         let witness = witness_val
@@ -395,11 +395,19 @@ fn parse_walk_config(data: &[u8]) -> Result<BlowdownConfig, Diagnostic> {
             ));
         }
         if law_id != "earth.continuum.si" || law_ver != "v0alpha1" {
-            return Err(Diagnostic::new(
-                "model",
-                "/law_context",
-                "incompatible_law_context",
-            ));
+            let known_non_earth = matches!(
+                (law_id, law_ver),
+                ("conformance.relation.atemporal", "v0alpha1")
+                    | ("conformance.observerless.minimal", "v0alpha1")
+                    | ("conformance.nonconserving.minimal", "v0alpha1")
+                    | ("conformance.recurrence-free.minimal", "v0alpha1")
+                    | ("conformance.no-implicit-bridge.minimal", "v0alpha1")
+            );
+            return Err(if known_non_earth {
+                Diagnostic::new("model", "/law_context", "incompatible_law_context")
+            } else {
+                Diagnostic::new("schema", "/law_context", "unresolved_law_context")
+            });
         }
     }
     let closure = match req_str(root, "closure", "/closure")? {

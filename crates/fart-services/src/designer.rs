@@ -153,9 +153,25 @@ pub fn capture(values: [f64; 7]) -> Result<Capture, String> {
         "temperature_k":temp,"ambient_pa":ambient,"density_kg_m3":source.ambient_density_kg_m3,
         "slot_width_mm":5,"rest_gap_mm":a/5.,"pressure_area_mm2":3.5,"cd":0.8,
         "stiffness_n_m":[k,source.stiffness_k2_n_m,source.coupling_stiffness_n_m],
-        "modes_hz":modes,"drive_hz":modes[0],"radiator":audio.oscillator.model_id,"t99_s":t99,"impulse_ns":run.recoil_impulse_n_s.abs(),
-        "jet_energy_j":jet,"sphere_binding_j":binding,"energy_gap_decades":(binding/jet).log10(),
+        "modes_hz":modes,"damped_modes_hz":[audio.modes.lower_damped_hz,audio.modes.upper_damped_hz],"drive_hz":modes[0],"radiator":audio.oscillator.model_id,"t99_s":t99,"impulse_ns":run.recoil_impulse_n_s.abs(),
+        "jet_energy_j":jet,"sphere_binding_j":binding,"energy_gap_decades":if jet > 0.0 { (binding/jet).log10() } else { 0.0 },
         "mass_residual_kg":run.ledgers.mass_residual_kg,"peak_motion_um":peak*1e6,
+        "intersample_true_peak_dbfs":audio.listening.intersample_true_peak_dbfs,
+        "mechanical_ledger":{
+            "drive_work_j":audio.mechanical_ledger.drive_work_j,
+            "viscous_dissipation_j":audio.mechanical_ledger.viscous_dissipation_j,
+            "contact_dissipation_j":audio.mechanical_ledger.contact_dissipation_j,
+            "energy_balance_residual_j":audio.mechanical_ledger.energy_balance_residual_j
+        },
+        "aeroacoustics":{
+            "sound_speed_m_s":audio.aeroacoustics.sound_speed_m_s,
+            "retarded_delay_s":audio.aeroacoustics.retarded_delay_s,
+            "helmholtz_ka":audio.aeroacoustics.helmholtz_ka,
+            "classical_absorption_db_per_m":audio.aeroacoustics.classical_absorption_db_per_m,
+            "monopole_rms_pa":audio.aeroacoustics.monopole_rms_pa,
+            "dipole_rms_pa":audio.aeroacoustics.dipole_rms_pa,
+            "quadrupole_scale_rms_pa":audio.aeroacoustics.quadrupole_scale_rms_pa
+        },
         "summit_goal":h==8849. && (t99-0.106).abs()<=0.002 && (145.0..=155.).contains(&modes[0]),
         "samples":audio.samples.len(),"sample_rate_hz":48000,"wav_sha256":sha256_hex(&audio.wav_bytes),
         "motion_stride":12,"displacements_um":motion,

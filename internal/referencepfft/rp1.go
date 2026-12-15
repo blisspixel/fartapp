@@ -167,8 +167,10 @@ func DefaultUncertainty() UncertaintyBudget {
 	}
 }
 
-// DefaultSource returns the biology-neutral synthetic dry-flow calibration
-// fixture (100 mL rigid source at ~930 Pa overpressure above 101 325 Pa).
+// DefaultSource returns the frozen biology-neutral synthetic dry-flow
+// calibration fixture (100 mL rigid source with 78/21/1 mass-percent N2/O2/CO2
+// giving R_mix = 287.9575 J/(kg*K) and P0 = 102,596.15 Pa, +1,271.15 Pa above
+// 101,325 Pa; distinct from the 930 Pa single-species air bench surrogate).
 func DefaultSource() SourceConvention {
 	return SourceConvention{
 		VolumeM3:             1e-4,

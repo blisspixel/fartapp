@@ -66,6 +66,7 @@ jobs:
   attest:
     needs: [build, desktop]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
@@ -77,11 +78,30 @@ jobs:
           pattern: bundle-*
           merge-multiple: true
           path: dist
-      - name: Check completeness and hash the release assets
+      - name: Check completeness, flat layout, and manifest digests
         working-directory: dist
+        shell: bash
         run: |
-          test "$(find . -name '*.zip' | wc -l)" -eq 9
-          test "$(find . -name '*.json' | wc -l)" -eq 5
+          set -euo pipefail
+          test "$(find . -mindepth 2 | wc -l)" -eq 0
+          test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 9
+          test "$(find . -maxdepth 1 -type f -name '*.json' | wc -l)" -eq 5
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          zips = sorted(p.name for p in Path('.').glob('*.zip'))
+          jsons = sorted(p.name for p in Path('.').glob('*.json'))
+          assert len(zips) == 9 and len(jsons) == 5
+          cli_zips = [z for z in zips if z.startswith('fartapp-')]
+          desktop_zips = [z for z in zips if z.startswith('fart-lab-')]
+          assert len(cli_zips) == 5 and len(desktop_zips) == 4
+          for meta_path in sorted(Path('.').glob('*.json')):
+              archive = meta_path.with_suffix('.zip')
+              assert archive.is_file(), f"missing archive for {meta_path}"
+              meta = json.loads(meta_path.read_text(encoding='utf-8'))
+              actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+              assert meta['targets']['sha256'] == actual, f"digest mismatch for {archive}"
+          PY
           sha256sum -- *.zip *.json > SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:

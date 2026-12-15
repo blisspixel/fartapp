@@ -25,8 +25,8 @@ func TestDependencyAuditMatchesCIAndLeavesRequiredChecks(t *testing.T) {
 	auditText := string(audit)
 	for _, command := range []string{
 		"npm audit --audit-level=low",
-		"go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...",
-		"cargo install --locked --version 0.20.2 cargo-deny",
+		"go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...",
+		"cargo install --locked --version 0.22.3 cargo-deny",
 		"cargo deny --locked check",
 	} {
 		if !strings.Contains(ciText, command) || !strings.Contains(auditText, command) {

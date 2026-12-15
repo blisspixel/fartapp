@@ -373,7 +373,7 @@ pub fn run_broadcast(
 ) -> Result<BroadcastEpisode, String> {
     let pack = locale_pack(locale_code).ok_or_else(|| {
         format!(
-            "unknown locale pack: {:?} (use en, fr, es, ja, ar, pseudo-expand, or pseudo-bidi)",
+            "unknown locale pack: {:?} (use en, fr, ar, ja, ko, pseudo-expand, or pseudo-bidi)",
             locale_code.chars().take(64).collect::<String>()
         )
     })?;

@@ -29,7 +29,7 @@ Available now:
   version      Print the version and any recorded commit.
   help         Show contextual command help.
 
-Also in the Rust CLI (fart): reservoir, restriction, play, and 28 more.
+Also in the Rust CLI (fart): reservoir, restriction, play, and 31 more.
 
 Predictors require explicit SI inputs and a named model. The scenario probe
 checks references; it executes no mapping or realization. Help and reports
@@ -131,7 +131,7 @@ func joinBounded(args []string) string {
 			return joined.String()
 		}
 		if len(argument) > remaining {
-			joined.WriteString(argument[:remaining])
+			joined.WriteString(truncateUTF8Bytes(argument, remaining))
 			return joined.String()
 		}
 		joined.WriteString(argument)

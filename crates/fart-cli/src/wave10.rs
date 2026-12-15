@@ -13,10 +13,13 @@ pub(super) fn run_tui_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.first().is_some_and(|v| v == "--live") {
-        if args[1..]
+    if crate::has_help_flag(args) {
+        return output(help::TUI.as_bytes(), stdout, stderr);
+    }
+    if args.iter().any(|v| v == "--live") {
+        if args
             .iter()
-            .any(|v| v != "--ascii" && v != "--screen-reader")
+            .any(|v| v != "--live" && v != "--ascii" && v != "--screen-reader")
         {
             return diagnostic(
                 stderr,
@@ -25,8 +28,10 @@ pub(super) fn run_tui_cmd(
         }
         use std::io::IsTerminal;
         let reader = args.iter().any(|v| v == "--screen-reader");
-        let color =
-            !reader && std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+        let color = !reader
+            && std::io::stdin().is_terminal()
+            && std::io::stdout().is_terminal()
+            && std::env::var_os("NO_COLOR").is_none();
         return match fart_tui::bench::session(
             stdin,
             stdout,
@@ -42,9 +47,7 @@ pub(super) fn run_tui_cmd(
     let mut i = 0;
     while i < args.len() {
         let a = args[i].to_str().unwrap_or("");
-        if a == "-h" || a == "--help" {
-            return output(help::TUI.as_bytes(), stdout, stderr);
-        } else if a == "--scene" {
+        if a == "--scene" {
             i += 1;
             match args
                 .get(i)
@@ -86,7 +89,7 @@ pub(super) fn run_tui_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart tui [--scene rp1|no-occurrence|chill] [--width cols] [--height rows] [--ascii] [--screen-reader]\n",
+                "usage: fart tui [--dock | --live | --scene rp1|no-occurrence|chill] [--width cols] [--height rows] [--ascii] [--screen-reader]\n",
             );
         }
         i += 1;

@@ -34,6 +34,10 @@ fn spectrum(pcm: &[u8]) -> Vec<u8> {
         .map(|k| 2. * (TAU * k as f64 / N as f64).cos())
         .collect();
     let mut result = Vec::with_capacity(96 * 64);
+    if samples.is_empty() {
+        result.resize(96 * 64, 0);
+        return result;
+    }
     for frame in 0..96 {
         let center = frame * (samples.len() - 1) / 95;
         let mut values = [0.; N];
@@ -155,6 +159,28 @@ pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, Str
         "mass_residual_kg":run.ledgers.mass_residual_kg,"elapsed_error_estimate_s":quality.estimated_time_error_s,
         "trace_columns":["time_s","gauge_pa","flow_kg_s","thrust_n"],"trace":trace,
         "audio_mode":"normalized_synthesis","sample_rate_hz":48000,"samples":audio.samples.len(),
+        "intersample_true_peak_dbfs":audio.listening.intersample_true_peak_dbfs,
+        "aeroacoustics":{
+            "sound_speed_m_s":audio.aeroacoustics.sound_speed_m_s,
+            "retarded_delay_s":audio.aeroacoustics.retarded_delay_s,
+            "helmholtz_ka":audio.aeroacoustics.helmholtz_ka,
+            "classical_absorption_db_per_m":audio.aeroacoustics.classical_absorption_db_per_m,
+            "monopole_rms_pa":audio.aeroacoustics.monopole_rms_pa,
+            "dipole_rms_pa":audio.aeroacoustics.dipole_rms_pa,
+            "quadrupole_scale_rms_pa":audio.aeroacoustics.quadrupole_scale_rms_pa
+        },
+        "mechanical_ledger":{
+            "drive_work_j":audio.mechanical_ledger.drive_work_j,
+            "viscous_dissipation_j":audio.mechanical_ledger.viscous_dissipation_j,
+            "contact_dissipation_j":audio.mechanical_ledger.contact_dissipation_j,
+            "energy_balance_residual_j":audio.mechanical_ledger.energy_balance_residual_j
+        },
+        "coupled_modes":{
+            "lower_damped_hz":audio.modes.lower_damped_hz,
+            "upper_damped_hz":audio.modes.upper_damped_hz,
+            "lower_modal_damping_ratio":audio.modes.lower_modal_damping_ratio,
+            "upper_modal_damping_ratio":audio.modes.upper_modal_damping_ratio
+        },
         "wav_sha256":sha256_hex(&audio.wav_bytes),"spectrum_dbfs_plus_80":spectrum(&audio.wav_bytes[44..])});
     record["record_sha256"] = json!(sha256_hex(record.to_string().as_bytes()));
     record["fictional_orbit"] = json!({"mu_m3_s2":0.001,"launch_radius_m":20,"body_radius_m":10,"cases":flights,

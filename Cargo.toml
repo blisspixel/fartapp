@@ -10,6 +10,9 @@ license = "Apache-2.0"
 repository = "https://github.com/blisspixel/fartapp"
 publish = false
 
+[workspace.metadata.release]
+sequence = 7
+
 [workspace.dependencies]
 fart-domain = { path = "crates/fart-domain" }
 fart-core = { path = "crates/fart-core" }

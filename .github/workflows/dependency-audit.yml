@@ -30,7 +30,7 @@ jobs:
 
       - name: Select pinned npm
         run: |
-          pkg_mgr="$(node -p "require('./package.json').packageManager")"
+          pkg_mgr="$(node -e "const fs=require('node:fs'); process.stdout.write(JSON.parse(fs.readFileSync('package.json','utf8')).packageManager);")"
           if [[ ! "$pkg_mgr" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "invalid packageManager: $pkg_mgr" >&2
             exit 1
@@ -50,13 +50,13 @@ jobs:
           cache: false
 
       - name: Vulnerability analysis
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
       - name: Select declared Rust toolchain
         run: rustup show active-toolchain
 
       - name: Install pinned cargo-deny
-        run: cargo install --locked --version 0.20.2 cargo-deny
+        run: cargo install --locked --version 0.22.3 cargo-deny
 
       - name: Audit Rust dependencies
         run: cargo deny --locked check
