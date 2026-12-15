@@ -766,3 +766,512 @@ fn round4_worker_security_evidence_tamper_and_cli_parsing_regressions() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn comprehensive_wave8_cli_worker_and_stage2_coverage_matrix() {
+    use fart_services::go_compat::{base64_decode_strict, evidence_decode};
+    use fart_services::worker::WorkerSession;
+
+    let root = repo_root();
+    let tmp_dir = std::env::temp_dir().join(format!("fart-cov-w8-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+
+    // 1. All --help / -h routes and usage diagnostics in wave13.rs
+    for help_cmd in [
+        &["calc"][..],
+        &["calc", "--help"],
+        &["calc", "units", "--help"],
+        &["calc", "convert", "--help"],
+        &["calc", "propagate", "--help"],
+        &["calc", "roots", "--help"],
+        &["calc", "interval", "--help"],
+        &["calc", "fit", "--help"],
+        &["worker", "--help"],
+        &["assurance", "--help"],
+        &["law", "--help"],
+        &["scenario", "--help"],
+        &["evidence", "--help"],
+        &["quickplay", "--help"],
+        &["completion", "--help"],
+    ] {
+        let (c, o, e) = run_cli(help_cmd, b"");
+        assert_eq!(c, 0, "help {:?} failed: {e}", help_cmd);
+        assert!(!o.is_empty(), "empty help for {:?}", help_cmd);
+    }
+
+    // 2. calc subcommand flags, expressions, mass_flow fit, and error branches
+    for bad in [
+        &["calc", "bogus"][..],
+        &["calc", "units", "extra"],
+        &["calc", "convert", "1", "atm"],
+        &["calc", "convert", "notnum", "atm", "Pa"],
+        &["calc", "convert", "1", "atm", "Pa", "--sigma", "bad"],
+        &["calc", "convert", "1", "atm", "Pa", "--ambient-pa", "bad"],
+        &[
+            "calc",
+            "convert",
+            "1",
+            "atm",
+            "Pa",
+            "--ambient-sigma",
+            "bad",
+        ],
+        &["calc", "convert", "1", "atm", "Pa", "--bogus"],
+        &["calc", "propagate"],
+        &["calc", "propagate", "-", "--extra"],
+        &["calc", "roots"],
+        &["calc", "roots", "bad"],
+        &["calc", "roots", "2.0", "--gamma", "bad"],
+        &["calc", "roots", "2.0", "--bogus"],
+        &["calc", "interval"],
+        &["calc", "interval", "--target-ms", "bad"],
+        &[
+            "calc",
+            "interval",
+            "--target-ms",
+            "50",
+            "--half-width-ms",
+            "bad",
+        ],
+        &["calc", "interval", "--target-ms", "50", "--unknown", "nope"],
+        &["calc", "interval", "--target-ms", "50", "--bogus"],
+        &["calc", "fit"],
+        &["calc", "fit", "-", "--guess", "1,2,3"],
+        &["calc", "fit", "-", "--free", "unknown_param"],
+        &["calc", "fit", "-", "--holdout-after", "bad"],
+        &["calc", "fit", "-", "--bogus"],
+        &["worker", "extra"],
+        &["assurance"],
+        &["assurance", "bogus"],
+        &["assurance", "list", "extra"],
+        &["assurance", "inspect"],
+        &["assurance", "list", "--format", "xml"],
+        &["law"],
+        &["law", "bogus"],
+        &["law", "list", "extra"],
+        &["law", "inspect"],
+        &["law", "inspect", "nonexistent@v0alpha1"],
+        &["scenario"],
+        &["scenario", "bogus"],
+        &["scenario", "validate"],
+        &["evidence"],
+        &["evidence", "bogus"],
+        &["evidence", "capture"],
+        &["evidence", "inspect"],
+        &["evidence", "verify"],
+        &["evidence", "replay"],
+        &["evidence", "reconstruct"],
+        &["quickplay", "9"],
+        &["quickplay", "3", "--seed", "notint"],
+        &["quickplay", "3", "--bogus"],
+        &["completion", "tcsh"],
+        &["completion", "bash", "extra"],
+    ] {
+        assert_ne!(run_cli(bad, b"").0, 0, "expected failure for {:?}", bad);
+    }
+
+    // Valid calc propagate across all expressions & error shapes
+    for expr_json in [
+        r#"{"expression":"sum","inputs":[{"name":"a","value":1,"sigma":0.1,"unit":"Pa"},{"name":"b","value":2,"sigma":0.1,"unit":"Pa"}]}"#,
+        r#"{"expression":"ratio","inputs":[{"name":"a","value":6,"sigma":0.1,"unit":"Pa"},{"name":"b","value":2,"sigma":0.1,"unit":"Pa"}]}"#,
+        r#"{"expression":"product","inputs":[{"name":"a","value":3,"sigma":0.1,"unit":"1"},{"name":"b","value":4,"sigma":0.1,"unit":"1"}]}"#,
+        r#"{"expression":"ideal_gas_mass","inputs":[{"name":"P","value":101325,"sigma":10,"unit":"Pa"},{"name":"V","value":0.0001,"sigma":1e-6,"unit":"m3"},{"name":"R","value":287,"sigma":0,"unit":"J/kg/K"},{"name":"T","value":293.15,"sigma":0.5,"unit":"K"}]}"#,
+        r#"{"expression":"pressure_ratio","inputs":[{"name":"pg","value":930,"sigma":5,"unit":"Pa"},{"name":"pa","value":101325,"sigma":10,"unit":"Pa"}]}"#,
+    ] {
+        let (c, _, e) = run_cli(&["calc", "propagate", "-"], expr_json.as_bytes());
+        assert_eq!(c, 0, "propagate failed for {expr_json}: {e}");
+    }
+    for bad_prop in [
+        b"{not json"[..].as_ref(),
+        br#"{"expression":"nope","inputs":[]}"#,
+        br#"{"expression":"sum","inputs":"bad"}"#,
+        br#"{"expression":"sum","inputs":[{"name":"a","value":1,"sigma":0.1}],"correlation":"bad"}"#,
+        br#"{"expression":"sum","inputs":[{"name":"a","value":1,"sigma":0.1}],"correlation":[[1.0,0.0]]}"#,
+        br#"{"expression":"sum","inputs":[{"name":"a","value":"bad","sigma":0.1}]}"#,
+    ] {
+        assert_ne!(run_cli(&["calc", "propagate", "-"], bad_prop).0, 0);
+    }
+
+    // Valid calc interval exercising every flag + all 4 unknowns
+    for unk in ["volume_ml", "area_mm2", "cd", "overpressure_pa"] {
+        let (c, _, e) = run_cli(
+            &[
+                "calc",
+                "interval",
+                "--target-ms=52.55",
+                "--half-width-ms=1.0",
+                &format!("--unknown={unk}"),
+                "--volume-ml=100",
+                "--area-mm2=1.0",
+                "--cd=0.8",
+                "--pressure-pa=930",
+            ],
+            b"",
+        );
+        assert_eq!(c, 0, "interval failed for {unk}: {e}");
+    }
+    assert_eq!(
+        run_cli(
+            &[
+                "calc",
+                "interval",
+                "--target-ms",
+                "52.55",
+                "--unknown",
+                "area_mm2",
+                "--min",
+                "0.6",
+                "--max",
+                "1.8"
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+
+    // calc fit with mass_flow_kg_s observable + CSV error matrix
+    let mf_csv = "time_s,value,sigma\n0.002,3.6e-5,1e-6\n0.006,3.3e-5,1e-6\n0.010,3.0e-5,1e-6\n0.015,2.7e-5,1e-6\n0.020,2.4e-5,1e-6\n";
+    let (cmf, _, emf) = run_cli(
+        &[
+            "calc",
+            "fit",
+            "-",
+            "--observable",
+            "mass_flow_kg_s",
+            "--free",
+            "area,pressure",
+            "--guess",
+            "100,1.0,0.8,930",
+        ],
+        mf_csv.as_bytes(),
+    );
+    assert_eq!(cmf, 0, "{emf}");
+    assert_ne!(
+        run_cli(
+            &["calc", "fit", "-", "--observable", "bogus"],
+            mf_csv.as_bytes()
+        )
+        .0,
+        0
+    );
+    for bad_csv in [
+        &b"\xff\xfe"[..],
+        b"only_one_line\n",
+        b"x,y\n1,2\n3,4\n5,6\n",
+        b"time_s,value,sigma\nnotnum,1,1\n2,2,1\n3,3,1\n",
+        b"time_s,value\n0.002,800\n",
+    ] {
+        assert_ne!(run_cli(&["calc", "fit", "-"], bad_csv).0, 0);
+    }
+
+    // 3. Direct WorkerSession & CLI worker protocol/error coverage
+    let mut sess = WorkerSession::new();
+    assert_eq!(sess.processed_count(), 0);
+    sess.record_rejected_frame().unwrap();
+    assert_eq!(sess.processed_count(), 1);
+    assert!(
+        sess.handle_line(r#"{"op":"enclosure_frame"}"#)
+            .unwrap()
+            .unwrap()
+            .contains("invalid_input")
+    );
+    for line in [
+        "[]",
+        r#"{"schema":"wrong/v0","seq":1,"op":"ping"}"#,
+        r#"{"seq":"bad","op":"ping"}"#,
+        r#"{"seq":1}"#,
+        r#"{"seq":1,"op":"bad\u0007op"}"#,
+        r#"{"seq":1,"op":"unknown_op"}"#,
+        r#"{"seq":1,"op":"shutdown","extra":1}"#,
+        r#"{"seq":1,"op":"cancel","extra":1}"#,
+        r#"{"seq":1,"op":"cancel"}"#,
+        r#"{"seq":1,"op":"eval_bench","extra":1}"#,
+        r#"{"seq":1,"op":"eval_bench","volume_ml":"bad"}"#,
+        r#"{"seq":1,"op":"eval_bench","include_spectrum":"yes"}"#,
+        r#"{"seq":1,"op":"eval_bench","volume_ml":100,"area_mm2":1.0,"cd":0.1,"overpressure_pa":99999}"#,
+        r#"{"seq":1,"op":"eval_bench","volume_ml":100,"area_mm2":1.0,"cd":0.8,"overpressure_pa":930,"include_spectrum":true}"#,
+        r#"{"seq":1,"op":"eval_world","extra":1}"#,
+        r#"{"seq":1,"op":"eval_world"}"#,
+        r#"{"seq":1,"op":"eval_world","world_id":"mars-jezero","volume_ml":100,"area_mm2":1.0,"cd":0.8,"overpressure_pa":930}"#,
+        r#"{"seq":1,"op":"calc_mach_area","extra":1}"#,
+        r#"{"seq":1,"op":"calc_mach_area","area_ratio":"bad"}"#,
+        r#"{"seq":1,"op":"calc_mach_area","area_ratio":2.0}"#,
+        r#"{"seq":1,"op":"enclosure_frame","extra":1}"#,
+        r#"{"seq":1,"op":"enclosure_frame","mode":123}"#,
+    ] {
+        let resp = sess.handle_line(line).unwrap().unwrap();
+        let v: Value = serde_json::from_str(&resp).unwrap();
+        assert!(
+            matches!(v["status"].as_str(), Some("ok" | "error" | "cancelled")),
+            "unexpected resp: {resp}"
+        );
+    }
+    // Worker CLI blank line + invalid UTF-8 frame + shutdown
+    let mut raw_worker_in = Vec::new();
+    raw_worker_in.extend_from_slice(b"\n");
+    raw_worker_in.extend_from_slice(b"\xff\xfe\n");
+    raw_worker_in.extend_from_slice(b"{\"op\":\"enclosure_frame\"}\n");
+    raw_worker_in.extend_from_slice(b"{\"op\":\"shutdown\"}\n");
+    let (cw, ow, _) = run_cli(&["worker"], &raw_worker_in);
+    assert_eq!(cw, 0);
+    assert!(ow.contains("invalid_utf8") && ow.contains("reference-enclosure"));
+
+    // 4. All 9 testdata/scenarios/*.json fixtures (both json and text) + malformed scenario matrix
+    let scen_dir = root.join("testdata/scenarios");
+    for entry in std::fs::read_dir(&scen_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|s| s.to_str()) == Some("json") {
+            let p = path.to_str().unwrap();
+            let (_, oj, _) = run_cli(&["scenario", "validate", p, "--format", "json"], b"");
+            let v: Value = serde_json::from_str(&oj).unwrap();
+            assert_eq!(v["schema"], "fart.scenario-validation/v0alpha2");
+            let _ = run_cli(&["scenario", "validate", p, "--format", "text"], b"");
+        }
+    }
+    // Missing scenario file
+    assert_eq!(
+        run_cli(
+            &[
+                "scenario",
+                "validate",
+                tmp_dir.join("missing-scen.json").to_str().unwrap(),
+                "--format",
+                "json"
+            ],
+            b""
+        )
+        .0,
+        1
+    );
+    // Malformed scenario probes exercising every validation branch in go_compat.rs
+    let malformed_scenarios = [
+        "{bad json",
+        "[]",
+        r#"{"schema":"fart.scenario-probe/v0alpha1","schema":"fart.scenario-probe/v0alpha1"}"#,
+        r#"{"schema":"fart.other/v1"}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","extra":1}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":"bad","scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":["bad"]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0","extra":1}]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"BAD","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"BAD","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s1"}]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":"bad","capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0","extra":1},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":"bad"}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":["bad"]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"BAD"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"catalog.inspect"},{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"unknown.law","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+    ];
+    for (idx, body) in malformed_scenarios.iter().enumerate() {
+        let p = tmp_dir.join(format!("bad-scen-{idx}.json"));
+        std::fs::write(&p, body).unwrap();
+        let (cj, oj, _) = run_cli(
+            &[
+                "scenario",
+                "validate",
+                p.to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+            b"",
+        );
+        assert_eq!(cj, 1, "expected invalid scenario #{idx}: {oj}");
+        let (ct, _, et) = run_cli(
+            &[
+                "scenario",
+                "validate",
+                p.to_str().unwrap(),
+                "--format",
+                "text",
+            ],
+            b"",
+        );
+        assert_eq!(ct, 1);
+        assert!(!et.is_empty());
+    }
+
+    // 5. Text formats for assurance list, law list, quickplay 1..=5, evidence inspect/verify/reconstruct
+    assert!(
+        run_cli(&["assurance", "list", "--format", "text"], b"")
+            .1
+            .contains("PHY-001")
+    );
+    assert!(
+        run_cli(&["law", "list", "--format", "text"], b"")
+            .1
+            .contains("LAW CONTEXTS")
+    );
+    for lvl in ["1", "2", "3", "4", "5"] {
+        let (cq, oq, eq) = run_cli(&["quickplay", lvl, "--format", "text"], b"");
+        assert_eq!(cq, 0, "{eq}");
+        assert!(!oq.is_empty());
+    }
+    let walk_case = root.join("testdata/walk/ordinary-low-pressure.json");
+    let ev_path = tmp_dir.join("cov.fartevidence");
+    assert_eq!(
+        run_cli(
+            &[
+                "evidence",
+                "capture",
+                walk_case.to_str().unwrap(),
+                "--output",
+                ev_path.to_str().unwrap(),
+                "--format",
+                "text",
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+    assert!(
+        run_cli(
+            &[
+                "evidence",
+                "inspect",
+                ev_path.to_str().unwrap(),
+                "--format",
+                "text"
+            ],
+            b""
+        )
+        .1
+        .contains("Evidence: verified")
+    );
+    assert!(
+        run_cli(
+            &[
+                "evidence",
+                "reconstruct",
+                ev_path.to_str().unwrap(),
+                "--format",
+                "text"
+            ],
+            b""
+        )
+        .1
+        .contains("WALK")
+            || run_cli(
+                &[
+                    "evidence",
+                    "reconstruct",
+                    ev_path.to_str().unwrap(),
+                    "--format",
+                    "text"
+                ],
+                b""
+            )
+            .0 == 0
+    );
+
+    // 6. base64_decode_strict & evidence_decode negative cases
+    for bad_b64 in ["abc", "!!!!", "ab==", "abd=", "AA==AAAA", "A=AA", "AB=A"] {
+        assert!(
+            base64_decode_strict(bad_b64).is_err(),
+            "accepted bad b64 {bad_b64}"
+        );
+    }
+    for bad_ev in [
+        &b"not json"[..],
+        b"[]",
+        b"{\"schema\":\"wrong\"}",
+        b"{\"schema\":\"fart.walk-evidence/v0alpha1\",\"request\":1,\"report\":2}",
+        b"{\"schema\":\"fart.walk-evidence/v0alpha1\",\"request\":{\"byte_length\":0,\"sha256\":\"\",\"base64\":\"\"},\"report\":{}}",
+        b"{\"schema\":\"fart.walk-evidence/v0alpha1\",\"request\":{\"byte_length\":2,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"base64\":\"e30=\"},\"report\":{\"byte_length\":2,\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"base64\":\"e30=\"}}",
+    ] {
+        assert!(evidence_decode(bad_ev).is_err());
+    }
+
+    // 7. Extra scenario missing-field checks, law short-id / bad-ref, worker typed errors, and subcommand --help
+    assert_eq!(run_cli(&["law", "inspect", "earth.continuum.si"], b"").0, 0);
+    assert_ne!(run_cli(&["law", "inspect", "a@b@c"], b"").0, 0);
+    for sub_help in [
+        &["assurance", "list", "--help"][..],
+        &["assurance", "inspect", "--help"],
+        &["law", "list", "--help"],
+        &["law", "inspect", "--help"],
+        &["scenario", "validate", "--help"],
+        &["evidence", "capture", "--help"],
+        &["evidence", "verify", "--help"],
+    ] {
+        assert_eq!(run_cli(sub_help, b"").0, 0, "help failed: {:?}", sub_help);
+    }
+    let bad_walk = tmp_dir.join("bad-walk.json");
+    std::fs::write(&bad_walk, r#"{"schema":"fart.walk-case/v0alpha1"}"#).unwrap();
+    assert_ne!(
+        run_cli(
+            &[
+                "evidence",
+                "capture",
+                bad_walk.to_str().unwrap(),
+                "--output",
+                tmp_dir.join("never.fartevidence").to_str().unwrap(),
+                "--format",
+                "json",
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+    let missing_field_scenarios = [
+        r#"{}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1"}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{}}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1"}]},"scope":{"id":"s0"},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"}}"#,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"earth.continuum.si","version":"v0alpha1","scope_id":"s0"}]},"scope":{"id":"s0"},"capability_requests":[{}]}"#,
+    ];
+    for (idx, body) in missing_field_scenarios.iter().enumerate() {
+        let p = tmp_dir.join(format!("miss-scen-{idx}.json"));
+        std::fs::write(&p, body).unwrap();
+        assert_eq!(
+            run_cli(
+                &[
+                    "scenario",
+                    "validate",
+                    p.to_str().unwrap(),
+                    "--format",
+                    "json"
+                ],
+                b""
+            )
+            .0,
+            1
+        );
+    }
+    let big_line = "x".repeat(70_000);
+    assert!(
+        sess.handle_line(&big_line)
+            .unwrap()
+            .unwrap()
+            .contains("line_too_long")
+    );
+    for w_err in [
+        r#"{"seq":1,"op":"cancel","target_seq":"bad"}"#,
+        r#"{"seq":1,"op":"eval_bench","area_mm2":"bad"}"#,
+        r#"{"seq":1,"op":"eval_bench","cd":"bad"}"#,
+        r#"{"seq":1,"op":"eval_bench","overpressure_pa":"bad"}"#,
+        r#"{"seq":1,"op":"eval_world","world_id":123}"#,
+        r#"{"seq":1,"op":"eval_world","world_id":"mars-jezero","volume_ml":999}"#,
+        r#"{"seq":1,"op":"calc_mach_area","area_ratio":-1.0,"gamma":1.4}"#,
+    ] {
+        let r = sess.handle_line(w_err).unwrap().unwrap();
+        assert!(
+            r.contains("\"error\""),
+            "expected error for {w_err}, got {r}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

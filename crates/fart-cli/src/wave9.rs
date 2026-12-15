@@ -312,7 +312,7 @@ pub(super) fn run_config_cmd(
 
 // Release sequence is independent of the pre-release spelling. Increment with
 // each distribution and match [workspace.metadata.release].sequence in Cargo.toml.
-const RELEASE_SEQUENCE: u64 = 9;
+const RELEASE_SEQUENCE: u64 = 10;
 // Minimum plausible UTC epoch (2025-12-01T00:00:00Z) to reject severe clock rollback.
 const BUILD_EPOCH_FLOOR: u64 = 1_764_547_200;
 

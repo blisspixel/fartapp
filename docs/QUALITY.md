@@ -244,7 +244,7 @@ matching text does not establish equivalent scope or promote a benchmark.
 
 ## Rust production gates
 
-The six-crate `v0.9.0-rc.9` Rust workspace (`fart-domain`, `fart-core`,
+The six-crate `v0.9.0-rc.10` Rust workspace (`fart-domain`, `fart-core`,
 `fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`) enforces formatting,
 warnings-denied Clippy and rustdoc, locked debug/release builds, strict C11
 compile checks of `native/kokkos/fart_field_cabi_ref.c`, tests on

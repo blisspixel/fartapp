@@ -495,3 +495,348 @@ fn round4_quantities_roots_and_fit_edge_case_regressions() {
     assert!(fit_tiny.train_rmse.is_finite());
     assert!((fit_tiny.parameters[1].value - 1.25).abs() < 0.02);
 }
+
+#[test]
+fn comprehensive_wave8_quantities_roots_and_fit_coverage() {
+    use fart_core::quantities::{Dimension, QuantityFrame};
+    use fart_core::roots::brent_dekker;
+
+    // 1. Dimension / QuantityFrame / Rational methods & parse_decimal_rational edge cases
+    assert_eq!(Dimension::DIMENSIONLESS.label(), "1");
+    assert_eq!(Dimension::PRESSURE.label(), "M L^-1 T^-2");
+    assert_eq!(Dimension::TEMPERATURE.label(), "Theta");
+    assert_eq!(Dimension::VOLUME.label(), "L^3");
+    assert_eq!(Dimension::AREA.label(), "L^2");
+    assert_eq!(Dimension::LENGTH.label(), "L");
+    assert_eq!(Dimension::MASS.label(), "M");
+    assert_eq!(Dimension::TIME.label(), "T");
+    assert_eq!(Dimension::VELOCITY.label(), "L T^-1");
+    assert_eq!(Dimension::MASS_FLOW.label(), "M T^-1");
+    assert_eq!(Dimension::FREQUENCY.label(), "T^-1");
+    assert_eq!(
+        Dimension {
+            mass: 2,
+            length: 0,
+            time: 0,
+            temp: 0
+        }
+        .label(),
+        "derived"
+    );
+
+    assert_eq!(QuantityFrame::Ratio.as_str(), "ratio");
+    assert_eq!(
+        QuantityFrame::AbsolutePressure.as_str(),
+        "absolute-pressure"
+    );
+    assert_eq!(QuantityFrame::GaugePressure.as_str(), "gauge-pressure");
+    assert_eq!(
+        QuantityFrame::PressureInterval.as_str(),
+        "pressure-interval"
+    );
+    assert_eq!(
+        QuantityFrame::AbsoluteTemperature.as_str(),
+        "absolute-temperature"
+    );
+    assert_eq!(
+        QuantityFrame::TemperatureInterval.as_str(),
+        "temperature-interval"
+    );
+
+    assert!(Rational::new(1, 0).is_none());
+    let r_neg = Rational::new(2, -4).unwrap();
+    assert_eq!(r_neg, Rational::new(-1, 2).unwrap());
+    assert_eq!(r_neg.format_exact(), "-1/2");
+    assert_eq!(Rational::from_int(7).format_exact(), "7");
+    let r_a = Rational::new(3, 4).unwrap();
+    let r_b = Rational::new(1, 2).unwrap();
+    assert_eq!(r_a.checked_add(r_b), Rational::new(5, 4));
+    assert_eq!(r_a.checked_sub(r_b), Rational::new(1, 4));
+    assert_eq!(r_a.checked_mul(r_b), Rational::new(3, 8));
+    assert_eq!(r_a.checked_div(r_b), Rational::new(3, 2));
+    assert!(r_a.checked_div(Rational::from_int(0)).is_none());
+    assert_eq!(parse_decimal_rational("+12.5"), Rational::new(25, 2));
+    assert_eq!(parse_decimal_rational("0.00"), Some(Rational::from_int(0)));
+    assert_eq!(
+        parse_decimal_rational("1e3"),
+        Some(Rational::from_int(1000))
+    );
+    assert_eq!(parse_decimal_rational("2.5e-2"), Rational::new(1, 40));
+    assert!(parse_decimal_rational("").is_none());
+    assert!(parse_decimal_rational("1.2.3").is_none());
+    assert!(parse_decimal_rational("1e99").is_none());
+    assert!(parse_decimal_rational("1e-99").is_none());
+
+    // 2. convert_quantity across frames, temperatures, gauge<->gauge, and error guards
+    let g2g = convert_quantity(10.0, Some("10"), Some(0.1), "psi_g", "Pa_g", None, None).unwrap();
+    assert!((g2g.output_value - 68_947.572_931_683_61).abs() < 1e-6);
+    let a2g = convert_quantity(
+        102_255.0,
+        Some("102255"),
+        Some(5.0),
+        "Pa",
+        "Pa_g",
+        Some(101_325.0),
+        Some(3.0),
+    )
+    .unwrap();
+    assert!((a2g.output_value - 930.0).abs() < 1e-12);
+    assert!(a2g.used_ambient_reference);
+    let k2c = convert_quantity(293.15, Some("293.15"), None, "K", "C", None, None).unwrap();
+    assert!((k2c.output_value - 20.0).abs() < 1e-12);
+    let f2c = convert_quantity(68.0, Some("68"), None, "F", "C", None, None).unwrap();
+    assert!((f2c.output_value - 20.0).abs() < 1e-12);
+    // Error paths
+    assert!(convert_quantity(f64::NAN, None, None, "Pa", "kPa", None, None).is_err());
+    assert!(convert_quantity(1.0, None, Some(-1.0), "Pa", "kPa", None, None).is_err());
+    assert!(convert_quantity(1.0, None, Some(f64::INFINITY), "Pa", "kPa", None, None).is_err());
+    assert!(convert_quantity(1.0, None, None, "bogus", "Pa", None, None).is_err());
+    assert!(convert_quantity(1.0, None, None, "Pa", "bogus", None, None).is_err());
+    assert!(
+        convert_quantity(100.0, None, None, "Pa_g", "Pa", Some(-10.0), None).is_err(),
+        "negative ambient_pa rejected"
+    );
+    assert!(
+        convert_quantity(100.0, None, None, "Pa_g", "Pa", Some(101_325.0), Some(-1.0)).is_err(),
+        "negative ambient_sigma rejected"
+    );
+    assert!(
+        convert_quantity(-200_000.0, None, None, "Pa_g", "Pa", Some(101_325.0), None).is_err(),
+        "sub-vacuum gauge+ambient rejected"
+    );
+
+    // 3. All GumExpression variants (Sum, Ratio, Product, PressureRatioFromGauge) + validation errors
+    let two = |a: f64, b: f64, u: &str| {
+        vec![
+            UncertainInput {
+                name: "x".into(),
+                value: a,
+                sigma: 0.1,
+                unit: u.into(),
+            },
+            UncertainInput {
+                name: "y".into(),
+                value: b,
+                sigma: 0.2,
+                unit: u.into(),
+            },
+        ]
+    };
+    let eye2 = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
+    let s_res = propagate_correlated_gum(GumExpression::Sum, &two(3.0, 4.0, "Pa"), &eye2).unwrap();
+    assert!((s_res.value - 7.0).abs() < 1e-12);
+    let r_res =
+        propagate_correlated_gum(GumExpression::Ratio, &two(6.0, 2.0, "Pa"), &eye2).unwrap();
+    assert!((r_res.value - 3.0).abs() < 1e-12);
+    let p_res =
+        propagate_correlated_gum(GumExpression::Product, &two(3.0, 4.0, "1"), &eye2).unwrap();
+    assert!((p_res.value - 12.0).abs() < 1e-12);
+    let pr_res = propagate_correlated_gum(
+        GumExpression::PressureRatioFromGauge,
+        &two(930.0, 101_325.0, "Pa"),
+        &eye2,
+    )
+    .unwrap();
+    assert!((pr_res.value - (102_255.0 / 101_325.0)).abs() < 1e-12);
+    // GUM validation errors
+    assert!(propagate_correlated_gum(GumExpression::Sum, &[], &[]).is_err());
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::Sum,
+            &[UncertainInput {
+                name: "x".into(),
+                value: 1.0,
+                sigma: -0.1,
+                unit: "1".into()
+            }],
+            &[vec![1.0]]
+        )
+        .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(GumExpression::Sum, &two(1.0, 2.0, "1"), &[vec![1.0]]).is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::Sum,
+            &two(1.0, 2.0, "1"),
+            &[vec![0.5, 0.0], vec![0.0, 1.0]]
+        )
+        .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::Sum,
+            &two(1.0, 2.0, "1"),
+            &[vec![1.0, 1.5], vec![1.5, 1.0]]
+        )
+        .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::Sum,
+            &two(1.0, 2.0, "1"),
+            &[vec![1.0, 0.2], vec![0.3, 1.0]]
+        )
+        .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::Difference,
+            &two(1.0, 2.0, "1")[..1],
+            &[vec![1.0]]
+        )
+        .is_err()
+    );
+    assert!(propagate_correlated_gum(GumExpression::Ratio, &two(1.0, 0.0, "1"), &eye2).is_err());
+    assert!(
+        propagate_correlated_gum(GumExpression::Ratio, &two(1.0, 2.0, "1")[..1], &[vec![1.0]])
+            .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(GumExpression::IdealGasMass, &two(1.0, 2.0, "1"), &eye2).is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::PressureRatioFromGauge,
+            &two(930.0, 0.0, "Pa"),
+            &eye2
+        )
+        .is_err()
+    );
+    assert!(
+        propagate_correlated_gum(
+            GumExpression::PressureRatioFromGauge,
+            &two(1.0, 2.0, "Pa")[..1],
+            &[vec![1.0]]
+        )
+        .is_err()
+    );
+
+    // 4. brent_dekker, solve_mach_area, and solve_feasible_interval_t99 across all BenchUnknowns
+    assert_eq!(RootClassification::Unique.as_str(), "unique");
+    assert_eq!(RootClassification::Multiple.as_str(), "multiple");
+    assert_eq!(
+        RootClassification::BoundaryCritical.as_str(),
+        "boundary-critical"
+    );
+    assert_eq!(RootClassification::Infeasible.as_str(), "infeasible");
+    assert!(brent_dekker(&|x| x, 1.0, 0.0, 1e-12, 50).is_err());
+    assert!(brent_dekker(&|x| x, 0.0, 1.0, -1.0, 50).is_err());
+    assert!(brent_dekker(&|x| x, 0.0, 1.0, 1e-12, 0).is_err());
+    assert!(brent_dekker(&|_| f64::NAN, 0.0, 1.0, 1e-12, 50).is_err());
+    assert!(brent_dekker(&|x| x * x + 1.0, 0.0, 1.0, 1e-12, 50).is_err());
+    assert_eq!(brent_dekker(&|x| x, 0.0, 1.0, 1e-12, 50).unwrap().0, 0.0);
+    assert_eq!(
+        brent_dekker(&|x| x - 1.0, 0.0, 1.0, 1e-12, 50).unwrap().0,
+        1.0
+    );
+    assert!(brent_dekker(&|x| x.powi(5) - 0.5, 0.0, 1.0, 1e-14, 1).is_err());
+
+    assert!(solve_mach_area(f64::NAN, 1.4).is_err());
+    assert!(solve_mach_area(2.0, 1.0).is_err());
+    assert!(solve_mach_area(0.0, 1.4).is_err());
+    assert!(solve_mach_area(1e9, 1.4).is_err());
+
+    let t_nom = eval_bench_t99_s(100.0, 1.0, 0.80, 930.0).unwrap();
+    for (unk, lo, hi) in [
+        (BenchUnknown::VolumeMl, 50.0, 200.0),
+        (BenchUnknown::Cd, 0.6, 0.9),
+        (BenchUnknown::OverpressurePa, 350.0, 4200.0),
+    ] {
+        let enc = solve_feasible_interval_t99(t_nom, 0.002, unk, [100.0, 1.0, 0.80, 930.0], lo, hi)
+            .unwrap();
+        assert_eq!(enc.classification, RootClassification::Unique);
+        assert!(enc.feasible_interval.is_some());
+    }
+    // Increasing-unknown (VolumeMl) clipped at upper boundary
+    let t_vol_hi = eval_bench_t99_s(200.0, 1.0, 0.80, 930.0).unwrap();
+    let enc_vol_hi = solve_feasible_interval_t99(
+        t_vol_hi - 0.001,
+        0.005,
+        BenchUnknown::VolumeMl,
+        [100.0, 1.0, 0.80, 930.0],
+        50.0,
+        200.0,
+    )
+    .unwrap();
+    assert!(enc_vol_hi.clipped_upper);
+    // Invalid interval inputs
+    assert!(
+        solve_feasible_interval_t99(
+            -1.0,
+            0.001,
+            BenchUnknown::VolumeMl,
+            [100.0, 1.0, 0.8, 930.0],
+            50.0,
+            200.0
+        )
+        .is_err()
+    );
+    assert!(
+        solve_feasible_interval_t99(
+            0.05,
+            -0.001,
+            BenchUnknown::VolumeMl,
+            [100.0, 1.0, 0.8, 930.0],
+            50.0,
+            200.0
+        )
+        .is_err()
+    );
+    assert!(
+        solve_feasible_interval_t99(
+            0.05,
+            0.001,
+            BenchUnknown::VolumeMl,
+            [100.0, 1.0, 0.8, 930.0],
+            200.0,
+            50.0
+        )
+        .is_err()
+    );
+    assert!(eval_bench_t99_s(-10.0, 1.0, 0.8, 930.0).is_err());
+
+    // 5. TraceObservable::MassFlowKgPerS + fit validation error paths
+    assert_eq!(
+        TraceObservable::GaugePressurePa.as_str(),
+        "gauge_pressure_pa"
+    );
+    assert_eq!(TraceObservable::MassFlowKgPerS.as_str(), "mass_flow_kg_s");
+    assert_eq!(TraceObservable::GaugePressurePa.unit(), "Pa_g");
+    assert_eq!(TraceObservable::MassFlowKgPerS.unit(), "kg/s");
+    let times: Vec<f64> = (0..8).map(|i| 0.002 + (i as f64) * 0.003).collect();
+    let mdot = evaluate_blowdown_trace(
+        [100.0, 1.1, 0.8, 1200.0],
+        TraceObservable::MassFlowKgPerS,
+        &times,
+    )
+    .unwrap();
+    let mf_obs: Vec<TraceObservation> = times
+        .iter()
+        .zip(mdot.iter())
+        .map(|(&t, &y)| TraceObservation {
+            time_s: t,
+            value: y,
+            sigma: 1e-6,
+        })
+        .collect();
+    let mf_cfg = TraceFitConfig {
+        observable: TraceObservable::MassFlowKgPerS,
+        initial_guess: [100.0, 0.95, 0.8, 1100.0],
+        free_mask: [false, true, false, true],
+        max_iterations: 20,
+        rank_tol: 1e-4,
+    };
+    let mf_fit = fit_blowdown_trace(&mf_cfg, &mf_obs, &[]).unwrap();
+    assert!((mf_fit.parameters[1].value - 1.1).abs() < 0.05);
+    assert!(fit_blowdown_trace(&TraceFitConfig::default(), &mf_obs[..1], &[]).is_err());
+    let no_free = TraceFitConfig {
+        free_mask: [false; 4],
+        ..TraceFitConfig::default()
+    };
+    assert!(fit_blowdown_trace(&no_free, &mf_obs, &[]).is_err());
+    let mut bad_obs = mf_obs.clone();
+    bad_obs[0].sigma = 0.0;
+    assert!(fit_blowdown_trace(&mf_cfg, &bad_obs, &[]).is_err());
+}

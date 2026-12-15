@@ -20,7 +20,7 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.9`)
+## Current delivery status (`v0.9.0-rc.10`)
 
 The [Designer](docs/DESIGNER.md) adds 972 Rust valve runs, RK4 mechanical energy ledgers, damped coupled modes, aeroacoustic decomposition, a summit challenge and optional agent-generated sound and movies.
 The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units, optional `--uncertainty` feasible intervals, and forward verification.
