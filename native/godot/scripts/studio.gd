@@ -1048,7 +1048,7 @@ func _lab_research() -> void:
 	var ref_cd_a := float(reference.area_mm2) * float(reference.cd)
 	var res_kg := float(current.get("mass_residual_kg", 0.0))
 	var err_s := float(current.get("elapsed_error_estimate_s", 0.0))
-	_text(374, 228, "Solver: adaptive 7/15 Gauss-Kronrod (DQK15, rtol = 1e-8)   ·   Mass residual: %.2e kg   ·   Err est: %.2e s" % [res_kg, err_s], 13, muted)
+	_text(374, 228, "Solver: adaptive 7/15 Gauss-Kronrod (DQK15, rtol = 1e-8)   ·   Mass residual: %s kg   ·   Err est: %s s" % [String.num_scientific(res_kg), String.num_scientific(err_s)], 13, muted)
 	_text(374, 254, "Identifiable conductance Cd·A: %.4f mm² (Pin: %.4f mm²)   ·   Δt99: %+.4f ms   ·   Cursor: %.2f ms" % [cd_a, ref_cd_a, (float(current.t99_s) - float(reference.t99_s)) * 1000.0, phase * duration * 1000.0], 13, ink)
 	_text(374, 280, "Current SHA-256:  %s" % str(current.record_sha256), 12, muted)
 	_text(374, 302, "Pinned  SHA-256:  %s" % str(reference.record_sha256), 12, muted)
