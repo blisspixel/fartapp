@@ -2,12 +2,15 @@
 //! (`fart worker`) for headless research clients, latency benchmarks, and
 //! live Godot desktop off-grid integration.
 //!
-//! Pure stdlib + serde_json, zero network, zero filesystem mutation,
-//! `#![forbid(unsafe_code)]`.
+//! Pure stdlib + serde_json + strict JSON grammar (`crate::json::document`),
+//! zero network, zero filesystem mutation, `#![forbid(unsafe_code)]`.
 
 use crate::bench::{BenchRequest, capture_cancellable};
 use crate::calc::calc_mach_area_json;
-use crate::profiles::{evaluate_world_puff, find_world_profile, has_unsafe_text_char};
+use crate::json::{Limits, document};
+use crate::profiles::{
+    evaluate_world_puff, find_world_profile, has_unsafe_text_char, sanitize_token,
+};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
@@ -81,35 +84,64 @@ impl WorkerSession {
         Self::default()
     }
 
-    /// Number of requests processed so far.
+    /// Number of requests/frames processed so far.
     pub fn processed_count(&self) -> usize {
         self.processed
     }
 
-    /// Process one bounded JSON line and return a compact single-line JSON response.
-    /// Returns `Ok(None)` when the client explicitly sends `{"op":"shutdown"}`.
-    pub fn handle_line(&mut self, line: &str) -> Result<Option<String>, String> {
-        if line.len() > MAX_WORKER_LINE_BYTES {
-            return Ok(Some(error_response(
-                0,
-                "invalid_request",
-                "request line exceeds 64 KiB limit",
-                Vec::new(),
-            )));
+    /// Account for a rejected transport frame (e.g. invalid UTF-8) against the session request budget.
+    pub fn record_rejected_frame(&mut self) -> Result<(), String> {
+        if self.processed >= MAX_WORKER_REQUESTS {
+            return Err("worker session request limit (4096) exceeded".to_owned());
         }
+        self.processed += 1;
+        Ok(())
+    }
+
+    /// Process one bounded JSON line without an enclosure renderer hook.
+    pub fn handle_line(&mut self, line: &str) -> Result<Option<String>, String> {
+        self.handle_line_with(line, |_| {
+            Err("enclosure_frame renderer is not attached to this worker instance".to_owned())
+        })
+    }
+
+    /// Process one bounded JSON line using strict JSON parsing, enforcing session
+    /// budgets, schema/type/unknown-key validation, and centralized cancellation
+    /// across ALL operations (including `enclosure_frame` via `render_enclosure`).
+    /// Returns `Ok(None)` when the client explicitly sends `{"op":"shutdown"}`.
+    pub fn handle_line_with<F>(
+        &mut self,
+        line: &str,
+        render_enclosure: F,
+    ) -> Result<Option<String>, String>
+    where
+        F: FnOnce(&str) -> Result<String, String>,
+    {
         if self.processed >= MAX_WORKER_REQUESTS {
             return Err("worker session request limit (4096) exceeded".to_owned());
         }
         self.processed += 1;
         let started = Instant::now();
 
-        let doc: Value = match serde_json::from_str(line) {
+        if line.len() > MAX_WORKER_LINE_BYTES {
+            return Ok(Some(error_response(
+                0,
+                "line_too_long",
+                "request line exceeds 64 KiB limit",
+                Vec::new(),
+            )));
+        }
+
+        let doc: Value = match document(line.as_bytes(), Limits::COMMAND) {
             Ok(v) => v,
-            Err(e) => {
+            Err(d) => {
                 return Ok(Some(error_response(
                     0,
                     "invalid_json",
-                    &format!("malformed JSON request: {e}"),
+                    &format!(
+                        "malformed or non-strict JSON request: {} at {}",
+                        d.reason_code, d.path
+                    ),
                     Vec::new(),
                 )));
             }
@@ -123,16 +155,33 @@ impl WorkerSession {
             )));
         };
 
-        let seq = obj.get("seq").and_then(Value::as_u64).unwrap_or(0);
-        if let Some(schema) = obj.get("schema").and_then(Value::as_str)
-            && schema != WORKER_REQUEST_SCHEMA
-        {
-            return Ok(Some(error_response(
-                seq,
-                "unsupported_schema",
-                &format!("expected schema '{WORKER_REQUEST_SCHEMA}'"),
-                Vec::new(),
-            )));
+        let seq = match obj.get("seq") {
+            None => 0,
+            Some(v) => match v.as_u64() {
+                Some(n) => n,
+                None => {
+                    return Ok(Some(error_response(
+                        0,
+                        "invalid_input",
+                        "'seq' must be a non-negative integer",
+                        Vec::new(),
+                    )));
+                }
+            },
+        };
+
+        if let Some(schema_val) = obj.get("schema") {
+            match schema_val.as_str() {
+                Some(s) if s == WORKER_REQUEST_SCHEMA => {}
+                _ => {
+                    return Ok(Some(error_response(
+                        seq,
+                        "unsupported_schema",
+                        &format!("expected string schema '{WORKER_REQUEST_SCHEMA}'"),
+                        Vec::new(),
+                    )));
+                }
+            }
         }
 
         let Some(op) = obj.get("op").and_then(Value::as_str) else {
@@ -153,28 +202,77 @@ impl WorkerSession {
         }
 
         match op {
-            "shutdown" => Ok(None),
-            "ping" => Ok(Some(
-                json!({
-                    "schema": WORKER_RESPONSE_SCHEMA,
-                    "seq": seq,
-                    "op": "ping",
-                    "status": "ok",
-                    "elapsed_us": started.elapsed().as_micros() as u64,
-                    "result": {
-                        "protocol": WORKER_REQUEST_SCHEMA,
-                        "max_line_bytes": MAX_WORKER_LINE_BYTES,
-                        "max_requests": MAX_WORKER_REQUESTS,
-                        "operations": ["ping", "eval_bench", "eval_world", "calc_mach_area", "cancel", "shutdown"]
-                    }
-                })
-                .to_string(),
-            )),
-            "cancel" => {
-                let target_seq = obj.get("target_seq").and_then(Value::as_u64).unwrap_or(seq);
-                if self.cancelled_ids.len() < MAX_CANCEL_SET {
-                    self.cancelled_ids.insert(target_seq);
+            "shutdown" => {
+                if let Some(bad) = check_keys(obj, &["schema", "seq", "op"]) {
+                    return Ok(Some(error_response(
+                        seq,
+                        "unknown_field",
+                        &format!("unknown field '{}' for shutdown", sanitize_token(bad)),
+                        Vec::new(),
+                    )));
                 }
+                Ok(None)
+            }
+            "ping" => {
+                if let Some(bad) = check_keys(obj, &["schema", "seq", "op"]) {
+                    return Ok(Some(error_response(
+                        seq,
+                        "unknown_field",
+                        &format!("unknown field '{}' for ping", sanitize_token(bad)),
+                        Vec::new(),
+                    )));
+                }
+                Ok(Some(
+                    json!({
+                        "schema": WORKER_RESPONSE_SCHEMA,
+                        "seq": seq,
+                        "op": "ping",
+                        "status": "ok",
+                        "elapsed_us": started.elapsed().as_micros() as u64,
+                        "result": {
+                            "protocol": WORKER_REQUEST_SCHEMA,
+                            "max_line_bytes": MAX_WORKER_LINE_BYTES,
+                            "max_requests": MAX_WORKER_REQUESTS,
+                            "operations": ["ping", "eval_bench", "eval_world", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
+                        }
+                    })
+                    .to_string(),
+                ))
+            }
+            "cancel" => {
+                if let Some(bad) = check_keys(obj, &["schema", "seq", "op", "target_seq"]) {
+                    return Ok(Some(error_response(
+                        seq,
+                        "unknown_field",
+                        &format!("unknown field '{}' for cancel", sanitize_token(bad)),
+                        Vec::new(),
+                    )));
+                }
+                let target_seq = match obj.get("target_seq") {
+                    None => seq,
+                    Some(v) => match v.as_u64() {
+                        Some(n) => n,
+                        None => {
+                            return Ok(Some(error_response(
+                                seq,
+                                "invalid_input",
+                                "'target_seq' must be a non-negative integer",
+                                Vec::new(),
+                            )));
+                        }
+                    },
+                };
+                if !self.cancelled_ids.contains(&target_seq)
+                    && self.cancelled_ids.len() >= MAX_CANCEL_SET
+                {
+                    return Ok(Some(error_response(
+                        seq,
+                        "cancel_budget_exceeded",
+                        "maximum pending cancel entries (4096) reached",
+                        Vec::new(),
+                    )));
+                }
+                self.cancelled_ids.insert(target_seq);
                 Ok(Some(
                     json!({
                         "schema": WORKER_RESPONSE_SCHEMA,
@@ -187,13 +285,31 @@ impl WorkerSession {
                     .to_string(),
                 ))
             }
-            "eval_bench" => Ok(Some(self.handle_eval_bench(seq, obj, started))),
-            "eval_world" => Ok(Some(self.handle_eval_world(seq, obj, started))),
-            "calc_mach_area" => Ok(Some(self.handle_calc_mach_area(seq, obj, started))),
+            "eval_bench" | "eval_world" | "calc_mach_area" | "enclosure_frame" => {
+                if self.cancelled_ids.remove(&seq) {
+                    return Ok(Some(
+                        json!({
+                            "schema": WORKER_RESPONSE_SCHEMA,
+                            "seq": seq,
+                            "op": op,
+                            "status": "cancelled",
+                            "elapsed_us": started.elapsed().as_micros() as u64
+                        })
+                        .to_string(),
+                    ));
+                }
+                let resp = match op {
+                    "eval_bench" => self.handle_eval_bench(seq, obj, started),
+                    "eval_world" => self.handle_eval_world(seq, obj, started),
+                    "calc_mach_area" => self.handle_calc_mach_area(seq, obj, started),
+                    _ => self.handle_enclosure_frame(seq, obj, started, render_enclosure),
+                };
+                Ok(Some(resp))
+            }
             _ => Ok(Some(error_response(
                 seq,
                 "unknown_op",
-                &format!("unknown worker op '{op}'"),
+                &format!("unknown worker op '{}'", sanitize_token(op)),
                 Vec::new(),
             ))),
         }
@@ -205,16 +321,40 @@ impl WorkerSession {
         obj: &serde_json::Map<String, Value>,
         started: Instant,
     ) -> String {
-        if self.cancelled_ids.contains(&seq) {
-            return json!({
-                "schema": WORKER_RESPONSE_SCHEMA,
-                "seq": seq,
-                "op": "eval_bench",
-                "status": "cancelled",
-                "elapsed_us": started.elapsed().as_micros() as u64
-            })
-            .to_string();
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "volume_ml",
+                "area_mm2",
+                "cd",
+                "overpressure_pa",
+                "include_spectrum",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_bench", sanitize_token(bad)),
+                Vec::new(),
+            );
         }
+        let include_spectrum = match obj.get("include_spectrum") {
+            None => false,
+            Some(v) => match v.as_bool() {
+                Some(b) => b,
+                None => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'include_spectrum' must be a boolean",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
         let mut issues = Vec::new();
         let read_num = |key: &'static str, issues: &mut Vec<FieldValidationIssue>| -> Option<f64> {
             match obj.get(key) {
@@ -261,15 +401,10 @@ impl WorkerSession {
             cd,
             overpressure_pa,
         };
-        let cancel = AtomicBool::new(self.cancelled_ids.contains(&seq));
+        let cancel = AtomicBool::new(false);
         match capture_cancellable(&req, Some(&cancel)) {
             Ok(cap) => match serde_json::from_str::<Value>(&cap.report) {
                 Ok(mut doc) => {
-                    // Omit heavy 6144-byte spectrum array over JSON-lines unless explicitly requested.
-                    let include_spectrum = obj
-                        .get("include_spectrum")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false);
                     if !include_spectrum && let Some(m) = doc.as_object_mut() {
                         m.remove("spectrum_dbfs_plus_80");
                     }
@@ -285,7 +420,7 @@ impl WorkerSession {
                 }
                 Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
             },
-            Err(e) => error_response(seq, "solver_error", &e, Vec::new()),
+            Err(e) => error_response(seq, "solver_error", &sanitize_token(&e), Vec::new()),
         }
     }
 
@@ -295,6 +430,26 @@ impl WorkerSession {
         obj: &serde_json::Map<String, Value>,
         started: Instant,
     ) -> String {
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "world_id",
+                "volume_ml",
+                "area_mm2",
+                "cd",
+                "overpressure_pa",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_world", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
         let Some(world_id) = obj.get("world_id").and_then(Value::as_str) else {
             return error_response(
                 seq,
@@ -310,20 +465,30 @@ impl WorkerSession {
             return error_response(
                 seq,
                 "unknown_world",
-                &format!("unknown world profile '{world_id}'"),
+                &format!("unknown world profile '{}'", sanitize_token(world_id)),
                 Vec::new(),
             );
         };
-        let v = obj
-            .get("volume_ml")
-            .and_then(Value::as_f64)
-            .unwrap_or(100.0);
-        let a = obj.get("area_mm2").and_then(Value::as_f64).unwrap_or(1.0);
-        let cd = obj.get("cd").and_then(Value::as_f64).unwrap_or(0.80);
-        let pa = obj
-            .get("overpressure_pa")
-            .and_then(Value::as_f64)
-            .unwrap_or(930.0);
+        let opt_num = |key: &str, default: f64| -> Result<f64, String> {
+            match obj.get(key) {
+                None => Ok(default),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|x| x.is_finite())
+                    .ok_or_else(|| format!("'{key}' must be a finite number")),
+            }
+        };
+        let (v, a, cd, pa) = match (
+            opt_num("volume_ml", 100.0),
+            opt_num("area_mm2", 1.0),
+            opt_num("cd", 0.80),
+            opt_num("overpressure_pa", 930.0),
+        ) {
+            (Ok(v), Ok(a), Ok(cd), Ok(pa)) => (v, a, cd, pa),
+            (Err(e), _, _, _) | (_, Err(e), _, _) | (_, _, Err(e), _) | (_, _, _, Err(e)) => {
+                return error_response(seq, "invalid_input", &e, Vec::new());
+            }
+        };
         match evaluate_world_puff(&world, v, a, cd, pa) {
             Ok(raw) => match serde_json::from_str::<Value>(&raw) {
                 Ok(parsed) => json!({
@@ -337,7 +502,7 @@ impl WorkerSession {
                 .to_string(),
                 Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
             },
-            Err(e) => error_response(seq, "solver_error", &e, Vec::new()),
+            Err(e) => error_response(seq, "solver_error", &sanitize_token(&e), Vec::new()),
         }
     }
 
@@ -347,15 +512,40 @@ impl WorkerSession {
         obj: &serde_json::Map<String, Value>,
         started: Instant,
     ) -> String {
-        let Some(area_ratio) = obj.get("area_ratio").and_then(Value::as_f64) else {
+        if let Some(bad) = check_keys(obj, &["schema", "seq", "op", "area_ratio", "gamma"]) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for calc_mach_area", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
+        let Some(area_ratio) = obj
+            .get("area_ratio")
+            .and_then(Value::as_f64)
+            .filter(|x| x.is_finite())
+        else {
             return error_response(
                 seq,
                 "invalid_input",
-                "missing numeric field 'area_ratio'",
+                "missing finite numeric field 'area_ratio'",
                 Vec::new(),
             );
         };
-        let gamma = obj.get("gamma").and_then(Value::as_f64).unwrap_or(1.4);
+        let gamma = match obj.get("gamma") {
+            None => 1.4,
+            Some(v) => match v.as_f64().filter(|x| x.is_finite()) {
+                Some(g) => g,
+                None => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'gamma' must be a finite number",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
         match calc_mach_area_json(area_ratio, gamma) {
             Ok(raw) => match serde_json::from_str::<Value>(&raw) {
                 Ok(parsed) => json!({
@@ -369,9 +559,67 @@ impl WorkerSession {
                 .to_string(),
                 Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
             },
-            Err(e) => error_response(seq, "invalid_input", &e, Vec::new()),
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
         }
     }
+
+    fn handle_enclosure_frame<F>(
+        &self,
+        seq: u64,
+        obj: &serde_json::Map<String, Value>,
+        started: Instant,
+        render_enclosure: F,
+    ) -> String
+    where
+        F: FnOnce(&str) -> Result<String, String>,
+    {
+        if let Some(bad) = check_keys(obj, &["schema", "seq", "op", "mode"]) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!(
+                    "unknown field '{}' for enclosure_frame",
+                    sanitize_token(bad)
+                ),
+                Vec::new(),
+            );
+        }
+        let mode = match obj.get("mode") {
+            None => "reference",
+            Some(v) => match v.as_str() {
+                Some(s) if s.len() <= 32 && !s.chars().any(has_unsafe_text_char) => s,
+                _ => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'mode' must be a safe string",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
+        match render_enclosure(mode) {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "enclosure_frame",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": parsed
+                })
+                .to_string(),
+                Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
+            },
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
+        }
+    }
+}
+
+fn check_keys<'a>(obj: &'a serde_json::Map<String, Value>, allowed: &[&str]) -> Option<&'a str> {
+    obj.keys()
+        .find(|k| !allowed.contains(&k.as_str()))
+        .map(String::as_str)
 }
 
 fn error_response(

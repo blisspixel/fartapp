@@ -535,7 +535,7 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
                 }
             }
             body.push_str(
-                ".SH EXIT STATUS\n.TP\n.B 0\nCompleted or verified.\n.TP\n.B 1\nUsage error, refusal, or verification failure.\n.TP\n.B 2\nCommand lives in the Go reference oracle CLI (fartapp).\n",
+                ".SH EXIT STATUS\n.TP\n.B 0\nCompleted or verified.\n.TP\n.B 1\nUsage error, refusal, or verification failure.\n",
             );
             Ok(body)
         }

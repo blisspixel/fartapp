@@ -1323,7 +1323,8 @@ pub(crate) fn has_unsafe_text_char(c: char) -> bool {
     c.is_control() || is_bidi_control(c)
 }
 
-pub(crate) fn sanitize_token(raw: &str) -> String {
+/// Strips control and bidirectional override characters from an untrusted token and truncates to 128 chars.
+pub fn sanitize_token(raw: &str) -> String {
     raw.chars()
         .filter(|&c| !has_unsafe_text_char(c))
         .take(128)

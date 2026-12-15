@@ -58,8 +58,11 @@ pub fn brent_dekker<F: Fn(f64) -> f64>(
     tol: f64,
     max_iter: usize,
 ) -> Result<(f64, f64, f64, usize), String> {
-    if !a.is_finite() || !b.is_finite() || a >= b {
-        return Err("brent_dekker requires finite bracket a < b".to_owned());
+    if !a.is_finite() || !b.is_finite() || a >= b || !tol.is_finite() || tol < 0.0 || max_iter == 0
+    {
+        return Err(
+            "brent_dekker requires finite bracket a < b, finite tol >= 0, max_iter > 0".to_owned(),
+        );
     }
     let mut fa = f(a);
     let mut fb = f(b);
@@ -144,7 +147,23 @@ pub fn brent_dekker<F: Fn(f64) -> f64>(
             return Err("function returned non-finite value during Brent iteration".to_owned());
         }
     }
-    Ok((b, fb, (c - b).abs(), max_iter))
+    Err("brent_dekker did not converge within max_iter".to_owned())
+}
+
+/// Log-area-ratio `ln(A/A*(exp(u), gamma))` evaluated stably for all real `u = ln(Ma)`.
+fn ln_isentropic_area_ratio_u(u: f64, gamma: f64) -> f64 {
+    let gp1 = gamma + 1.0;
+    let gm1 = gamma - 1.0;
+    // ln(1 + 0.5*(gamma-1)*exp(2u)): avoid overflow for large u via log-sum-exp trick.
+    let two_u = 2.0 * u;
+    let log_half_gm1 = (0.5 * gm1).ln();
+    let x = log_half_gm1 + two_u;
+    let ln_bracket = if x > 36.0 {
+        x + (-x).exp().ln_1p()
+    } else {
+        x.exp().ln_1p()
+    };
+    -u + (gp1 / (2.0 * gm1)) * ((2.0 / gp1).ln() + ln_bracket)
 }
 
 /// Exact isentropic area-Mach relation `A / A*(Ma, gamma)`.
@@ -244,24 +263,34 @@ pub fn solve_mach_area(area_ratio: f64, gamma: f64) -> Result<MachAreaSolution, 
         });
     }
 
-    let residual_fn = |m: f64| isentropic_area_ratio(m, gamma) - area_ratio;
+    let ln_target = area_ratio.ln();
+    let g_u = |u: f64| ln_isentropic_area_ratio_u(u, gamma) - ln_target;
 
-    // Bracket subsonic root in (0, 1): as m -> 0+, A/A* -> +inf.
-    let mut sub_lo = 1e-12_f64;
-    while residual_fn(sub_lo) <= 0.0 && sub_lo > 1e-100 {
-        sub_lo *= 0.1;
+    // Bracket subsonic branch u in (-inf, 0): as u -> -inf, ln(A/A*) ~ -u -> +inf.
+    let mut u_sub_lo = -1.0_f64;
+    while g_u(u_sub_lo) <= 0.0 && u_sub_lo > -100.0 {
+        u_sub_lo *= 2.0;
     }
-    let (m_sub, r_sub, w_sub, it_sub) = brent_dekker(&residual_fn, sub_lo, 1.0, 1e-13, 128)?;
+    if g_u(u_sub_lo) <= 0.0 {
+        return Err("failed to bracket subsonic branch".to_owned());
+    }
+    let (u_sub, _, w_u_sub, it_sub) = brent_dekker(&g_u, u_sub_lo, 0.0, 1e-14, 128)?;
+    let m_sub = u_sub.exp();
+    let r_sub = isentropic_area_ratio(m_sub, gamma) - area_ratio;
+    let w_sub = m_sub * w_u_sub;
 
-    // Bracket supersonic root in (1, hi): as m -> +inf, A/A* -> +inf monotonically.
-    let mut sup_hi = 2.0_f64;
-    while residual_fn(sup_hi) <= 0.0 && sup_hi < 1e6 {
-        sup_hi *= 2.0;
+    // Bracket supersonic branch u in (0, +inf): as u -> +inf, ln(A/A*) ~ (2/(gamma-1))*u -> +inf.
+    let mut u_sup_hi = 1.0_f64;
+    while g_u(u_sup_hi) <= 0.0 && u_sup_hi < 120.0 {
+        u_sup_hi *= 2.0;
     }
-    if residual_fn(sup_hi) <= 0.0 {
-        return Err("failed to bracket supersonic branch within Ma <= 1e6".to_owned());
+    if g_u(u_sup_hi) <= 0.0 {
+        return Err("failed to bracket supersonic branch".to_owned());
     }
-    let (m_sup, r_sup, w_sup, it_sup) = brent_dekker(&residual_fn, 1.0, sup_hi, 1e-13, 128)?;
+    let (u_sup, _, w_u_sup, it_sup) = brent_dekker(&g_u, 0.0, u_sup_hi, 1e-14, 128)?;
+    let m_sup = u_sup.exp();
+    let r_sup = isentropic_area_ratio(m_sup, gamma) - area_ratio;
+    let w_sup = m_sup * w_u_sup;
 
     Ok(MachAreaSolution {
         area_ratio,
@@ -404,6 +433,7 @@ pub fn solve_feasible_interval_t99(
 ) -> Result<FeasibleIntervalResult, String> {
     if !target_t99_s.is_finite()
         || target_t99_s <= 0.0
+        || target_t99_s > 600.0
         || !half_width_s.is_finite()
         || half_width_s < 0.0
         || !domain_lo.is_finite()
@@ -412,9 +442,31 @@ pub fn solve_feasible_interval_t99(
         || domain_lo >= domain_hi
     {
         return Err(
-            "target_t99_s > 0, half_width_s >= 0, and 0 < domain_lo < domain_hi are required"
+            "target_t99_s in (0, 600], half_width_s >= 0, and 0 < domain_lo < domain_hi are required"
                 .to_owned(),
         );
+    }
+    let physical_bounds: [(f64, f64); 4] =
+        [(10.0, 2000.0), (0.05, 50.0), (0.10, 1.0), (50.0, 50_000.0)];
+    let unknown_idx = match unknown {
+        BenchUnknown::VolumeMl => 0,
+        BenchUnknown::AreaMm2 => 1,
+        BenchUnknown::Cd => 2,
+        BenchUnknown::OverpressurePa => 3,
+    };
+    for (i, &(lo, hi)) in physical_bounds.iter().enumerate() {
+        if i != unknown_idx && (!fixed[i].is_finite() || fixed[i] < lo || fixed[i] > hi) {
+            return Err(format!(
+                "fixed parameter [{i}] outside physical bounds [{lo}, {hi}]"
+            ));
+        }
+    }
+    let (p_lo, p_hi) = physical_bounds[unknown_idx];
+    if domain_lo < p_lo || domain_hi > p_hi {
+        return Err(format!(
+            "search domain [{domain_lo}, {domain_hi}] exceeds physical bounds [{p_lo}, {p_hi}] for {}",
+            unknown.as_str()
+        ));
     }
     let eval_at = |x: f64| -> Result<f64, String> {
         let mut p = fixed;
@@ -481,7 +533,7 @@ pub fn solve_feasible_interval_t99(
         Some(x) => (x, false),
         None => (if increasing { domain_hi } else { domain_lo }, true),
     };
-    let (x_min, x_max, clipped_lower, clipped_upper) = if x_a <= x_b {
+    let (x_min, x_max, clipped_lower, clipped_upper) = if increasing {
         (x_a, x_b, clip_a, clip_b)
     } else {
         (x_b, x_a, clip_b, clip_a)

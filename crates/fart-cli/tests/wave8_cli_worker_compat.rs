@@ -471,3 +471,298 @@ fn stage2_go_compat_commands_and_optional_go_oracle_parity() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn round4_worker_security_evidence_tamper_and_cli_parsing_regressions() {
+    let root = repo_root();
+
+    // 1. Worker strict JSON: duplicate keys, unknown keys, wrong-typed params, enclosure_frame
+    //    cancellation & invalid mode, and no substring hijacking on "enclosure_frame".
+    let script = concat!(
+        r#"{"schema":"fart.worker-request/v1","seq":1,"op":"ping","op":"ping"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":2,"op":"ping","sneaky":1}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":3,"op":"calc_mach_area","area_ratio":2.0,"gamma":"1.4"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":4,"op":"eval_world","world_id":"enclosure_frame"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":5,"op":"enclosure_frame","mode":"bogus-mode"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":6,"op":"cancel","target_seq":7}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":7,"op":"enclosure_frame","mode":"reference"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":8,"op":"ping"}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":9,"op":"shutdown"}"#,
+        "\n",
+    );
+    let (code, stdout, stderr) = run_cli(&["worker"], script.as_bytes());
+    assert_eq!(code, 0, "{stderr}");
+    let lines: Vec<Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 8);
+    // Duplicate key rejected
+    assert_eq!(lines[0]["status"], "error");
+    assert_eq!(lines[0]["error"]["code"], "invalid_json");
+    // Unknown key rejected
+    assert_eq!(lines[1]["status"], "error");
+    assert_eq!(lines[1]["error"]["code"], "unknown_field");
+    // Wrong-typed gamma ("1.4") rejected instead of defaulting
+    assert_eq!(lines[2]["status"], "error");
+    assert_eq!(lines[2]["error"]["code"], "invalid_input");
+    // world_id="enclosure_frame" routed to eval_world (NOT hijacked by enclosure_frame!)
+    assert_eq!(lines[3]["status"], "error");
+    assert_eq!(lines[3]["error"]["code"], "unknown_world");
+    // Invalid enclosure mode returns invalid_input (NOT unknown_op)
+    assert_eq!(lines[4]["status"], "error");
+    assert_eq!(lines[4]["error"]["code"], "invalid_input");
+    assert!(
+        lines[4]["error"]["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("enclosure mode"),
+        "expected enclosure mode diagnostic, got: {}",
+        lines[4]
+    );
+    // Cooperative cancellation honored on enclosure_frame
+    assert_eq!(lines[5]["status"], "cancelled");
+    assert_eq!(lines[6]["status"], "cancelled");
+    assert_eq!(lines[6]["seq"], 7);
+    // Ping advertises enclosure_frame
+    assert_eq!(lines[7]["status"], "ok");
+    let ops = lines[7]["result"]["operations"].as_array().unwrap();
+    assert!(ops.iter().any(|v| v.as_str() == Some("enclosure_frame")));
+
+    // 2. Worker fails closed (non-zero exit) on overlong line (> 64 KiB)
+    let mut overlong =
+        String::from(r#"{"schema":"fart.worker-request/v1","seq":1,"op":"ping","pad":""#);
+    overlong.push_str(&"a".repeat(70_000));
+    overlong.push_str("\"}\n");
+    let (code_big, stdout_big, _) = run_cli(&["worker"], overlong.as_bytes());
+    assert_ne!(code_big, 0);
+    let big_resp: Value = serde_json::from_str(stdout_big.lines().next().unwrap()).unwrap();
+    assert_eq!(big_resp["error"]["code"], "line_too_long");
+
+    // 3. CSV BOM accepted; duplicate headers & ragged rows rejected in calc fit
+    let bom_csv = "\u{feff}time_s,value,sigma\n0.002,855,2\n0.006,735,2\n0.010,625,2\n0.015,505,2\n0.020,415,2\n";
+    let (c_bom, _, e_bom) = run_cli(
+        &[
+            "calc",
+            "fit",
+            "-",
+            "--free",
+            "area,pressure",
+            "--guess",
+            "100,1.0,0.8,930",
+        ],
+        bom_csv.as_bytes(),
+    );
+    assert_eq!(c_bom, 0, "{e_bom}");
+
+    let dup_csv = "time_s,value,value\n0.002,855,1\n0.006,735,1\n0.010,625,1\n0.015,505,1\n";
+    assert_ne!(run_cli(&["calc", "fit", "-"], dup_csv.as_bytes()).0, 0);
+
+    let ragged_csv = "time_s,value,sigma\n0.002,855,2\n0.006,735\n0.010,625,2\n0.015,505,2\n";
+    assert_ne!(run_cli(&["calc", "fit", "-"], ragged_csv.as_bytes()).0, 0);
+
+    // 4. Evidence tampering detection: modified report, forged go-oracle producer, missing witness
+    let walk_case = root.join("testdata/walk/ordinary-low-pressure.json");
+    let tmp_dir = std::env::temp_dir().join(format!("fart-r4-reg-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).unwrap();
+    let ev_path = tmp_dir.join("clean.fartevidence");
+    assert_eq!(
+        run_cli(
+            &[
+                "evidence",
+                "capture",
+                walk_case.to_str().unwrap(),
+                "--output",
+                ev_path.to_str().unwrap(),
+            ],
+            b"",
+        )
+        .0,
+        0
+    );
+    let clean_text = std::fs::read_to_string(&ev_path).unwrap();
+    let clean_json: Value = serde_json::from_str(&clean_text).unwrap();
+    let rep_b64 = clean_json["report"]["base64"].as_str().unwrap();
+    let rep_bytes = fart_services::go_compat::base64_decode_strict(rep_b64).unwrap();
+    let rep_json: Value = serde_json::from_slice(&rep_bytes).unwrap();
+    let rewrap = |mutated_report: &Value| -> Value {
+        use sha2::{Digest, Sha256};
+        let bytes = mutated_report.to_string().into_bytes();
+        let digest = Sha256::digest(&bytes);
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let mut env = clean_json.clone();
+        env["report"] = serde_json::json!({
+            "byte_length": bytes.len(),
+            "sha256": hex,
+            "base64": fart_services::go_compat::base64_encode(&bytes),
+        });
+        env
+    };
+
+    // Tamper 1: modify elapsed_s inside report with valid outer member SHA -> inner witness check MUST catch it!
+    let mut r1 = rep_json.clone();
+    r1["elapsed_s"] = serde_json::json!(99.0);
+    let t1_path = tmp_dir.join("tamper-elapsed.fartevidence");
+    std::fs::write(&t1_path, serde_json::to_string(&rewrap(&r1)).unwrap()).unwrap();
+    let (ct1, ot1, _) = run_cli(
+        &[
+            "evidence",
+            "verify",
+            t1_path.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+        b"",
+    );
+    assert_ne!(ct1, 0);
+    let vt1: Value = serde_json::from_str(&ot1).unwrap();
+    assert_eq!(vt1["schema"], "fart.evidence-operation/v0alpha1");
+    assert_eq!(vt1["status"], "invalid");
+    assert!(
+        vt1["message"].as_str().unwrap_or("").contains("witness"),
+        "expected witness mismatch, got: {vt1}"
+    );
+
+    // Tamper 2: forged go-oracle implementation_revision with valid outer member SHA -> allowlist rejects it!
+    let mut r2 = rep_json.clone();
+    r2["implementation_revision"] = serde_json::json!("go-oracle.evil/v9");
+    let t2_path = tmp_dir.join("tamper-producer.fartevidence");
+    std::fs::write(&t2_path, serde_json::to_string(&rewrap(&r2)).unwrap()).unwrap();
+    let (ct2, ot2, _) = run_cli(
+        &[
+            "evidence",
+            "verify",
+            t2_path.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+        b"",
+    );
+    assert_ne!(ct2, 0);
+    let vt2: Value = serde_json::from_str(&ot2).unwrap();
+    assert!(
+        vt2["message"]
+            .as_str()
+            .unwrap_or("")
+            .contains("implementation_revision"),
+        "expected implementation_revision rejection, got: {vt2}"
+    );
+
+    // Tamper 3: invalid witness hex with valid outer member SHA -> rejected!
+    let mut r3 = rep_json;
+    r3["witness"] = serde_json::json!("not-a-64-char-hex-digest");
+    let t3_path = tmp_dir.join("tamper-witness.fartevidence");
+    std::fs::write(&t3_path, serde_json::to_string(&rewrap(&r3)).unwrap()).unwrap();
+    assert_ne!(
+        run_cli(&["evidence", "verify", t3_path.to_str().unwrap()], b"").0,
+        0
+    );
+
+    // 5. Stage-2 CLI parsing parity: --flag=value, duplicate flags, --output flag-eating, empty completion
+    let (ceq, oeq, eeq) = run_cli(&["assurance", "list", "--format=json"], b"");
+    assert_eq!(ceq, 0, "{eeq}");
+    let veq: Value = serde_json::from_str(&oeq).unwrap();
+    assert_eq!(veq["schema"], "fart.assurance-list/v0alpha1");
+
+    // Duplicate --format rejected
+    assert_ne!(
+        run_cli(
+            &["assurance", "list", "--format", "json", "--format", "text"],
+            b""
+        )
+        .0,
+        0
+    );
+    // --output cannot eat another flag
+    assert_ne!(
+        run_cli(
+            &[
+                "evidence",
+                "capture",
+                walk_case.to_str().unwrap(),
+                "--output",
+                "--format",
+                "json"
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+    // Missing evidence verify with --format json emits structured JSON error envelope
+    let missing_path = tmp_dir.join("does-not-exist.fartevidence");
+    let (cmiss, omiss, _) = run_cli(
+        &[
+            "evidence",
+            "verify",
+            missing_path.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+        b"",
+    );
+    assert_ne!(cmiss, 0);
+    let vmiss: Value = serde_json::from_str(&omiss).unwrap();
+    assert_eq!(vmiss["schema"], "fart.evidence-operation/v0alpha1");
+    assert_eq!(vmiss["status"], "invalid");
+
+    // Empty `fart completion` exits 1
+    assert_eq!(run_cli(&["completion"], b"").0, 1);
+
+    // Uppercase scenario token rejected
+    let upper_scen = tmp_dir.join("upper-token.json");
+    std::fs::write(
+        &upper_scen,
+        r#"{"schema":"fart.scenario-probe/v0alpha1","law_context_set":{"contexts":[{"id":"conformance.relation.atemporal","version":"v0alpha1","scope_id":"BadUpper"}]},"scope":{"id":"BadUpper"},"capability_requests":[{"id":"catalog.inspect"}]}"#,
+    )
+    .unwrap();
+    let (cup, oup, _) = run_cli(
+        &[
+            "scenario",
+            "validate",
+            upper_scen.to_str().unwrap(),
+            "--format",
+            "json",
+        ],
+        b"",
+    );
+    assert_eq!(cup, 1);
+    let vup: Value = serde_json::from_str(&oup).unwrap();
+    assert_eq!(vup["document_status"], "invalid");
+
+    // Text-format parity sanity check on assurance/law/scenario
+    let (cat, oat, eat) = run_cli(
+        &["assurance", "inspect", "PHY-001", "--format", "text"],
+        b"",
+    );
+    assert_eq!(cat, 0, "{eat}");
+    assert!(oat.contains("ASSURANCE PHY-001") && oat.contains("Declared checks:"));
+
+    let (clt, olt, elt) = run_cli(
+        &[
+            "law",
+            "inspect",
+            "earth.continuum.si@v0alpha1",
+            "--format",
+            "text",
+        ],
+        b"",
+    );
+    assert_eq!(clt, 0, "{elt}");
+    assert!(
+        olt.contains("LAW CONTEXT")
+            && olt.contains("CAPABILITY REPORT")
+            && olt.contains("EVIDENCE REGISTRY")
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

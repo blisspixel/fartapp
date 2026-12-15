@@ -6,7 +6,8 @@
 //! Pure offline Rust, zero external network or code execution, `#![forbid(unsafe_code)]`.
 
 use crate::agent_play::sha256_hex;
-use crate::profiles::has_unsafe_text_char;
+use crate::json::{Limits, document};
+use crate::profiles::{has_unsafe_text_char, sanitize_token};
 use fart_core::fit::{TraceFitConfig, TraceObservable, TraceObservation, fit_blowdown_trace};
 use fart_core::quantities::{
     GumExpression, UncertainInput, all_units, convert_quantity, propagate_correlated_gum,
@@ -134,13 +135,17 @@ pub fn calc_propagate_json(raw_json: &str) -> Result<String, String> {
     if raw_json.len() > 65_536 {
         return Err("propagation request exceeds 64 KiB limit".to_owned());
     }
-    let doc: Value = serde_json::from_str(raw_json).map_err(|e| format!("invalid JSON: {e}"))?;
+    let doc: Value = document(raw_json.as_bytes(), Limits::COMMAND)
+        .map_err(|d| format!("invalid JSON: {} at {}", d.reason_code, d.path))?;
     let obj = doc
         .as_object()
         .ok_or_else(|| "propagation request must be a JSON object".to_owned())?;
     for key in obj.keys() {
         if !matches!(key.as_str(), "expression" | "inputs" | "correlation") {
-            return Err(format!("unknown propagation field '{key}'"));
+            return Err(format!(
+                "unknown propagation field '{}'",
+                sanitize_token(key)
+            ));
         }
     }
     let expr_str = obj
@@ -149,7 +154,8 @@ pub fn calc_propagate_json(raw_json: &str) -> Result<String, String> {
         .ok_or_else(|| "missing string field 'expression'".to_owned())?;
     let expr = GumExpression::parse(expr_str).ok_or_else(|| {
         format!(
-            "unknown expression '{expr_str}'; expected difference|sum|ratio|product|ideal_gas_mass|pressure_ratio"
+            "unknown expression '{}'; expected difference|sum|ratio|product|ideal_gas_mass|pressure_ratio",
+            sanitize_token(expr_str)
         )
     })?;
     let inp_arr = obj
@@ -166,7 +172,10 @@ pub fn calc_propagate_json(raw_json: &str) -> Result<String, String> {
             .ok_or_else(|| format!("inputs[{idx}] must be an object"))?;
         for k in m.keys() {
             if !matches!(k.as_str(), "name" | "value" | "sigma" | "unit") {
-                return Err(format!("unknown field '{k}' in inputs[{idx}]"));
+                return Err(format!(
+                    "unknown field '{}' in inputs[{idx}]",
+                    sanitize_token(k)
+                ));
             }
         }
         let name = m
@@ -304,7 +313,8 @@ pub fn calc_feasible_interval_json(
 ) -> Result<String, String> {
     let unknown = BenchUnknown::parse(unknown_str).ok_or_else(|| {
         format!(
-            "unknown bench variable '{unknown_str}'; expected volume_ml|area_mm2|cd|overpressure_pa"
+            "unknown bench variable '{}'; expected volume_ml|area_mm2|cd|overpressure_pa",
+            sanitize_token(unknown_str)
         )
     })?;
     let res = solve_feasible_interval_t99(
@@ -351,7 +361,10 @@ pub fn calc_fit_csv_json(
         return Err("trace CSV exceeds 2 MiB limit".to_owned());
     }
     let observable = TraceObservable::parse(observable_str).ok_or_else(|| {
-        format!("unknown observable '{observable_str}'; expected gauge_pressure_pa|mass_flow_kg_s")
+        format!(
+            "unknown observable '{}'; expected gauge_pressure_pa|mass_flow_kg_s",
+            sanitize_token(observable_str)
+        )
     })?;
     if let Some(h) = holdout_after_s
         && (!h.is_finite() || h <= 0.0)
@@ -359,22 +372,38 @@ pub fn calc_fit_csv_json(
         return Err("holdout_after_s must be finite and > 0".to_owned());
     }
 
-    let mut lines = csv_text.lines().filter(|l| !l.trim().is_empty());
+    let stripped = csv_text.strip_prefix('\u{feff}').unwrap_or(csv_text);
+    let mut lines = stripped.lines().filter(|l| !l.trim().is_empty());
     let header_line = lines.next().ok_or_else(|| "empty trace CSV".to_owned())?;
     let headers: Vec<&str> = header_line.split(',').map(str::trim).collect();
+    let mut seen_headers = std::collections::BTreeSet::new();
+    for h in &headers {
+        if !seen_headers.insert(*h) {
+            return Err(format!("duplicate CSV header '{}'", sanitize_token(h)));
+        }
+    }
     let t_col = headers
         .iter()
         .position(|h| *h == "time_s")
         .ok_or_else(|| "CSV header must include 'time_s'".to_owned())?;
-    let v_col = headers
+    let val_matches: Vec<usize> = headers
         .iter()
-        .position(|h| *h == "value" || *h == observable.as_str())
-        .ok_or_else(|| {
-            format!(
-                "CSV header must include 'value' or '{}'",
-                observable.as_str()
-            )
-        })?;
+        .enumerate()
+        .filter_map(|(idx, h)| {
+            if *h == "value" || *h == observable.as_str() {
+                Some(idx)
+            } else {
+                None
+            }
+        })
+        .collect();
+    if val_matches.len() != 1 {
+        return Err(format!(
+            "CSV header must include exactly one of 'value' or '{}'",
+            observable.as_str()
+        ));
+    }
+    let v_col = val_matches[0];
     let s_col = headers
         .iter()
         .position(|h| *h == "sigma")
@@ -387,8 +416,13 @@ pub fn calc_fit_csv_json(
             return Err(format!("trace CSV exceeds maximum {MAX_FIT_ROWS} rows"));
         }
         let cols: Vec<&str> = raw_line.split(',').map(str::trim).collect();
-        if cols.len() <= t_col.max(v_col).max(s_col) {
-            return Err(format!("CSV row {} has too few columns", row_idx + 2));
+        if cols.len() != headers.len() {
+            return Err(format!(
+                "CSV row {} has {} columns (expected {})",
+                row_idx + 2,
+                cols.len(),
+                headers.len()
+            ));
         }
         let time_s: f64 = cols[t_col]
             .parse()

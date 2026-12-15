@@ -384,23 +384,34 @@ pub fn fit_blowdown_trace(
             .sum()
     };
     let mut chi2 = chi2_of(&y_hat);
+    if !chi2.is_finite() {
+        return Err("initial weighted chi2 overflowed finite f64 range".to_owned());
+    }
     let mut lambda = 1e-2_f64;
     let mut converged = false;
     let mut iterations = 0usize;
+    let mut total_evals = 1usize;
+    const MAX_TOTAL_EVALS: usize = 360;
 
     for iter in 1..=max_iter {
+        if total_evals + 2 * p >= MAX_TOTAL_EVALS {
+            break;
+        }
         iterations = iter;
         let jac =
             compute_log_jacobian(params, &free_indices, config.observable, &train_times, 1e-4)?;
+        total_evals += 2 * p;
         let mut jtj = vec![vec![0.0_f64; p]; p];
         let mut jtr = vec![0.0_f64; p];
         for i in 0..train.len() {
-            let inv_s2 = 1.0 / (train[i].sigma * train[i].sigma);
-            let r = train[i].value - y_hat[i];
+            let s = train[i].sigma;
+            let wr = (train[i].value - y_hat[i]) / s;
             for a in 0..p {
-                jtr[a] += jac[i][a] * r * inv_s2;
+                let wa = jac[i][a] / s;
+                jtr[a] += wa * wr;
                 for b in a..p {
-                    jtj[a][b] += jac[i][a] * jac[i][b] * inv_s2;
+                    let wb = jac[i][b] / s;
+                    jtj[a][b] += wa * wb;
                 }
             }
         }
@@ -409,10 +420,37 @@ pub fn fit_blowdown_trace(
                 jtj[a][b] = jtj[b][a];
             }
         }
+        if jtr.iter().any(|g| !g.is_finite())
+            || jtj.iter().any(|row| row.iter().any(|v| !v.is_finite()))
+        {
+            return Err(
+                "weighted Jacobian normal equations overflowed finite f64 range".to_owned(),
+            );
+        }
+        let max_abs_g = jtr.iter().map(|g| g.abs()).fold(0.0_f64, f64::max);
+        let grad_norm = if max_abs_g == 0.0 {
+            0.0
+        } else {
+            max_abs_g
+                * jtr
+                    .iter()
+                    .map(|g| (g / max_abs_g).powi(2))
+                    .sum::<f64>()
+                    .sqrt()
+        };
+        if !grad_norm.is_finite() {
+            return Err("weighted Jacobian gradient overflowed finite f64 range".to_owned());
+        }
+        if chi2 <= 1e-24 || grad_norm <= 1e-10 {
+            converged = true;
+            break;
+        }
 
         let mut accepted = false;
-        let mut step_norm = 0.0_f64;
         for _try in 0..10 {
+            if total_evals >= MAX_TOTAL_EVALS {
+                break;
+            }
             let mut damped = jtj.clone();
             for (a, row) in damped.iter_mut().enumerate().take(p) {
                 let diag = row[a].max(1e-8);
@@ -420,12 +458,13 @@ pub fn fit_blowdown_trace(
             }
             let delta = solve_symmetric_damped(&damped, &jtr)?;
             let clamped_delta: Vec<f64> = delta.iter().map(|&d| d.clamp(-0.5, 0.5)).collect();
-            step_norm = clamped_delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+            let step_norm = clamped_delta.iter().map(|d| d * d).sum::<f64>().sqrt();
             let mut cand = params;
             for (k, &idx) in free_indices.iter().enumerate() {
                 cand[idx] = (params[idx] * clamped_delta[k].exp())
                     .clamp(PARAM_BOUNDS[idx].0, PARAM_BOUNDS[idx].1);
             }
+            total_evals += 1;
             let cand_pred = evaluate_blowdown_trace(cand, config.observable, &train_times)?;
             let cand_chi2 = chi2_of(&cand_pred);
             if cand_chi2.is_finite() && cand_chi2 < chi2 {
@@ -442,11 +481,7 @@ pub fn fit_blowdown_trace(
             }
             lambda = (lambda * 5.0).min(1e9);
         }
-        if converged || (!accepted && step_norm < 1e-7) {
-            converged = true;
-            break;
-        }
-        if !accepted {
+        if converged || !accepted {
             break;
         }
     }
@@ -489,10 +524,12 @@ pub fn fit_blowdown_trace(
     let jac_final = &jacs[1]; // h = 1e-4
     let mut fisher = vec![vec![0.0_f64; p]; p];
     for i in 0..train.len() {
-        let inv_s2 = 1.0 / (train[i].sigma * train[i].sigma);
+        let s = train[i].sigma;
         for a in 0..p {
+            let wa = jac_final[i][a] / s;
             for b in a..p {
-                fisher[a][b] += jac_final[i][a] * jac_final[i][b] * inv_s2;
+                let wb = jac_final[i][b] / s;
+                fisher[a][b] += wa * wb;
             }
         }
     }
@@ -500,6 +537,9 @@ pub fn fit_blowdown_trace(
         for b in 0..a {
             fisher[a][b] = fisher[b][a];
         }
+    }
+    if fisher.iter().any(|row| row.iter().any(|v| !v.is_finite())) {
+        return Err("Fisher information matrix overflowed finite f64 range".to_owned());
     }
     let (eigs, vecs) = jacobi_symmetric_eigen(&fisher)?;
     let singular_values: Vec<f64> = eigs.iter().map(|&e| e.max(0.0).sqrt()).collect();
@@ -510,7 +550,7 @@ pub fn fit_blowdown_trace(
         .filter(|&&s| s > s_max * rank_tol)
         .count();
     let rank_deficient = numerical_rank < p;
-    let condition_number = if s_min > 0.0 {
+    let condition_number = if s_min > 0.0 && (s_max / s_min).is_finite() {
         Some(s_max / s_min)
     } else {
         None
@@ -603,7 +643,7 @@ pub fn fit_blowdown_trace(
     };
 
     let dof = train.len().saturating_sub(numerical_rank);
-    let reduced_chi2 = if dof > 0 {
+    let reduced_chi2 = if dof > 0 && (chi2 / (dof as f64)).is_finite() {
         Some(chi2 / (dof as f64))
     } else {
         None
@@ -615,6 +655,9 @@ pub fn fit_blowdown_trace(
         .sum::<f64>()
         / (train.len() as f64))
         .sqrt();
+    if !chi2.is_finite() || !train_rmse.is_finite() {
+        return Err("fit goodness-of-fit metrics overflowed finite f64 range".to_owned());
+    }
 
     let build_bands = |obs_slice: &[TraceObservation],
                        preds: &[f64],
@@ -668,6 +711,9 @@ pub fn fit_blowdown_trace(
                 w * w
             })
             .sum();
+        if !h_rmse.is_finite() || !h_chi2.is_finite() {
+            return Err("holdout validation metrics overflowed finite f64 range".to_owned());
+        }
         let bands = build_bands(holdout, &h_pred, &h_jac);
         (Some(h_rmse), Some(h_chi2), bands)
     };

@@ -339,3 +339,159 @@ fn nonlinear_trace_fit_recovers_truth_and_withholds_unidentified_cd_a_error_bars
     assert!(fit_deg.conductance_sigma_mm2.is_some());
     assert!(fit_deg.null_direction.is_some());
 }
+
+#[test]
+fn round4_quantities_roots_and_fit_edge_case_regressions() {
+    // 1. Negative absolute pressure on source must be rejected (physical bound)
+    let neg_abs = convert_quantity(
+        -500.0,
+        Some("-500"),
+        None,
+        "Pa",
+        "Pa_g",
+        Some(101_325.0),
+        None,
+    );
+    assert!(
+        neg_abs.unwrap_err().contains("physical_bound"),
+        "negative absolute pressure must be rejected"
+    );
+
+    // 2. Exact rational evaluation avoids float rounding on 0 C -> 32 F, 100 C -> 212 F, -40 C -> -40 F
+    for (c_str, c_val, f_expected) in [
+        ("0", 0.0, 32.0),
+        ("100", 100.0, 212.0),
+        ("-40", -40.0, -40.0),
+    ] {
+        let res = convert_quantity(c_val, Some(c_str), None, "C", "F", None, None).unwrap();
+        assert_eq!(res.output_value, f_expected);
+        assert_eq!(
+            res.exact_output_rational,
+            Some(Rational::from_int(f_expected as i128))
+        );
+    }
+
+    // 3. Overflowing scaled sigma must be rejected (never silently emitted as NaN/Inf/JSON null)
+    let overflow_sigma = convert_quantity(1.0, Some("1"), Some(1e305), "MPa", "Pa", None, None);
+    assert!(overflow_sigma.is_err());
+
+    // 4. PressureRatioFromGauge rejects sub-vacuum pg + pa < 0
+    let sub_vac = propagate_correlated_gum(
+        GumExpression::PressureRatioFromGauge,
+        &[
+            UncertainInput {
+                name: "pg".into(),
+                value: -200_000.0,
+                sigma: 10.0,
+                unit: "Pa".into(),
+            },
+            UncertainInput {
+                name: "pa".into(),
+                value: 101_325.0,
+                sigma: 10.0,
+                unit: "Pa".into(),
+            },
+        ],
+        &[vec![1.0, 0.0], vec![0.0, 1.0]],
+    );
+    assert!(sub_vac.is_err());
+
+    // 5. Difference & Sum reject mismatched units
+    let unit_mismatch = propagate_correlated_gum(
+        GumExpression::Difference,
+        &[
+            UncertainInput {
+                name: "a".into(),
+                value: 10.0,
+                sigma: 0.1,
+                unit: "Pa".into(),
+            },
+            UncertainInput {
+                name: "b".into(),
+                value: 1.0,
+                sigma: 0.1,
+                unit: "kPa".into(),
+            },
+        ],
+        &[vec![1.0, 0.0], vec![0.0, 1.0]],
+    );
+    assert!(unit_mismatch.is_err());
+
+    // 6. Extreme gamma=5.0 & area_ratio=1e8 converge cleanly in log-Mach coordinates
+    for (area_ratio, gamma) in [(1000.0, 5.0), (1e8, 1.01), (1e6, 1.67)] {
+        let sol = solve_mach_area(area_ratio, gamma).unwrap();
+        assert_eq!(sol.classification, RootClassification::Multiple);
+        assert_eq!(sol.branches.len(), 2);
+        for b in &sol.branches {
+            assert!(b.mach.is_finite() && b.mach > 0.0);
+            let rel_err = (isentropic_area_ratio(b.mach, gamma) - area_ratio).abs() / area_ratio;
+            assert!(
+                rel_err < 1e-10,
+                "area_ratio={area_ratio}, gamma={gamma}, branch={}, rel_err={rel_err}",
+                b.branch
+            );
+        }
+    }
+
+    // 7. Decreasing-unknown boundary clipping reports clipped_lower/clipped_upper in x-coordinates
+    // For AreaMm2, larger area -> smaller t99. A target t99 near the high end (small area) clips clipped_lower!
+    let t_at_lo = eval_bench_t99_s(100.0, 0.5, 0.80, 930.0).unwrap();
+    let enc_low_x = solve_feasible_interval_t99(
+        t_at_lo - 0.001,
+        0.005,
+        BenchUnknown::AreaMm2,
+        [100.0, 1.0, 0.80, 930.0],
+        0.5,
+        2.0,
+    )
+    .unwrap();
+    assert_eq!(
+        enc_low_x.classification,
+        RootClassification::BoundaryCritical
+    );
+    assert!(enc_low_x.clipped_lower, "expected lower x boundary clip");
+    assert!(
+        !enc_low_x.clipped_upper,
+        "did not expect upper x boundary clip"
+    );
+
+    // 8. Extreme tiny sigma (1e-160) cleanly refuses chi2 overflow (never returns NaN/Inf);
+    //    sub-micro-scale sigma (1e-100) converges cleanly via whitened Jacobian J/sigma.
+    let truth = [100.0, 1.25, 0.80, 1400.0];
+    let times: Vec<f64> = (0..8).map(|i| 0.002 + (i as f64) * 0.003).collect();
+    let y_true = evaluate_blowdown_trace(truth, TraceObservable::GaugePressurePa, &times).unwrap();
+    let overflow_sigma_obs: Vec<TraceObservation> = times
+        .iter()
+        .zip(y_true.iter())
+        .map(|(&t, &y)| TraceObservation {
+            time_s: t,
+            value: y,
+            sigma: 1e-160,
+        })
+        .collect();
+    let cfg = TraceFitConfig {
+        observable: TraceObservable::GaugePressurePa,
+        initial_guess: [100.0, 1.10, 0.80, 1250.0],
+        free_mask: [false, true, false, true],
+        max_iterations: 25,
+        rank_tol: 1e-4,
+    };
+    assert!(
+        fit_blowdown_trace(&cfg, &overflow_sigma_obs, &[]).is_err(),
+        "overflowing weighted chi2 must fail explicitly rather than produce NaN/Inf"
+    );
+
+    let tiny_sigma_obs: Vec<TraceObservation> = times
+        .iter()
+        .zip(y_true.iter())
+        .map(|(&t, &y)| TraceObservation {
+            time_s: t,
+            value: y,
+            sigma: 1e-100,
+        })
+        .collect();
+    let fit_tiny = fit_blowdown_trace(&cfg, &tiny_sigma_obs, &[]).unwrap();
+    assert!(fit_tiny.chi2.is_finite());
+    assert!(fit_tiny.train_rmse.is_finite());
+    assert!((fit_tiny.parameters[1].value - 1.25).abs() < 0.02);
+}

@@ -1490,6 +1490,9 @@ func _smoke() -> void:
 	_page(8)
 	await get_tree().process_frame
 	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7, "enclosure bundle loaded 7 modes and 7 worlds")
+	_expect(enclosure.active_frame().get("captions", []).size() > 0, "reference enclosure has source-linked captions")
+	_expect(enclosure.active_frame().get("accessibility_tree", []).size() > 0, "reference enclosure exposes accessibility tree nodes")
+	_expect(str(enclosure.active_world().get("world", {}).get("display_name", "")).length() > 0, "world profile exposes display_name")
 	enclosure.select_mode(1) # Tiled Chamber
 	await get_tree().process_frame
 	_expect(bool(enclosure.active_frame().get("spatial_room_active", false)), "tiled chamber room active")

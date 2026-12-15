@@ -1,7 +1,8 @@
 extends RefCounted
-## Page 8: 3.0 Native Reference Enclosure, Worlds Physics Lab, and Off-Grid Rust Worker Bridge.
+## Page 8: 3.0 Native Reference Enclosure, Worlds Physics Lab, and Off-Grid Validation.
 ## Presentation only. Every frame, caption, accessibility node, world evaluation,
-## and off-grid diagnostic comes directly from fart-gdext / fart-services.
+## and Mach-area branch comes directly from fart-gdext / fart-services via res://enclosure.json.
+## Never spawns arbitrary sibling executables (zero OS.execute / zero TOCTOU).
 
 const MODE_LABELS = [
 	"Reference",
@@ -21,6 +22,24 @@ const WORLD_LABELS = [
 	"Moon Vac",
 	"ISS Cabin",
 ]
+const ALLOWED_MODES = [
+	"reference",
+	"tiled-chamber",
+	"no-occurrence",
+	"chill",
+	"broadcast",
+	"freestyle",
+	"campaign",
+]
+const ALLOWED_WORLDS = [
+	"earth-sea-level",
+	"everest-8849m",
+	"mars-jezero",
+	"titan-surface",
+	"venus-55km",
+	"moon-vacuum",
+	"iss-cabin",
+]
 
 var bundle := {}
 var modes := []
@@ -30,11 +49,9 @@ var mode_index := 0
 var world_index := 0
 var no_flashing := true
 var chill_muted := false
-var worker_cli_path := ""
-var worker_status := "Idle — select Off-Grid Solve or Invalid Input Probe."
-var worker_detail := "Continuous verified domain: 50..200 mL · 0.5..2.0 mm² · Cd 0.6..0.9 · 350..4200 Pa."
+var worker_status := "Idle — select Valid Off-Grid Check or Test Invalid Input."
+var worker_detail := "Verified continuous domain: 50..200 mL · 0.5..2.0 mm² · Cd 0.6..0.9 · 350..4200 Pa."
 var worker_is_error := false
-var worker_latency_ms := -1.0
 var host
 
 func setup(studio) -> bool:
@@ -49,14 +66,20 @@ func setup(studio) -> bool:
 		studio.get_tree().quit(3)
 		return false
 	bundle = parsed
-	modes = bundle.get("modes", [])
-	worlds = bundle.get("worlds", [])
-	mach_area = bundle.get("mach_area", {})
+	var raw_modes: Variant = bundle.get("modes", null)
+	var raw_worlds: Variant = bundle.get("worlds", null)
+	var raw_mach: Variant = bundle.get("mach_area", null)
+	if not (raw_modes is Array) or not (raw_worlds is Array) or not (raw_mach is Dictionary):
+		push_error("Invalid res://enclosure.json structure; rebuild with scripts/prepare_desktop.py")
+		studio.get_tree().quit(3)
+		return false
+	modes = raw_modes
+	worlds = raw_worlds
+	mach_area = raw_mach
 	if modes.size() != 7 or worlds.size() != 7:
 		push_error("Rebuild res://enclosure.json with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
 		return false
-	worker_cli_path = _discover_sibling_cli()
 	for i in MODE_LABELS.size():
 		studio._btn(
 			"enc_mode" + str(i),
@@ -73,24 +96,14 @@ func setup(studio) -> bool:
 			select_world.bind(i)
 		)
 		studio.controls["enc_world" + str(i)].accessibility_name = "World profile " + WORLD_LABELS[i]
-	studio._btn("enc_offgrid_ok", "Off-Grid Solve", Rect2(40, 566, 260, 38), run_offgrid_valid)
-	studio.controls.enc_offgrid_ok.accessibility_name = "Run continuous off-grid solve at 123.5 mL, 1.15 mm2, Cd 0.77, 1450 Pa"
+	studio._btn("enc_offgrid_ok", "Valid Off-Grid Check", Rect2(40, 566, 260, 38), run_offgrid_valid)
+	studio.controls.enc_offgrid_ok.accessibility_name = "Validate continuous off-grid request at 123.5 mL, 1.15 mm2, Cd 0.77, 1450 Pa"
 	studio._btn("enc_offgrid_bad", "Test Invalid Input", Rect2(40, 612, 260, 38), run_offgrid_invalid)
 	studio.controls.enc_offgrid_bad.accessibility_name = "Test out-of-domain input validation explanations"
 	studio._btn("enc_chill_flash", "No Flashing: On", Rect2(40, 666, 126, 36), toggle_no_flashing)
 	studio._btn("enc_chill_mute", "Audio: Active", Rect2(174, 666, 126, 36), toggle_chill_mute)
 	studio._btn("enc_copy_cli", "Copy CLI", Rect2(40, 710, 260, 36), copy_cli)
 	return true
-
-func _discover_sibling_cli() -> String:
-	var exe_dir := OS.get_executable_path().get_base_dir()
-	var parent_dir := exe_dir.get_base_dir()
-	var names := ["fart.exe", "fart"] if OS.get_name() == "Windows" else ["fart"]
-	for fname in names:
-		var cand := parent_dir.path_join("cli").path_join(fname)
-		if FileAccess.file_exists(cand) and FileAccess.get_file_as_bytes(cand).size() > 1024:
-			return cand
-	return ""
 
 func select_mode(idx: int) -> void:
 	mode_index = clampi(idx, 0, modes.size() - 1)
@@ -113,10 +126,14 @@ func toggle_chill_mute() -> void:
 		host._sync()
 
 func active_frame() -> Dictionary:
-	return modes[mode_index] if mode_index >= 0 and mode_index < modes.size() else {}
+	if mode_index >= 0 and mode_index < modes.size() and modes[mode_index] is Dictionary:
+		return modes[mode_index]
+	return {}
 
 func active_world() -> Dictionary:
-	return worlds[world_index] if world_index >= 0 and world_index < worlds.size() else {}
+	if world_index >= 0 and world_index < worlds.size() and worlds[world_index] is Dictionary:
+		return worlds[world_index]
+	return {}
 
 func validate_offgrid(v_ml: float, a_mm2: float, cd: float, p_pa: float) -> Array:
 	var issues := []
@@ -131,51 +148,37 @@ func validate_offgrid(v_ml: float, a_mm2: float, cd: float, p_pa: float) -> Arra
 	return issues
 
 func run_offgrid_valid() -> void:
-	var v_ml := 123.5
-	var a_mm2 := 1.15
-	var cd := 0.77
-	var p_pa := 1450.0
-	var issues := validate_offgrid(v_ml, a_mm2, cd, p_pa)
+	var issues := validate_offgrid(123.5, 1.15, 0.77, 1450.0)
 	if not issues.is_empty():
 		worker_is_error = true
 		worker_status = "Input rejected: " + " · ".join(issues)
 		if host:
 			host._sync()
 		return
-	var t0 := Time.get_ticks_usec()
-	if not worker_cli_path.is_empty():
-		var out := []
-		var code := OS.execute(worker_cli_path, ["bench", "123.5", "1.15", "0.77", "1450"], out, true)
-		worker_latency_ms = float(Time.get_ticks_usec() - t0) / 1000.0
-		if code == 0 and out.size() > 0:
-			var parsed: Variant = JSON.parse_string(str(out[0]))
-			if parsed is Dictionary and parsed.has("t99_s"):
-				worker_is_error = false
-				worker_status = "Live Rust CLI solve OK (%.1f ms) · t99 = %.3f ms" % [worker_latency_ms, float(parsed.t99_s) * 1000.0]
-				worker_detail = "SHA-256: %s · 123.5 mL / 1.15 mm² / Cd 0.77 / 1450 Pa" % str(parsed.get("record_sha256", "")).left(24)
-				if host:
-					host._sync()
-				return
-	worker_latency_ms = float(Time.get_ticks_usec() - t0) / 1000.0
 	worker_is_error = false
-	worker_status = "Validated off-grid request (bundled atlas mode · sibling CLI absent)"
-	worker_detail = "Run `fart worker` or `fart bench 123.5 1.15 0.77 1450` for live off-grid solve."
+	worker_status = "Off-grid domain check OK (123.5 mL · 1.15 mm² · Cd 0.77 · 1450 Pa)"
+	worker_detail = "Run via CLI or worker:  fart bench 123.5 1.15 0.77 1450   |   fart worker"
 	if host:
 		host._sync()
 
 func run_offgrid_invalid() -> void:
 	var issues := validate_offgrid(999.0, 0.10, 0.77, 1450.0)
 	worker_is_error = true
-	worker_status = "Refused out-of-domain input (2 field errors) — no silent clamping"
+	worker_status = "Refused out-of-domain input (%d field errors) — zero silent clamping" % issues.size()
 	worker_detail = " · ".join(issues)
 	if host:
 		host._sync()
 
+func _safe_token(raw: String, allowlist: Array, fallback: String) -> String:
+	return raw if raw in allowlist else fallback
+
 func copy_cli() -> void:
 	var f := active_frame()
 	var w := active_world()
-	var cli_mode := str(f.get("cli_mode", "reference"))
-	var wid := str(w.get("world", {}).get("id", "earth-sea-level"))
+	var cli_mode := _safe_token(str(f.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
+	var w_meta: Variant = w.get("world", {})
+	var raw_wid := str(w_meta.get("id", "earth-sea-level")) if w_meta is Dictionary else "earth-sea-level"
+	var wid := _safe_token(raw_wid, ALLOWED_WORLDS, "earth-sea-level")
 	var cmd := "fart enclosure inspect --mode %s && fart profile eval %s" % [cli_mode, wid]
 	DisplayServer.clipboard_set(cmd)
 	if host:
@@ -186,20 +189,25 @@ func sync_controls(s) -> void:
 	s.controls.enc_chill_flash.text = "No Flashing: " + ("On" if no_flashing else "Off")
 	s.controls.enc_chill_mute.text = "Audio: " + ("Muted" if chill_muted else "Active")
 
+func _clip(txt: String, max_chars: int) -> String:
+	if txt.length() > max_chars:
+		return txt.left(max_chars - 3) + "..."
+	return txt
+
 func draw(s) -> void:
 	var frame := active_frame()
 	var w_eval := active_world()
 	if frame.is_empty() or w_eval.is_empty():
 		return
-	var w_meta: Dictionary = w_eval.get("world", {})
-	var w_phys: Dictionary = w_eval.get("physics", {})
-	var cli_mode := str(frame.get("cli_mode", "reference"))
+	var w_meta: Dictionary = w_eval.get("world", {}) if w_eval.get("world", null) is Dictionary else {}
+	var w_phys: Dictionary = w_eval.get("physics", {}) if w_eval.get("physics", null) is Dictionary else {}
+	var cli_mode := _safe_token(str(frame.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
 
 	# Left column headers
 	s.draw_line(Vector2(324, 78), Vector2(324, 756), s.faint)
 	s._text(42, 128, "Enclosure Modes", 19, s.ink, true)
 	s._text(42, 338, "World Profiles", 19, s.ink, true)
-	s._text(42, 548, "Live Off-Grid Worker", 17, s.ink, true)
+	s._text(42, 548, "Off-Grid Validation", 17, s.ink, true)
 
 	# Top-right card: Synchronized 3.0 Native Enclosure Stage
 	s._box(348, 102, 892, 332)
@@ -208,7 +216,7 @@ func draw(s) -> void:
 	s._text(372, 134, "3.0 Native Enclosure   /   %s   (rev %d)" % [mode_title, rev], 19, s.ink, true)
 
 	var room_on := bool(frame.get("spatial_room_active", false))
-	var audio_on := bool(frame.get("audio_active", false)) and not (cli_mode == "chill" and chill_muted)
+	var audio_on := bool(frame.get("audio_active", false)) and not chill_muted
 	var digest_var: Variant = frame.get("source_physics_digest", null)
 	var digest_str := "none (no-occurrence conformance)" if digest_var == null else str(digest_var).left(28)
 
@@ -223,7 +231,6 @@ func draw(s) -> void:
 		s._text(394, 270, "Zero fabricated chamber, gas, or sound.", 13, s.muted)
 		s._text(394, 294, "Source digest: none", 12, s.muted)
 	elif cli_mode == "tiled-chamber":
-		# Authored Earth tiled-room grid + recoil arrow
 		for gx in range(384, 728, 28):
 			s.draw_line(Vector2(gx, 160), Vector2(gx, 316), Color(s.faint, 0.7), 1.0)
 		for gy in range(160, 320, 26):
@@ -235,18 +242,16 @@ func draw(s) -> void:
 		s._text(466, 242, "Chamber", 13, s.ink, true)
 		s._text(560, 228, "Jet ->", 12, s.accent, true)
 		s._text(396, 228, "<- Recoil", 12, s.muted)
-		s._text(388, 308, "Authored Earth Tiled Chamber · Acoustic/recoil realization", 12, s.muted)
+		s._text(388, 308, "Authored Earth Tiled Chamber · Recoil view", 12, s.muted)
 	elif cli_mode == "chill":
-		# Calm scoreless stream bar
 		s._text(394, 190, "Calm Scoreless Stream (Chill Mode)", 15, s.ink, true)
 		s.draw_rect(Rect2(394, 212, 320, 14), s.soft)
 		var bar_frac := 0.55 if s.reduced_motion else 0.68
 		s.draw_rect(Rect2(394, 212, 320.0 * bar_frac, 14), s.accent)
-		s._text(394, 254, "Reduced Motion: %s   ·   No Flashing: %s" % ["On" if s.reduced_motion else "Off", "On" if no_flashing else "Off"], 13, s.ink)
-		s._text(394, 278, "Audio: %s   ·   Display Sleep Allowed: Yes" % ["Muted" if chill_muted else "Gentle"], 13, s.muted)
-		s._text(394, 304, "Zero timers, zero scores, identical verified physics.", 12, s.muted)
+		s._text(394, 254, "Reduced Motion: %s  ·  No Flashing: %s" % ["On" if s.reduced_motion else "Off", "On" if no_flashing else "Off"], 13, s.ink)
+		s._text(394, 278, "Audio: %s  ·  Display Sleep Allowed: Yes" % ("Muted" if chill_muted else "Gentle"), 13, s.muted)
+		s._text(394, 304, "Zero timers, zero scores, verified physics.", 12, s.muted)
 	else:
-		# Reference Enclosure or Broadcast / Freestyle / Campaign stage
 		s.draw_rect(Rect2(414, 198, 108, 66), s.soft)
 		s.draw_rect(Rect2(414, 198, 108, 66), s.ink, false, 1.8)
 		s.draw_line(Vector2(522, 231), Vector2(688, 231), s.accent, 2.6, true)
@@ -255,45 +260,45 @@ func draw(s) -> void:
 		s._text(544, 220, "Calibrated orifice -> observer", 12, s.muted)
 		var stg: Variant = frame.get("staging", null)
 		if stg is Dictionary:
-			s._text(388, 286, "Stage: %s · Cue: %s" % [str(stg.get("spatial_stage", "")), str(stg.get("character_cue", ""))], 12, s.ink)
-			s._text(388, 308, "Exhibit: %s · native_only_truth=false" % str(stg.get("replay_exhibit_ref", "")).left(26), 12, s.muted)
+			var l1 := _clip("Stage: %s · %s" % [str(stg.get("spatial_stage", "")), str(stg.get("character_cue", ""))], 46)
+			var l2 := _clip("Exhibit: %s (truth=false)" % str(stg.get("replay_exhibit_ref", "")), 46)
+			s._text(388, 286, l1, 12, s.ink)
+			s._text(388, 308, l2, 12, s.muted)
 		else:
-			s._text(388, 300, "Biology-neutral Reference Enclosure (SI calibrated)", 12, s.muted)
+			s._text(388, 300, "Biology-neutral Reference Enclosure (SI)", 12, s.muted)
 
 	# Right half of top-right card: Source-linked captions & accessibility nodes (x=754..1224)
 	s._text(756, 168, "Source-Linked Captions & Provenance", 14, s.ink, true)
 	s._text(756, 192, "Room: %s   ·   Audio: %s" % ["active" if room_on else "off", "active" if audio_on else "off"], 13, s.ink)
 	s._text(756, 214, "Digest: %s" % digest_str, 12, s.muted)
-	var captions: Array = frame.get("captions", [])
+	var raw_caps: Variant = frame.get("captions", [])
+	var captions: Array = raw_caps if raw_caps is Array else []
 	var cy := 240
 	for i in mini(captions.size(), 3):
-		var cap_line := str(captions[i])
-		if cap_line.length() > 64:
-			cap_line = cap_line.left(61) + "..."
-		s._text(756, cy, "• " + cap_line, 12, s.ink)
+		s._text(756, cy, "• " + _clip(str(captions[i]), 58), 12, s.ink)
 		cy += 22
-	var a11y: Array = frame.get("accessibility_tree", [])
-	s._text(756, 314, "Accessibility tree: %d semantic nodes synced to rev %d" % [a11y.size(), rev], 12, s.accent, true)
+	var raw_a11y: Variant = frame.get("accessibility_tree", [])
+	var a11y_count := raw_a11y.size() if (raw_a11y is Array and raw_a11y.size() > 0) else int(frame.get("accessibility_nodes", 0))
+	s._text(756, 314, "Accessibility tree: %d semantic nodes synced to rev %d" % [a11y_count, rev], 12, s.accent, true)
 
 	# Projection disclaimer footer inside top-right card
-	var proj := str(frame.get("projection_label", ""))
-	if proj.length() > 112:
-		proj = proj.left(109) + "..."
+	var proj := _clip(str(frame.get("projection_label", "")), 106)
 	s._text(372, 356, "Projection: " + proj, 12, s.muted)
 	var stg_box: Variant = frame.get("staging", null)
 	if stg_box is Dictionary:
-		s._text(372, 380, "Translation card: %s   ·   Callback: %s" % [str(stg_box.get("translation_card_ref", "")), str(stg_box.get("callback_ref", ""))], 12, s.ink)
+		s._text(372, 380, _clip("Translation card: %s   ·   Callback: %s" % [str(stg_box.get("translation_card_ref", "")), str(stg_box.get("callback_ref", ""))], 108), 12, s.ink)
 	else:
-		var branches: Array = mach_area.get("branches", [])
+		var raw_branches: Variant = mach_area.get("branches", [])
+		var branches: Array = raw_branches if raw_branches is Array else []
 		if branches.size() == 2:
 			s._text(372, 380, "Isentropic Mach-Area (A/A*=2.0, γ=1.4): subsonic Ma %.4f  |  supersonic Ma %.4f (neither chosen silently)" % [float(branches[0].get("mach", 0.0)), float(branches[1].get("mach", 0.0))], 12, s.ink)
 	s._text(372, 412, "CLI: fart enclosure inspect --mode %s" % cli_mode, 12, s.accent, true)
 
-	# Bottom-right card: Planetary Worlds Lab + Off-Grid Rust Worker Telemetry
+	# Bottom-right card: Planetary Worlds Lab + Off-Grid Validation Telemetry
 	s._box(348, 452, 892, 298)
-	var w_name := str(w_meta.get("name", WORLD_LABELS[world_index]))
+	var w_name := str(w_meta.get("display_name", WORLD_LABELS[world_index]))
 	var w_class := str(w_meta.get("classification", ""))
-	s._text(372, 484, "World Profile   /   %s   [%s]" % [w_name, w_class], 18, s.ink, true)
+	s._text(372, 484, _clip("World Profile   /   %s   [%s]" % [w_name, w_class], 86), 18, s.ink, true)
 	var p_amb := float(w_meta.get("ambient_pressure_pa", 0.0))
 	var t_amb := float(w_meta.get("ambient_temperature_k", 0.0))
 	var gas := str(w_meta.get("gas_label", ""))
@@ -310,16 +315,13 @@ func draw(s) -> void:
 	var regime_txt := "VACUUM SILENCE (no medium)" if vac else ("SONIC CHOKED" if choked else "SUBSONIC")
 	s._text(372, 542, "Regime: %s   ·   t99: %s   ·   Recoil: %s N·s   ·   Helmholtz: %s" % [regime_txt, t99_txt, String.num_scientific(imp), hz_txt], 14, s.accent if (vac or choked) else s.ink, true)
 
-	var nonclaim := str(w_eval.get("nonclaim", ""))
-	if nonclaim.length() > 118:
-		nonclaim = nonclaim.left(115) + "..."
+	var nonclaim := _clip(str(w_eval.get("nonclaim", "")), 108)
 	s._text(372, 570, "Scope: " + nonclaim, 12, s.muted)
 
-	# Off-grid Rust worker strip inside bottom-right card
+	# Off-grid validation strip inside bottom-right card
 	s._line(372, 594, 1216)
-	var bridge_mode := "Sibling Rust CLI detected" if not worker_cli_path.is_empty() else "Bundled verified Rust atlas (install CLI alongside desktop for live subprocess)"
-	s._text(372, 622, "Off-Grid Parameter Validation & Rust Worker   /   %s" % bridge_mode, 14, s.ink, true)
-	s._text(372, 652, worker_status, 14, s.accent if worker_is_error else s.ink, true)
-	s._text(372, 678, worker_detail, 12, s.muted)
-	s._text(372, 712, "Mach-Area & Calc CLI:  fart calc roots 2.0 --gamma 1.4   ·   fart calc convert 930 Pa_g Pa --ambient-pa 101325", 12, s.muted)
-	s._text(372, 734, "Offline verified Rust services · Zero network · Zero silent clamping on invalid inputs", 12, s.muted)
+	s._text(372, 622, "Off-Grid Domain Validation   /   Zero silent clamping (headless Rust CLI / worker)", 14, s.ink, true)
+	s._text(372, 652, _clip(worker_status, 92), 14, s.accent if worker_is_error else s.ink, true)
+	s._text(372, 678, _clip(worker_detail, 108), 12, s.muted)
+	s._text(372, 712, "Calc & Worker CLI:  fart calc roots 2.0 --gamma 1.4   ·   fart calc convert 930 Pa_g Pa --ambient-pa 101325", 12, s.muted)
+	s._text(372, 734, "Offline verified Rust services · Zero network · Zero unverified subprocess execution", 12, s.muted)

@@ -8,13 +8,13 @@
 //! workspace allowlist, `#![forbid(unsafe_code)]`.
 
 use crate::agent_play::sha256_hex;
+use crate::artifact::write_artifact_atomic;
 use crate::json::{Limits, document};
+use crate::profiles::sanitize_token;
 use crate::walk::simulate_walk;
 use serde_json::{Map, Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
 use std::collections::BTreeSet;
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::Path;
 
 const ASSURANCE_REGISTRY_JSON: &str = include_str!("../../../internal/assurance/registry.json");
@@ -49,8 +49,16 @@ pub const EVIDENCE_ARCHIVE_SCHEMA: &str = "fart.walk-evidence/v0alpha1";
 pub const EVIDENCE_SUMMARY_SCHEMA: &str = "fart.evidence-inspection/v0alpha1";
 /// Maximum evidence archive size (`24 MiB`).
 pub const MAX_EVIDENCE_ARTIFACT_BYTES: usize = 24 * 1024 * 1024;
+/// Maximum retained report size inside an evidence archive (`16 MiB`, matching Go oracle).
+pub const MAX_EVIDENCE_REPORT_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum walk case request size (`64 KiB`).
 pub const MAX_EVIDENCE_REQUEST_BYTES: usize = 64 * 1024;
+
+const EVIDENCE_REPORT_LIMITS: Limits = Limits {
+    nodes: 262_144,
+    array: 8_192,
+    journal: 1_024,
+};
 
 /// Synthetic quickplay report schema.
 pub const QUICKPLAY_SCHEMA: &str = "fart.quick-play/v0alpha1";
@@ -106,7 +114,7 @@ pub fn assurance_inspect(id: &str, as_json: bool) -> Result<String, String> {
     let inv = invariants
         .into_iter()
         .find(|v| v["id"].as_str() == Some(id))
-        .ok_or_else(|| format!("unknown assurance invariant '{id}'"))?;
+        .ok_or_else(|| format!("unknown assurance invariant '{}'", sanitize_token(id)))?;
     if as_json {
         return Ok(json!({
             "schema": ASSURANCE_INSPECTION_SCHEMA,
@@ -140,6 +148,42 @@ pub fn assurance_inspect(id: &str, as_json: bool) -> Result<String, String> {
                 c["package"].as_str().unwrap_or(""),
                 c["name"].as_str().unwrap_or(""),
                 c["file"].as_str().unwrap_or("")
+            ));
+        }
+    }
+    for (label, key) in [
+        ("Evidence references", "evidence"),
+        ("Counterexample references", "counterexamples"),
+    ] {
+        out.push_str(&format!("\n{label}:\n"));
+        let list = inv[key].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        if list.is_empty() {
+            out.push_str("  None declared.\n");
+        } else {
+            for r in list {
+                out.push_str(&format!(
+                    "  {}: {}\n",
+                    r["path"].as_str().unwrap_or(""),
+                    r["description"].as_str().unwrap_or("")
+                ));
+            }
+        }
+    }
+    out.push_str("\nSeparate verification benchmarks:\n");
+    let benches = inv["related_benchmarks"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    if benches.is_empty() {
+        out.push_str("  None declared.\n");
+    } else {
+        for b in benches {
+            out.push_str(&format!(
+                "  {}:{} [{}]: {}\n",
+                b["namespace"].as_str().unwrap_or(""),
+                b["id"].as_str().unwrap_or(""),
+                b["relationship"].as_str().unwrap_or(""),
+                b["scope"].as_str().unwrap_or("")
             ));
         }
     }
@@ -328,9 +372,10 @@ fn built_in_law_inspections() -> Vec<Value> {
 
 fn resolve_law_inspection(reference: &str) -> Result<Value, String> {
     let entries = built_in_law_inspections();
+    let safe_ref = sanitize_token(reference);
     if let Some((id, ver)) = reference.split_once('@') {
         if id.is_empty() || ver.is_empty() || ver.contains('@') {
-            return Err(format!("unknown law context '{reference}'"));
+            return Err(format!("unknown law context '{safe_ref}'"));
         }
         return entries
             .into_iter()
@@ -338,17 +383,17 @@ fn resolve_law_inspection(reference: &str) -> Result<Value, String> {
                 e["law_context"]["id"].as_str() == Some(id)
                     && e["law_context"]["version"].as_str() == Some(ver)
             })
-            .ok_or_else(|| format!("unknown law context '{reference}'"));
+            .ok_or_else(|| format!("unknown law context '{safe_ref}'"));
     }
     let matches: Vec<Value> = entries
         .into_iter()
         .filter(|e| e["law_context"]["id"].as_str() == Some(reference))
         .collect();
     match matches.len() {
-        0 => Err(format!("unknown law context '{reference}'")),
+        0 => Err(format!("unknown law context '{safe_ref}'")),
         1 => Ok(matches.into_iter().next().unwrap()),
         _ => Err(format!(
-            "ambiguous law context '{reference}': specify id@version"
+            "ambiguous law context '{safe_ref}': specify id@version"
         )),
     }
 }
@@ -422,6 +467,18 @@ pub fn law_inspect(reference: &str, as_json: bool) -> Result<String, String> {
             out.push_str(&format!("Presentation locale: {loc}\n"));
         }
     }
+    if let Some(mods) = c["structural_modules"].as_array()
+        && !mods.is_empty()
+    {
+        let joined: Vec<&str> = mods.iter().filter_map(|m| m["id"].as_str()).collect();
+        out.push_str(&format!("Structural modules: {}\n", joined.join(", ")));
+    }
+    if let Some(roles) = c["extension_roles"].as_array()
+        && !roles.is_empty()
+    {
+        let joined: Vec<&str> = roles.iter().filter_map(Value::as_str).collect();
+        out.push_str(&format!("Context extension roles: {}\n", joined.join(", ")));
+    }
     out.push_str(&format!(
         "\nCAPABILITY REPORT\nLaw context: {}@{}\n",
         insp["capability_report"]["law_context"]["id"]
@@ -434,15 +491,20 @@ pub fn law_inspect(reference: &str, as_json: bool) -> Result<String, String> {
     if let Some(caps) = insp["capability_report"]["capabilities"].as_array() {
         for cap in caps {
             out.push_str(&format!("\n{}\n", cap["id"].as_str().unwrap_or("")));
+            if let Some(desc) = cap["presentations"]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|p| p["description"].as_str())
+                && !desc.is_empty()
+            {
+                out.push_str(&format!("  {desc}\n"));
+            }
             for (label, key) in [
-                ("law definition", "law_definition"),
-                ("implementation", "implementation"),
-                ("closure", "closure"),
-                ("applicability", "applicability"),
-                ("evidence", "evidence"),
-                ("trust", "trust"),
-                ("backend feasibility", "backend_feasibility"),
-                ("resource feasibility", "resource_feasibility"),
+                ("law definition:", "law_definition"),
+                ("implementation:", "implementation"),
+                ("closure:", "closure"),
+                ("applicability:", "applicability"),
+                ("evidence:", "evidence"),
             ] {
                 let st = cap[key]["status"].as_str().unwrap_or("");
                 if let Some(rc) = cap[key]["reason_code"].as_str() {
@@ -451,6 +513,43 @@ pub fn law_inspect(reference: &str, as_json: bool) -> Result<String, String> {
                     out.push_str(&format!("  {label:<20} {st}\n"));
                 }
             }
+            if let Some(refs) = cap["evidence_references"].as_array()
+                && !refs.is_empty()
+            {
+                let joined: Vec<&str> = refs.iter().filter_map(Value::as_str).collect();
+                out.push_str(&format!(
+                    "  {:<20} {}\n",
+                    "evidence references:",
+                    joined.join(", ")
+                ));
+            }
+            for (label, key) in [
+                ("trust:", "trust"),
+                ("backend feasibility:", "backend_feasibility"),
+                ("resource feasibility:", "resource_feasibility"),
+            ] {
+                let st = cap[key]["status"].as_str().unwrap_or("");
+                if let Some(rc) = cap[key]["reason_code"].as_str() {
+                    out.push_str(&format!("  {label:<20} {st} ({rc})\n"));
+                } else {
+                    out.push_str(&format!("  {label:<20} {st}\n"));
+                }
+            }
+        }
+    }
+    if let Some(evs) = insp["capability_report"]["evidence_registry"].as_array()
+        && !evs.is_empty()
+    {
+        out.push_str("\nEVIDENCE REGISTRY\n");
+        for ev in evs {
+            out.push_str(&format!(
+                "{} [{}/{}]\n  go test {} -run ^{}$\n",
+                ev["id"].as_str().unwrap_or(""),
+                ev["scope"].as_str().unwrap_or(""),
+                ev["kind"].as_str().unwrap_or(""),
+                ev["go_package"].as_str().unwrap_or(""),
+                ev["go_test"].as_str().unwrap_or("")
+            ));
         }
     }
     Ok(out)
@@ -560,11 +659,30 @@ fn scenario_stage_failure(
     }
 }
 
+/// Construct a structured `fart.scenario-validation/v0alpha2` I/O or size input failure report.
+pub fn scenario_input_failure(
+    reason_code: &str,
+    consulted_input: &str,
+    is_too_large: bool,
+) -> ScenarioValidationOutcome {
+    let code = if is_too_large {
+        "FART-E-INPUT-0001"
+    } else {
+        "FART-E-IO-0001"
+    };
+    scenario_stage_failure(code, "input", "/", reason_code, &[consulted_input], false)
+}
+
+fn escape_json_pointer_segment(key: &str) -> String {
+    sanitize_token(key).replace('~', "~0").replace('/', "~1")
+}
+
 fn is_valid_token(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 128
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b':'))
+        && s.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_' | b':')
+        })
 }
 
 /// Strictly validate a bounded `fart.scenario-probe/v0alpha1` document without realization.
@@ -582,8 +700,18 @@ pub fn validate_scenario_probe(data: &[u8]) -> ScenarioValidationOutcome {
     let doc = match document(data, Limits::RESERVOIR) {
         Ok(v) => v,
         Err(diag) => {
+            if diag.reason_code == "duplicate_member" {
+                return scenario_stage_failure(
+                    "FART-E-SCHEMA-0002",
+                    "schema",
+                    &diag.path,
+                    "duplicate_member",
+                    &["document_bytes"],
+                    false,
+                );
+            }
             return scenario_stage_failure(
-                "FART-E-JSON-0001",
+                "FART-E-SYNTAX-0001",
                 "syntax",
                 &diag.path,
                 diag.reason_code,
@@ -636,9 +764,9 @@ pub fn validate_scenario_probe(data: &[u8]) -> ScenarioValidationOutcome {
     for key in root.keys() {
         if !allowed_root.contains(&key.as_str()) {
             return scenario_stage_failure(
-                "FART-E-SCHEMA-0001",
+                "FART-E-SCHEMA-0004",
                 "schema",
-                &format!("/{key}"),
+                &format!("/{}", escape_json_pointer_segment(key)),
                 "unknown_member",
                 &["document_bytes"],
                 false,
@@ -992,6 +1120,59 @@ pub fn validate_scenario_probe(data: &[u8]) -> ScenarioValidationOutcome {
             "\n{} [resolved]\n",
             cap["id"].as_str().unwrap_or("")
         ));
+        for (label, key) in [
+            ("law definition:", "law_definition"),
+            ("implementation:", "implementation"),
+            ("closure:", "closure"),
+            ("applicability:", "applicability"),
+            ("evidence:", "evidence"),
+        ] {
+            let st = cap[key]["status"].as_str().unwrap_or("");
+            if let Some(rc) = cap[key]["reason_code"].as_str() {
+                text.push_str(&format!("  {label:<20} {st} ({rc})\n"));
+            } else {
+                text.push_str(&format!("  {label:<20} {st}\n"));
+            }
+        }
+        if let Some(refs) = cap["evidence_references"].as_array()
+            && !refs.is_empty()
+        {
+            let joined: Vec<&str> = refs.iter().filter_map(Value::as_str).collect();
+            text.push_str(&format!(
+                "  {:<20} {}\n",
+                "evidence references:",
+                joined.join(", ")
+            ));
+        }
+        for (label, key) in [
+            ("trust:", "trust"),
+            ("backend feasibility:", "backend_feasibility"),
+            ("resource feasibility:", "resource_feasibility"),
+        ] {
+            let st = cap[key]["status"].as_str().unwrap_or("");
+            if let Some(rc) = cap[key]["reason_code"].as_str() {
+                text.push_str(&format!("  {label:<20} {st} ({rc})\n"));
+            } else {
+                text.push_str(&format!("  {label:<20} {st}\n"));
+            }
+        }
+    }
+    if let Some(evs) = report_obj
+        .get("evidence_registry")
+        .and_then(Value::as_array)
+        && !evs.is_empty()
+    {
+        text.push_str("\nCAPABILITY EVIDENCE REGISTRY\n");
+        for ev in evs {
+            text.push_str(&format!(
+                "{} [{}/{}]\n  go test {} -run ^{}$\n",
+                ev["id"].as_str().unwrap_or(""),
+                ev["scope"].as_str().unwrap_or(""),
+                ev["kind"].as_str().unwrap_or(""),
+                ev["go_package"].as_str().unwrap_or(""),
+                ev["go_test"].as_str().unwrap_or("")
+            ));
+        }
     }
 
     ScenarioValidationOutcome {
@@ -1148,7 +1329,13 @@ fn decode_member(val: &Value, limit: usize) -> Result<Vec<u8>, String> {
     Ok(decoded)
 }
 
-/// Capture a walk request into an verified `.fartevidence` archive and write atomically without overwriting.
+fn is_lower_sha256_hex(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Capture a walk request into a verified `.fartevidence` archive and publish atomically (`0o600`, no-clobber).
 pub fn evidence_capture(request: &[u8], destination: &Path) -> Result<EvidenceRecord, String> {
     if request.len() > MAX_EVIDENCE_REQUEST_BYTES {
         return Err("input_too_large: request exceeds 64 KiB".to_owned());
@@ -1168,6 +1355,9 @@ pub fn evidence_capture(request: &[u8], destination: &Path) -> Result<EvidenceRe
         m.insert("witness".to_owned(), json!(witness));
     }
     let report_bytes = rep_val.to_string().into_bytes();
+    if report_bytes.len() > MAX_EVIDENCE_REPORT_BYTES {
+        return Err("input_too_large: report exceeds 16 MiB".to_owned());
+    }
     let envelope = json!({
         "schema": EVIDENCE_ARCHIVE_SCHEMA,
         "request": encode_member(request),
@@ -1177,20 +1367,13 @@ pub fn evidence_capture(request: &[u8], destination: &Path) -> Result<EvidenceRe
     encoded.push(b'\n');
 
     let record = evidence_decode(&encoded)?;
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(destination)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                format!("destination_exists: {}", destination.display())
-            } else {
-                format!("cannot write {}: {e}", destination.display())
-            }
-        })?;
-    file.write_all(&record.encoded)
-        .and_then(|_| file.sync_all())
-        .map_err(|e| format!("write failed: {e}"))?;
+    write_artifact_atomic(destination, &record.encoded, false).map_err(|e| {
+        if e.contains("already exists") {
+            format!("destination_exists: {}", destination.display())
+        } else {
+            e
+        }
+    })?;
     Ok(record)
 }
 
@@ -1212,48 +1395,78 @@ pub fn evidence_decode(encoded: &[u8]) -> Result<EvidenceRecord, String> {
         return Err("invalid_archive: unsupported envelope".to_owned());
     }
     let request = decode_member(&root["request"], MAX_EVIDENCE_REQUEST_BYTES)?;
-    let report = decode_member(&root["report"], MAX_EVIDENCE_ARTIFACT_BYTES)?;
-    let rep_val: Value = serde_json::from_slice(&report)
-        .map_err(|_| "invalid_archive: malformed retained report".to_owned())?;
-    let input_digest = rep_val
+    let report = decode_member(&root["report"], MAX_EVIDENCE_REPORT_BYTES)?;
+    let req_val = document(&request, Limits::RESERVOIR)
+        .map_err(|_| "invalid_archive: authored request is invalid JSON".to_owned())?;
+    let req_obj = req_val
+        .as_object()
+        .ok_or_else(|| "invalid_archive: authored request must be an object".to_owned())?;
+    if req_obj.get("schema").and_then(Value::as_str) != Some("fart.walk-case/v0alpha1") {
+        return Err(
+            "invalid_archive: authored request schema must be fart.walk-case/v0alpha1".to_owned(),
+        );
+    }
+
+    let rep_val = document(&report, EVIDENCE_REPORT_LIMITS)
+        .map_err(|d| format!("invalid_archive: retained report syntax {}", d.reason_code))?;
+    let rep_obj = rep_val
+        .as_object()
+        .ok_or_else(|| "invalid_archive: retained report must be an object".to_owned())?;
+    if rep_obj.get("schema").and_then(Value::as_str) != Some("fart.walk-report/v0alpha1")
+        || rep_obj.get("status").and_then(Value::as_str) != Some("predicted")
+    {
+        return Err("invalid_archive: retained report is not a predicted walk report".to_owned());
+    }
+
+    let input_digest = rep_obj
         .get("input_digest")
         .and_then(Value::as_str)
-        .or_else(|| {
-            rep_val
-                .pointer("/witness/input_digest")
-                .and_then(Value::as_str)
-        })
-        .map(str::to_owned)
-        .unwrap_or_else(|| canonical_bytes_digest(&request).unwrap_or_default());
-    let witness = rep_val
+        .filter(|s| is_lower_sha256_hex(s))
+        .ok_or_else(|| "invalid_archive: missing or malformed input_digest".to_owned())?
+        .to_owned();
+    let witness = rep_obj
         .get("witness")
-        .and_then(|w| {
-            w.as_str().map(str::to_owned).or_else(|| {
-                w.get("account_digest")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-        })
-        .unwrap_or_else(|| sha256_hex(&report));
-
-    // Verify request still parses as a valid walk JSON document.
-    if document(&request, Limits::RESERVOIR).is_err() {
-        return Err("invalid_archive: authored request is invalid JSON".to_owned());
-    }
-    let impl_rev = rep_val
+        .and_then(Value::as_str)
+        .filter(|s| is_lower_sha256_hex(s))
+        .ok_or_else(|| "invalid_archive: missing or malformed witness digest".to_owned())?
+        .to_owned();
+    let impl_rev = rep_obj
         .get("implementation_revision")
         .and_then(Value::as_str)
-        .unwrap_or("");
-    if let Some(explicit_in) = rep_val.get("input_digest").and_then(Value::as_str) {
-        if explicit_in.len() != 64 || !explicit_in.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err("invalid_archive: malformed input_digest".to_owned());
+        .ok_or_else(|| "invalid_archive: missing implementation_revision".to_owned())?;
+
+    if impl_rev == "rust-walk/v0alpha1" {
+        let computed_in = canonical_bytes_digest(&request)?;
+        if input_digest != computed_in {
+            return Err("invalid_archive: authored request binding mismatch".to_owned());
         }
-        if !impl_rev.starts_with("go-oracle.") {
-            let computed = canonical_bytes_digest(&request)?;
-            if explicit_in != computed {
-                return Err("invalid_archive: authored request binding mismatch".to_owned());
-            }
+        let mut without_witness = rep_obj.clone();
+        without_witness.remove("witness");
+        let canon_rep = to_canonical_json(&Value::Object(without_witness))
+            .map_err(|e| format!("invalid_archive: canonicalize report failed: {e}"))?;
+        let computed_witness = sha256_hex(canon_rep.as_bytes());
+        if witness != computed_witness {
+            return Err("invalid_archive: account witness digest mismatch".to_owned());
         }
+    } else if matches!(
+        impl_rev,
+        "go-oracle.walk/v0alpha3" | "go-oracle.walk/v0alpha4"
+    ) {
+        // Cross-runtime Go-oracle archive: verify authored request fields bind to retained report inputs.
+        if req_obj.get("closure") != rep_obj.get("closure")
+            || req_obj.get("law_context") != rep_val.pointer("/inputs/law_context")
+            || req_val.pointer("/reservoir/volume_m3")
+                != rep_val.pointer("/inputs/reservoir/volume_m3")
+            || req_val.pointer("/reservoir/temperature_k")
+                != rep_val.pointer("/inputs/reservoir/temperature_k")
+        {
+            return Err("invalid_archive: Go-oracle authored request binding mismatch".to_owned());
+        }
+    } else {
+        return Err(format!(
+            "invalid_archive: unsupported implementation_revision '{}'",
+            sanitize_token(impl_rev)
+        ));
     }
 
     Ok(EvidenceRecord {
@@ -1300,29 +1513,67 @@ impl EvidenceRecord {
         )
     }
 
-    /// Freshly reconstruct the retained authored walk request and compare key physical outputs.
+    /// Freshly reconstruct the retained authored walk request and verify complete physical & witness parity.
     pub fn reconstruct(&self, as_json: bool) -> Result<String, String> {
         let fresh = simulate_walk(&self.request);
         if !fresh.is_predicted() {
             return Err("reconstruction failed: walk request no longer predicted".to_owned());
         }
-        let fresh_val: Value = serde_json::from_str(&fresh.to_json()).map_err(|e| e.to_string())?;
-        let retained_val: Value =
-            serde_json::from_slice(&self.report).map_err(|e| e.to_string())?;
-        let (f_t, r_t) = (
-            fresh_val["elapsed_s"].as_f64().unwrap_or(f64::NAN),
-            retained_val["elapsed_s"].as_f64().unwrap_or(f64::NAN),
-        );
-        let (f_m, r_m) = (
-            fresh_val["mass_out_kg"].as_f64().unwrap_or(f64::NAN),
-            retained_val["mass_out_kg"].as_f64().unwrap_or(f64::NAN),
-        );
-        let matched = (f_t - r_t).abs() <= 1e-9 * r_t.abs().max(1.0)
-            && (f_m - r_m).abs() <= 1e-9 * r_m.abs().max(1.0);
-        if !matched {
-            return Err(format!(
-                "reconstruction drift: elapsed_s {f_t} vs {r_t}, mass_out_kg {f_m} vs {r_m}"
-            ));
+        let mut fresh_val: Value =
+            serde_json::from_str(&fresh.to_json()).map_err(|e| e.to_string())?;
+        let retained_val = document(&self.report, EVIDENCE_REPORT_LIMITS)
+            .map_err(|d| format!("retained report invalid: {}", d.reason_code))?;
+        let impl_rev = retained_val
+            .get("implementation_revision")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if impl_rev == "rust-walk/v0alpha1" {
+            if let Some(m) = fresh_val.as_object_mut() {
+                m.insert("input_digest".to_owned(), json!(self.input_digest));
+            }
+            let fresh_witness = canonical_bytes_digest(fresh_val.to_string().as_bytes())?;
+            if fresh_witness != self.witness {
+                return Err(format!(
+                    "reconstruction witness mismatch: fresh {fresh_witness} vs retained {}",
+                    self.witness
+                ));
+            }
+        } else {
+            let approx = |ptr: &str, tol: f64| -> Result<(), String> {
+                let a = fresh_val
+                    .pointer(ptr)
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| format!("missing fresh {ptr}"))?;
+                let b = retained_val
+                    .pointer(ptr)
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| format!("missing retained {ptr}"))?;
+                if (a - b).abs() > tol * b.abs().max(1.0) {
+                    return Err(format!(
+                        "reconstruction drift on {ptr}: fresh {a} vs retained {b}"
+                    ));
+                }
+                Ok(())
+            };
+            if fresh_val["stop"] != retained_val["stop"]
+                || fresh_val["steps"] != retained_val["steps"]
+                || fresh_val.pointer("/signature/choked_occurred")
+                    != retained_val.pointer("/signature/choked_occurred")
+            {
+                return Err("reconstruction mismatch on stop/steps/choked_occurred".to_owned());
+            }
+            for ptr in [
+                "/elapsed_s",
+                "/mass_out_kg",
+                "/enthalpy_out_j",
+                "/heat_in_j",
+                "/impulse_n_s",
+                "/recoil_impulse_n_s",
+                "/initial/pressure_pa",
+                "/final/pressure_pa",
+            ] {
+                approx(ptr, 1e-8)?;
+            }
         }
         if as_json {
             Ok(fresh.to_json())

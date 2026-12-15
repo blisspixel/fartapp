@@ -903,20 +903,41 @@ pub fn convert_quantity(
 
     let from_scale_f = from.scale_to_si.to_f64();
     let to_scale_f = to.scale_to_si.to_f64();
-    let si_val = value * from_scale_f + from.offset_to_si.to_f64() + ambient_shift_si;
-    if from.frame == QuantityFrame::AbsoluteTemperature && si_val < 0.0 {
+    let input_si = value * from_scale_f + from.offset_to_si.to_f64();
+    if from.frame == QuantityFrame::AbsoluteTemperature && input_si < 0.0 {
         return Err(format!(
-            "physical_bound: absolute temperature {value} {} is below 0 K ({si_val:.6} K)",
+            "physical_bound: absolute temperature {value} {} is below 0 K ({input_si:.6} K)",
             from.symbol
         ));
     }
+    if from.frame == QuantityFrame::AbsolutePressure && input_si < 0.0 {
+        return Err(format!(
+            "physical_bound: input absolute pressure {value} {} is below vacuum (0 Pa)",
+            from.symbol
+        ));
+    }
+    let si_val = input_si + ambient_shift_si;
     if to.frame == QuantityFrame::AbsolutePressure && si_val < 0.0 {
         return Err(format!(
             "physical_bound: resulting absolute pressure {si_val:.6} Pa is below vacuum (0 Pa)"
         ));
     }
 
-    let output_value = (si_val - to.offset_to_si.to_f64()) / to_scale_f;
+    let exact_scale_factor = from.scale_to_si.checked_div(to.scale_to_si);
+    let exact_output_rational = if !used_ambient_reference {
+        raw_literal.and_then(parse_decimal_rational).and_then(|r| {
+            r.checked_mul(from.scale_to_si)?
+                .checked_add(from.offset_to_si)?
+                .checked_sub(to.offset_to_si)?
+                .checked_div(to.scale_to_si)
+        })
+    } else {
+        None
+    };
+
+    let output_value = exact_output_rational
+        .map(Rational::to_f64)
+        .unwrap_or_else(|| (si_val - to.offset_to_si.to_f64()) / to_scale_f);
     if !output_value.is_finite() {
         return Err("converted value overflowed finite IEEE-754 f64 range".to_owned());
     }
@@ -930,18 +951,9 @@ pub fn convert_quantity(
         (None, true, Some(a_sig)) => Some(a_sig / to_scale_f),
         (None, _, _) => None,
     };
-
-    let exact_scale_factor = from.scale_to_si.checked_div(to.scale_to_si);
-    let exact_output_rational = if !used_ambient_reference {
-        raw_literal.and_then(parse_decimal_rational).and_then(|r| {
-            r.checked_mul(from.scale_to_si)?
-                .checked_add(from.offset_to_si)?
-                .checked_sub(to.offset_to_si)?
-                .checked_div(to.scale_to_si)
-        })
-    } else {
-        None
-    };
+    if output_sigma.is_some_and(|s| !s.is_finite()) {
+        return Err("converted uncertainty overflowed finite IEEE-754 f64 range".to_owned());
+    }
 
     let first_numerical_approximation = if exact_output_rational.is_some() {
         "none (exact rational retained alongside IEEE-754 f64)"
@@ -1096,9 +1108,19 @@ pub fn propagate_correlated_gum(
             if n != 2 {
                 return Err("difference expression requires exactly 2 inputs".to_owned());
             }
+            if inputs[0].unit != inputs[1].unit {
+                return Err(format!(
+                    "unit_mismatch: difference inputs must share identical units ('{}' vs '{}')",
+                    inputs[0].unit, inputs[1].unit
+                ));
+            }
             (inputs[0].value - inputs[1].value, vec![1.0, -1.0])
         }
         GumExpression::Sum => {
+            let first_u = &inputs[0].unit;
+            if inputs.iter().any(|i| &i.unit != first_u) {
+                return Err("unit_mismatch: sum inputs must share identical units".to_owned());
+            }
             let val: f64 = inputs.iter().map(|i| i.value).sum();
             (val, vec![1.0; n])
         }
@@ -1111,7 +1133,7 @@ pub fn propagate_correlated_gum(
                 return Err("ratio denominator must be non-zero".to_owned());
             }
             let val = inputs[0].value / denom;
-            (val, vec![1.0 / denom, -inputs[0].value / (denom * denom)])
+            (val, vec![1.0 / denom, -val / denom])
         }
         GumExpression::Product => {
             let mut val = 1.0_f64;
@@ -1158,8 +1180,13 @@ pub fn propagate_correlated_gum(
             if pa <= 0.0 {
                 return Err("pressure_ratio requires ambient pressure > 0 Pa".to_owned());
             }
+            if pg + pa < 0.0 {
+                return Err(
+                    "physical_bound: P_gauge + P_ambient must be >= 0 Pa (vacuum)".to_owned(),
+                );
+            }
             let ratio = (pg + pa) / pa;
-            (ratio, vec![1.0 / pa, -pg / (pa * pa)])
+            (ratio, vec![1.0 / pa, -(pg / pa) / pa])
         }
     };
 

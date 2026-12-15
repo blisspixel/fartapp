@@ -1,6 +1,7 @@
 """Measure cold start, off-grid median/p95 latency, invalid-input recovery,
 and cooperative cancellation on the isolated local Rust worker (`fart worker`)."""
 import json
+import math
 import os
 import platform
 import statistics
@@ -9,26 +10,32 @@ import sys
 import time
 from pathlib import Path
 
+MAX_RESPONSE_BYTES = 1024 * 1024
+
 
 def send_req(proc, payload):
     line = json.dumps(payload, separators=(",", ":")) + "\n"
     t0 = time.perf_counter()
     proc.stdin.write(line)
     proc.stdin.flush()
-    resp_line = proc.stdout.readline()
+    resp_line = proc.stdout.readline(MAX_RESPONSE_BYTES)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     if not resp_line:
         raise RuntimeError("worker closed stdout unexpectedly")
+    if not resp_line.endswith("\n"):
+        raise RuntimeError("worker response exceeded bounded line size")
     return json.loads(resp_line), elapsed_ms
 
 
 def benchmark_worker(binary, iterations=20):
+    if iterations < 1 or iterations > 2000:
+        raise ValueError("iterations must be in 1..=2000")
     t_start = time.perf_counter()
     proc = subprocess.Popen(
         [str(binary), "worker"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
         text=True,
         encoding="utf-8",
     )
@@ -37,6 +44,8 @@ def benchmark_worker(binary, iterations=20):
         cold_start_ms = (time.perf_counter() - t_start) * 1000.0
         if ping_resp.get("status") != "ok":
             raise RuntimeError(f"ping failed: {ping_resp}")
+        if "enclosure_frame" not in ping_resp.get("result", {}).get("operations", []):
+            raise RuntimeError(f"ping missing enclosure_frame capability: {ping_resp}")
 
         eval_latencies = []
         for i in range(iterations):
@@ -125,14 +134,26 @@ def benchmark_worker(binary, iterations=20):
 
         proc.stdin.write(json.dumps({"schema": "fart.worker-request/v1", "seq": 999, "op": "shutdown"}) + "\n")
         proc.stdin.flush()
-        proc.wait(timeout=10)
+        rc = proc.wait(timeout=10)
+        if rc != 0:
+            raise RuntimeError(f"worker exited with non-zero status {rc}")
     finally:
         if proc.poll() is None:
             proc.kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        for stream in (proc.stdin, proc.stdout):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
     sorted_ms = sorted(eval_latencies)
     p50 = statistics.median(sorted_ms)
-    p95_idx = min(len(sorted_ms) - 1, max(0, int(0.95 * len(sorted_ms)) - 1))
+    p95_idx = min(len(sorted_ms) - 1, max(0, math.ceil(0.95 * len(sorted_ms)) - 1))
     return {
         "schema": "fart.worker-benchmark-report/v1",
         "os": platform.platform(),
@@ -155,6 +176,8 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         raise SystemExit("usage: python scripts/benchmark_worker.py <path-to-fart-binary> [iterations]")
     bin_path = Path(sys.argv[1]).resolve()
+    if not bin_path.is_file():
+        raise SystemExit(f"missing fart executable: {bin_path}")
     iters = int(sys.argv[2]) if len(sys.argv) > 2 else 20
     report = benchmark_worker(bin_path, iters)
     print(json.dumps(report, indent=2))

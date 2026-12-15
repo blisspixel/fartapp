@@ -408,8 +408,32 @@ impl NativeEnclosureBridge {
             ),
             None => "null".to_owned(),
         };
+        let captions_json = format!(
+            "[{}]",
+            frame
+                .captions
+                .iter()
+                .map(|c| json_quote(c))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        let a11y_json = format!(
+            "[{}]",
+            frame
+                .accessibility_tree
+                .iter()
+                .map(|n| format!(
+                    "{{\"id\":{},\"role\":{},\"label\":{},\"value\":{}}}",
+                    json_quote(&n.id),
+                    json_quote(&n.role),
+                    json_quote(&n.label),
+                    json_quote(&n.value)
+                ))
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         format!(
-            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":{},\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"staging\":{},\"projection_label\":{}}}",
+            "{{\"schema\":\"fart.native-enclosure/v1\",\"runtime\":\"godot4-gdextension\",\"browser_shell\":false,\"mode\":{},\"presentation_revision\":{},\"source_physics_digest\":{},\"spatial_room_active\":{},\"audio_active\":{},\"automation_indicator_visible\":{},\"accessibility_nodes\":{},\"captions\":{},\"accessibility_tree\":{},\"staging\":{},\"projection_label\":{}}}",
             json_quote(frame.mode.as_str()),
             frame.presentation_revision,
             digest,
@@ -417,6 +441,8 @@ impl NativeEnclosureBridge {
             frame.audio_active,
             frame.automation_indicator_visible,
             frame.accessibility_tree.len(),
+            captions_json,
+            a11y_json,
             staging_json,
             json_quote(&frame.projection_label)
         )
