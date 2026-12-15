@@ -41,11 +41,14 @@ not a build or runtime prerequisite.
 
 Build with `cargo build --release --locked --bin fart`. Start
 `./target/release/fart tui --live`, then press Enter after each command.
-Pin the first run with `p`, select a preset from `1` through `5`, and inspect
-the change in discharge time and spring frequency. Use `i` for evidence,
-`c` to clear the comparison and `q` to leave. Each preset is solved once
-per session. Use `--screen-reader` for an append-only text transcript or
-`--ascii` for simpler graphics. The digest matches `fart quick --preset N`.
+Pin the first run with `p`, select a preset from `1` through `5`, or type
+`set 120 1.1 0.8 1100` to evaluate any off-grid continuous bench setting live
+(`50..200 mL`, `0.5..2 mm²`, `Cd 0.6..0.9`, `350..4200 Pa`) and inspect the
+change in discharge time and spring frequency. Use `i` for evidence, `c` to
+clear the comparison, `?` for help, and `q` to leave. Each preset is solved
+once per session. Use `--screen-reader` for an append-only text transcript or
+`--ascii` for simpler graphics. The digest matches `fart quick --preset N`
+or `fart bench V A Cd Pa`.
 
 Sample peak and whole-clip RMS describe digital samples. Neither establishes
 headphone exposure, perceived loudness or safe playback volume.
@@ -99,7 +102,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.7
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.8
 ```
 
 `fartapp version` prints the module version from that install. A commit is

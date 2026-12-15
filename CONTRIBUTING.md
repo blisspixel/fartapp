@@ -51,14 +51,16 @@ verification, and validation status.
 
 ## Current development setup
 
-Install Go 1.27.5 as declared in `go.mod`. Documentation lint uses Node.js 26.13.1
-from `.node-version` and npm 12.2.2 from `package.json`'s `packageManager` pin.
+Install Go 1.27.5 as declared in `go.mod`. Documentation lint uses Node.js 26.15.0
+from `.node-version` and npm 12.2.3 from `package.json`'s `packageManager` pin.
 The native workspace pins Rust 1.100.1 in `rust-toolchain.toml`.
 These are reviewed stable releases; use the
 [toolchain policy](docs/QUALITY.md) when updating them. Then run:
 
 ```sh
 npm ci --ignore-scripts
+npm audit --audit-level=low
+npm run test:markdown
 npm run lint:markdown
 go mod verify
 go run ./tools/repoquality repository
@@ -97,13 +99,13 @@ go test ./internal/cli -run '^TestWalkCLISimulateAndFailures$'
 go test ./internal/cli -run '^TestHelpRoutes$'
 go vet ./...
 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
-go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
+go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 go test ./...
 go test -shuffle=on -count=20 ./...
 go run ./tools/repoquality fuzz --time 5s
 mkdir -p artifacts/coverage
-go test '-coverprofile=artifacts/coverage/go.out' ./...
+go test -race -covermode=atomic '-coverprofile=artifacts/coverage/go.out' ./...
 go run ./tools/repoquality coverage --profile artifacts/coverage/go.out --aggregate 90 --package 80
 ```
 
@@ -124,13 +126,16 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo doc --locked --workspace --no-deps
 cargo test --locked --workspace --all-features
+cargo test --locked --workspace --no-default-features
 cargo build --locked --release --workspace
 cargo deny --locked check
 cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path artifacts/coverage/rust.json
 go run ./tools/repoquality rust-coverage --profile artifacts/coverage/rust.json --aggregate 90 --package 80
+python3 scripts/dock_challenger.py target/release/fart
+python3 scripts/bench_audit.py target/release/fart
 ```
 
-Install `cargo-deny` 0.20.2 and `cargo-llvm-cov` 0.9.0 with
+Install `cargo-deny` 0.22.3 and `cargo-llvm-cov` 0.9.4 with
 `cargo install --locked --version <version> <tool>`. Set `RUSTDOCFLAGS=-D warnings`
 for the documentation gate. Set `FARTAPP_GO_ORACLE` to the absolute path of a
 freshly built Go executable when running cross-language tests. CI requires that

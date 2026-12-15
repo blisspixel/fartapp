@@ -304,8 +304,8 @@ impl CellBuffer {
         } else {
             ('+', '+', '+', '+', '-', '|')
         };
-        let x2 = (x + w - 1).min(self.width - 1);
-        let y2 = (y + h - 1).min(self.height - 1);
+        let x2 = x.saturating_add(w).saturating_sub(1).min(self.width - 1);
+        let y2 = y.saturating_add(h).saturating_sub(1).min(self.height - 1);
         self.set(x, y, tl);
         self.set(x2, y, tr);
         self.set(x, y2, bl);

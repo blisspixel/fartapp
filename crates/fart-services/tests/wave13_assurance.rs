@@ -368,4 +368,47 @@ fn round3_security_and_protocol_regressions() {
     let rep = simulate_walk(hostile_walk);
     assert!(!rep.to_text().contains('\u{1b}'));
     assert!(!rep.to_csv().contains('\u{1b}'));
+
+    // 5. MCP resources/read resolves advertised URIs and suppresses all JSON-RPC 2.0 notifications.
+    let rp1_res: serde_json::Value = serde_json::from_str(&handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":10,"method":"resources/read","params":{"uri":"fart://reference/rp1"}}"#,
+    ))
+    .expect("rp1 resource");
+    assert!(rp1_res["result"]["contents"][0]["text"].is_string());
+    let reg_res: serde_json::Value = serde_json::from_str(&handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":11,"method":"resources/read","params":{"uri":"fart://models/registry"}}"#,
+    ))
+    .expect("registry resource");
+    assert!(reg_res["result"]["contents"][0]["text"].is_string());
+    assert!(
+        handle_mcp_jsonrpc(
+            r#"{"jsonrpc":"2.0","id":12,"method":"resources/read","params":{"uri":"fart://unknown"}}"#
+        )
+        .contains("-32002")
+    );
+    assert!(
+        handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","method":"notifications/cancelled"}"#).is_empty()
+    );
+
+    // 6. GeneralizedPlayService validates session_id and enforces handle capacity without phantom tokens.
+    assert!(GeneralizedPlayService::new("bad:id", "G0").is_err());
+    let mut cap_svc = GeneralizedPlayService::new("cap-check", "G0").expect("cap svc");
+    for _ in 0..256 {
+        cap_svc
+            .try_issue_handle(PlayRole::Spectator, 1000)
+            .expect("slot");
+    }
+    assert_eq!(
+        cap_svc
+            .try_issue_handle(PlayRole::Spectator, 1000)
+            .unwrap_err(),
+        "handle_budget_exceeded"
+    );
+    // issue_handle evicts oldest-expiring handle so returned token is always valid.
+    let evicted_ok = cap_svc.issue_handle(PlayRole::Operator, 1000);
+    assert!(
+        cap_svc
+            .commit_overpressure(&evicted_ok.token, "k-evict", 930.0)
+            .is_ok()
+    );
 }

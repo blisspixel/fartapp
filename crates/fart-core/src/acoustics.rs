@@ -254,6 +254,19 @@ impl SourceMorphology {
         };
         let p0 = p_ref + self.overpressure_pa;
         let m0 = p0 * self.reservoir_volume_m3 / (r_air * self.ambient_temperature_k);
+        // Keep 5e-4 step fraction for ordinary & level 1..5 cases, but scale up
+        // automatically for very high pressure ratios (non-vacuum) so 2048 steps
+        // never silently truncate the discharge.
+        let frac_step = if self.ambient_pressure_pa > 0.0 && p0 > pb {
+            let needed = (p0 / pb).ln() / 5e-4;
+            if needed > 1800.0 {
+                (1.0 - (pb / p0).powf(1.0 / 1800.0)).clamp(5e-4, 0.05)
+            } else {
+                5e-4
+            }
+        } else {
+            5e-4
+        };
         let comp = Component::new(
             "n2_air_surrogate",
             Mass::new(m0).map_err(|e| e.reason().to_owned())?,
@@ -276,7 +289,7 @@ impl SourceMorphology {
             ),
             DischargeCoefficient::new(self.discharge_coefficient)
                 .map_err(|e| e.reason().to_owned())?,
-            5e-4,
+            frac_step,
             2048,
             0.0,
         )
@@ -336,7 +349,144 @@ pub struct InterfaceOscillatorSummary {
     pub estimated_spl_db: Option<f64>,
 }
 
-/// Digital sample peak and whole-clip RMS checks before PCM quantization.
+/// Exact mechanical energy conservation ledger for the two-mass valve ODE:
+/// `E = 0.5*m*(v1^2 + v2^2) + 0.5*k1*x1^2 + 0.5*k2*x2^2 + 0.5*kc*(x1 - x2)^2`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MechanicalEnergyLedger {
+    /// Initial mechanical energy `E(0)` (J).
+    pub initial_energy_j: f64,
+    /// Final mechanical energy `E(T)` (J).
+    pub final_energy_j: f64,
+    /// Integrated external pressure driving work `W_drive` (J).
+    pub drive_work_j: f64,
+    /// Integrated viscous damping dissipation `D_viscous >= 0` (J).
+    pub viscous_dissipation_j: f64,
+    /// Exact inelastic contact/projection energy loss `D_contact >= 0` (J).
+    pub contact_dissipation_j: f64,
+    /// Energy conservation residual `(E_end - E_0) - (W_drive - D_viscous - D_contact)` (J).
+    pub energy_balance_residual_j: f64,
+}
+
+/// Exact coupled undamped normal modes and damped modal diagnostics for the
+/// two-mass oscillator `(m, k1, k2, kc, c1, c2)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoupledModalDiagnostics {
+    /// Lower undamped normal-mode frequency `f_-` (Hz).
+    pub lower_undamped_hz: f64,
+    /// Upper undamped normal-mode frequency `f_+` (Hz).
+    pub upper_undamped_hz: f64,
+    /// Lower damped natural frequency `f_{d,-}` (Hz; `0.0` if overdamped).
+    pub lower_damped_hz: f64,
+    /// Upper damped natural frequency `f_{d,+}` (Hz; `0.0` if overdamped).
+    pub upper_damped_hz: f64,
+    /// Modal damping ratio of the lower mode.
+    pub lower_modal_damping_ratio: f64,
+    /// Modal damping ratio of the upper mode.
+    pub upper_modal_damping_ratio: f64,
+    /// Eigenvector amplitude ratio `v2 / v1` for the lower (in-phase) normal mode.
+    pub lower_mode_ratio_v2_over_v1: f64,
+    /// Eigenvector amplitude ratio `v2 / v1` for the upper (anti-phase) normal mode.
+    pub upper_mode_ratio_v2_over_v1: f64,
+}
+
+/// Multi-mechanism aeroacoustic decomposition at observer distance `r`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AeroacousticDecomposition {
+    /// Local speed of sound `c0 = sqrt(gamma * R * T_inf)` (m/s).
+    pub sound_speed_m_s: f64,
+    /// Retarded propagation delay `tau = r / c0` (s).
+    pub retarded_delay_s: f64,
+    /// Helmholtz compactness parameter `k * a = 2*pi*f_-*a / c0`.
+    pub helmholtz_ka: f64,
+    /// Classical Stokes-Kirchhoff thermoviscous atmospheric attenuation at `f_-` (dB/m).
+    pub classical_absorption_db_per_m: f64,
+    /// Compact monopole volume-flow radiation RMS at `r` (Pa).
+    pub monopole_rms_pa: f64,
+    /// Curle aerodynamic dipole force-derivative radiation RMS at `r` (Pa).
+    pub dipole_rms_pa: f64,
+    /// Lighthill jet-mixing quadrupole scaling RMS estimate at `r` (Pa).
+    pub quadrupole_scale_rms_pa: f64,
+}
+
+/// Compute exact coupled undamped and Rayleigh/modal damped eigenfrequencies
+/// for the symmetric two-mass valve `(m, k1, k2, kc, c1, c2)`.
+pub fn compute_coupled_modes(
+    mass_kg: f64,
+    k1: f64,
+    k2: f64,
+    kc: f64,
+    c1: f64,
+    c2: f64,
+) -> CoupledModalDiagnostics {
+    let m = mass_kg.max(1e-12);
+    let center = 0.5 * (k1 + k2) + kc;
+    let split = (0.5 * (k1 - k2)).hypot(kc);
+    let lam_lo = (center - split).max(0.0);
+    let lam_hi = (center + split).max(0.0);
+    let w_lo = (lam_lo / m).sqrt();
+    let w_hi = (lam_hi / m).sqrt();
+    let (z_lo, z_hi, ratio_lo, ratio_hi) = if kc.abs() > 1e-15 {
+        let r_lo = (k1 + kc - lam_lo) / kc;
+        let r_hi = (k1 + kc - lam_hi) / kc;
+        let modal_zeta = |ratio: f64, w: f64| -> f64 {
+            if w <= 1e-12 {
+                return 0.0;
+            }
+            let c_eff = (c1 + c2 * ratio * ratio) / (1.0 + ratio * ratio);
+            c_eff / (2.0 * m * w)
+        };
+        (modal_zeta(r_lo, w_lo), modal_zeta(r_hi, w_hi), r_lo, r_hi)
+    } else if k1 <= k2 {
+        // Uncoupled: lower mode is mass 1 ([1, 0]), upper mode is mass 2 ([0, 1]).
+        let zl = if w_lo > 1e-12 {
+            c1 / (2.0 * m * w_lo)
+        } else {
+            0.0
+        };
+        let zh = if w_hi > 1e-12 {
+            c2 / (2.0 * m * w_hi)
+        } else {
+            0.0
+        };
+        (zl, zh, 0.0, 0.0)
+    } else {
+        // Uncoupled: lower mode is mass 2 ([0, 1]), upper mode is mass 1 ([1, 0]).
+        let zl = if w_lo > 1e-12 {
+            c2 / (2.0 * m * w_lo)
+        } else {
+            0.0
+        };
+        let zh = if w_hi > 1e-12 {
+            c1 / (2.0 * m * w_hi)
+        } else {
+            0.0
+        };
+        (zl, zh, 0.0, 0.0)
+    };
+    let wd_lo = if z_lo < 1.0 {
+        w_lo * (1.0 - z_lo * z_lo).sqrt()
+    } else {
+        0.0
+    };
+    let wd_hi = if z_hi < 1.0 {
+        w_hi * (1.0 - z_hi * z_hi).sqrt()
+    } else {
+        0.0
+    };
+    CoupledModalDiagnostics {
+        lower_undamped_hz: w_lo / std::f64::consts::TAU,
+        upper_undamped_hz: w_hi / std::f64::consts::TAU,
+        lower_damped_hz: wd_lo / std::f64::consts::TAU,
+        upper_damped_hz: wd_hi / std::f64::consts::TAU,
+        lower_modal_damping_ratio: z_lo,
+        upper_modal_damping_ratio: z_hi,
+        lower_mode_ratio_v2_over_v1: ratio_lo,
+        upper_mode_ratio_v2_over_v1: ratio_hi,
+    }
+}
+
+/// Digital sample peak, 4x oversampled intersample true peak, and whole-clip
+/// RMS checks before PCM quantization.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SafeListeningReceipt {
     /// Legacy reference string retained for wire compatibility.
@@ -347,13 +497,15 @@ pub struct SafeListeningReceipt {
     pub sample_rate_hz: u32,
     /// Output duration (s).
     pub duration_s: f64,
-    /// Sample peak level after limiting (dBFS). No intersample reconstruction.
+    /// Discrete sample peak level after limiting (dBFS).
     pub true_peak_dbfs: f64,
+    /// 4x oversampled polyphase FIR intersample true peak (ITU-R BS.1770-5 Annex 2, dBFS).
+    pub intersample_true_peak_dbfs: f64,
     /// Measured RMS level after limiting (dBFS).
     pub rms_dbfs: f64,
-    /// True if the limiter applied gain reduction for either local ceiling.
+    /// True if the limiter applied gain reduction for any local ceiling.
     pub limiter_engaged: bool,
-    /// True when `true_peak_dbfs <= -1.0` and `rms_dbfs <= -18.0`.
+    /// True when discrete peak, 4x intersample peak <= -1.0 dBFS and RMS <= -18.0 dBFS.
     pub compliant: bool,
     /// Explicit acoustic nonclaim.
     pub nonclaim: String,
@@ -364,9 +516,15 @@ pub struct SafeListeningReceipt {
 pub struct ProceduralAudioBundle {
     /// Reduced exterior starting-jet/puff summary.
     pub exterior: ReducedExteriorPlume,
-    /// Two-mass valve oscillator + monopole radiation summary.
+    /// Two-mass valve oscillator + radiation summary.
     pub oscillator: InterfaceOscillatorSummary,
-    /// Local digital level checks.
+    /// Exact RK4 mechanical energy conservation ledger.
+    pub mechanical_ledger: MechanicalEnergyLedger,
+    /// Exact coupled undamped and damped modal diagnostics.
+    pub modes: CoupledModalDiagnostics,
+    /// Multi-mechanism aeroacoustic radiation decomposition (monopole/Curle dipole/Lighthill).
+    pub aeroacoustics: AeroacousticDecomposition,
+    /// Local digital level checks (including 4x intersample true peak).
     pub listening: SafeListeningReceipt,
     /// Normalized floating-point mono PCM samples in `[-1.0, 1.0]`.
     pub samples: Vec<f64>,
@@ -500,6 +658,19 @@ pub fn synthesize_traced(
     let w1 = (morphology.stiffness_k1_n_m / mu).sqrt();
     let w2 = (morphology.stiffness_k2_n_m / mu).sqrt();
     let fundamental_hz = w1 / (2.0 * std::f64::consts::PI);
+    let c1 = 2.0 * morphology.damping_ratio * w1 * mu;
+    let c2 = 2.0 * morphology.damping_ratio * w2 * mu;
+    let kc = morphology.coupling_stiffness_n_m;
+    let modes = compute_coupled_modes(
+        mu,
+        morphology.stiffness_k1_n_m,
+        morphology.stiffness_k2_n_m,
+        kc,
+        c1,
+        c2,
+    );
+    let sound_speed = (1.4 * 287.05 * morphology.ambient_temperature_k).sqrt();
+    let a_eq = (morphology.aperture_area_m2 / std::f64::consts::PI).sqrt();
 
     if is_vacuum {
         let samples = vec![0.0; count];
@@ -509,6 +680,7 @@ pub fn synthesize_traced(
             sample_rate_hz: fs,
             duration_s: count as f64 / fs as f64,
             true_peak_dbfs: -144.0,
+            intersample_true_peak_dbfs: -144.0,
             rms_dbfs: -144.0,
             limiter_engaged: false,
             compliant: true,
@@ -528,10 +700,30 @@ pub fn synthesize_traced(
             radiated_rms_pa: 0.0,
             estimated_spl_db: None,
         };
+        let mechanical_ledger = MechanicalEnergyLedger {
+            initial_energy_j: 0.0,
+            final_energy_j: 0.0,
+            drive_work_j: 0.0,
+            viscous_dissipation_j: 0.0,
+            contact_dissipation_j: 0.0,
+            energy_balance_residual_j: 0.0,
+        };
+        let aeroacoustics = AeroacousticDecomposition {
+            sound_speed_m_s: 0.0,
+            retarded_delay_s: 0.0,
+            helmholtz_ka: 0.0,
+            classical_absorption_db_per_m: 0.0,
+            monopole_rms_pa: 0.0,
+            dipole_rms_pa: 0.0,
+            quadrupole_scale_rms_pa: 0.0,
+        };
         let wav_bytes = encode_wav_pcm16(&samples, fs);
         return Ok(ProceduralAudioBundle {
             exterior,
             oscillator,
+            mechanical_ledger,
+            modes,
+            aeroacoustics,
             listening,
             samples,
             wav_bytes,
@@ -542,11 +734,14 @@ pub fn synthesize_traced(
     let mut v1 = 0.0_f64;
     let mut x2 = 1.0e-5_f64;
     let mut v2 = 0.0_f64;
-    let c1 = 2.0 * morphology.damping_ratio * w1 * mu;
-    let c2 = 2.0 * morphology.damping_ratio * w2 * mu;
-    let kc = morphology.coupling_stiffness_n_m;
     let rho = morphology.ambient_density_kg_m3;
     let span = acct.elapsed_s.max(1e-6);
+    let time_scale = if span > duration_s {
+        span / duration_s
+    } else {
+        1.0
+    };
+    let phys_dt = dt * time_scale;
 
     let w_max = ((morphology.stiffness_k1_n_m.max(morphology.stiffness_k2_n_m) + 2.0 * kc) / mu)
         .sqrt()
@@ -554,11 +749,19 @@ pub fn synthesize_traced(
     if !w_max.is_finite() {
         return Err("invalid_oscillator_morphology_parameters".to_owned());
     }
-    let substeps = ((w_max * dt / 0.25).ceil() as usize).clamp(1, 64);
-    let sub_dt = dt / substeps as f64;
-    if w_max * sub_dt > 0.5 {
+    let substeps = ((w_max * phys_dt / 0.25).ceil() as usize).clamp(1, 128);
+    let phys_sub_dt = phys_dt / substeps as f64;
+    if w_max * phys_sub_dt > 0.5 {
         return Err("unstable_oscillator_timestep_refused".to_owned());
     }
+
+    let mech_energy = |xa: f64, va: f64, xb: f64, vb: f64| -> f64 {
+        0.5 * mu * (va * va + vb * vb)
+            + 0.5 * morphology.stiffness_k1_n_m * xa * xa
+            + 0.5 * morphology.stiffness_k2_n_m * xb * xb
+            + 0.5 * kc * (xa - xb) * (xa - xb)
+    };
+    let initial_mech_e = mech_energy(x1, v1, x2, v2);
 
     let drive = if let Some(hz) = drive_hz {
         if !(20.0..=500.).contains(&hz) {
@@ -573,119 +776,219 @@ pub fn synthesize_traced(
     } else {
         None
     };
+    let mut monopole_pa = vec![0.0_f64; count];
+    let mut dipole_pa = vec![0.0_f64; count];
+    let mut quadrupole_pa = vec![0.0_f64; count];
     let mut raw_pressure_pa = vec![0.0_f64; count];
-    let mut prev_q_vol = 0.0_f64;
+    let mut q_vol_series = vec![0.0_f64; count];
+    let mut force_series = vec![0.0_f64; count];
     let mut fluid_work = 0.0_f64;
     let mut struct_diss = 0.0_f64;
+    let mut contact_diss = 0.0_f64;
     let mut fluid_diss = 0.0_f64;
     let mut zero_crossings = 0usize;
-    let mut prev_x1 = x1;
-    let mut cursor = 0usize;
-    let time_scale = if span > duration_s {
-        span / duration_s
+    let mut last_nonzero_sign: i8 = if x1 > 0.0 {
+        1
+    } else if x1 < 0.0 {
+        -1
     } else {
-        1.0
+        0
+    };
+    let mut cursor = 0usize;
+
+    let k1 = morphology.stiffness_k1_n_m;
+    let k2 = morphology.stiffness_k2_n_m;
+    let s_area = morphology.pressure_area_m2;
+    let d_exit = exterior.exit_diameter_m;
+
+    let rhs = |xa: f64, va: f64, xb: f64, vb: f64, dp_eff: f64| -> [f64; 6] {
+        let gap = (xa.min(xb) + 4.0e-5).max(1.0e-6);
+        let p2_eff = dp_eff * (xa - xb).clamp(-2.0e-4, 2.0e-4) / gap;
+        let f_ext1 = dp_eff * s_area;
+        let f_ext2 = (0.35 * dp_eff + 0.65 * p2_eff) * s_area;
+        let a1 = (f_ext1 - k1 * xa - kc * (xa - xb) - c1 * va) / mu;
+        let a2 = (f_ext2 - k2 * xb - kc * (xb - xa) - c2 * vb) / mu;
+        let p_drive = f_ext1 * va + f_ext2 * vb;
+        let p_visc = c1 * va * va + c2 * vb * vb;
+        [va, a1, vb, a2, p_drive, p_visc]
     };
 
-    for (i, slot) in raw_pressure_pa.iter_mut().enumerate() {
-        let hist_t = (i as f64) * dt * time_scale;
-        let (p_res, q_mass) = if hist_t <= span {
-            let (p, q, _u_exit, _choked) = sample_history(&acct.samples, hist_t, &mut cursor);
-            (p, q)
+    for i in 0..count {
+        let hist_t = (i as f64) * phys_dt;
+        let (p_res, q_mass, u_exit) = if hist_t <= span {
+            let (p, q, u, _choked) = sample_history(&acct.samples, hist_t, &mut cursor);
+            (p, q, u)
         } else {
-            (morphology.ambient_pressure_pa, 0.0)
+            (morphology.ambient_pressure_pa, 0.0, 0.0)
         };
-        let dp = (p_res - morphology.ambient_pressure_pa).max(0.0);
+        let dp_raw = (p_res - morphology.ambient_pressure_pa).max(0.0);
 
         let dp = if let Some((omega, gain)) = drive {
-            dp * gain * (1. + 0.35 * (omega * i as f64 * dt).sin())
+            dp_raw * gain * (1. + 0.35 * (omega * hist_t).sin())
         } else {
-            dp
+            dp_raw
         };
         for _ in 0..substeps {
-            let gap = (x1.min(x2) + 4.0e-5).max(1.0e-6);
-            let p2_eff = dp * (x1 - x2).clamp(-2.0e-4, 2.0e-4) / gap;
-            let f1 = dp * morphology.pressure_area_m2
-                - morphology.stiffness_k1_n_m * x1
-                - kc * (x1 - x2)
-                - c1 * v1;
-            let f2 = (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2
-                - morphology.stiffness_k2_n_m * x2
-                - kc * (x2 - x1)
-                - c2 * v2;
-
-            v1 += (f1 / mu) * sub_dt;
-            v2 += (f2 / mu) * sub_dt;
-            x1 += v1 * sub_dt;
-            x2 += v2 * sub_dt;
+            let s1 = rhs(x1, v1, x2, v2, dp);
+            let s2 = rhs(
+                x1 + 0.5 * phys_sub_dt * s1[0],
+                v1 + 0.5 * phys_sub_dt * s1[1],
+                x2 + 0.5 * phys_sub_dt * s1[2],
+                v2 + 0.5 * phys_sub_dt * s1[3],
+                dp,
+            );
+            let s3 = rhs(
+                x1 + 0.5 * phys_sub_dt * s2[0],
+                v1 + 0.5 * phys_sub_dt * s2[1],
+                x2 + 0.5 * phys_sub_dt * s2[2],
+                v2 + 0.5 * phys_sub_dt * s2[3],
+                dp,
+            );
+            let s4 = rhs(
+                x1 + phys_sub_dt * s3[0],
+                v1 + phys_sub_dt * s3[1],
+                x2 + phys_sub_dt * s3[2],
+                v2 + phys_sub_dt * s3[3],
+                dp,
+            );
+            x1 += (phys_sub_dt / 6.0) * (s1[0] + 2.0 * s2[0] + 2.0 * s3[0] + s4[0]);
+            v1 += (phys_sub_dt / 6.0) * (s1[1] + 2.0 * s2[1] + 2.0 * s3[1] + s4[1]);
+            x2 += (phys_sub_dt / 6.0) * (s1[2] + 2.0 * s2[2] + 2.0 * s3[2] + s4[2]);
+            v2 += (phys_sub_dt / 6.0) * (s1[3] + 2.0 * s2[3] + 2.0 * s3[3] + s4[3]);
+            fluid_work += (phys_sub_dt / 6.0) * (s1[4] + 2.0 * s2[4] + 2.0 * s3[4] + s4[4]);
+            struct_diss += (phys_sub_dt / 6.0) * (s1[5] + 2.0 * s2[5] + 2.0 * s3[5] + s4[5]);
             if !(x1.is_finite() && v1.is_finite() && x2.is_finite() && v2.is_finite()) {
                 return Err("unstable_oscillator_state_non_finite".to_owned());
             }
-            if x1 < -8.0e-5 {
-                x1 = -8.0e-5;
-                v1 = v1.abs() * 0.3;
+            if x1 < -8.0e-5 || x2 < -8.0e-5 {
+                let e_before = mech_energy(x1, v1, x2, v2);
+                if x1 < -8.0e-5 {
+                    x1 = -8.0e-5;
+                    v1 = v1.abs() * 0.3;
+                }
+                if x2 < -8.0e-5 {
+                    x2 = -8.0e-5;
+                    v2 = v2.abs() * 0.3;
+                }
+                let e_after = mech_energy(x1, v1, x2, v2);
+                contact_diss += e_before - e_after;
             }
-            if x2 < -8.0e-5 {
-                x2 = -8.0e-5;
-                v2 = v2.abs() * 0.3;
+        }
+        let curr_sign: i8 = if x1 > 0.0 {
+            1
+        } else if x1 < 0.0 {
+            -1
+        } else {
+            0
+        };
+        if curr_sign != 0 {
+            if last_nonzero_sign != 0 && curr_sign != last_nonzero_sign {
+                zero_crossings += 1;
             }
-            fluid_work += (dp * morphology.pressure_area_m2 * v1
-                + (0.35 * dp + 0.65 * p2_eff) * morphology.pressure_area_m2 * v2)
-                * sub_dt;
-            struct_diss += (c1 * v1 * v1 + c2 * v2 * v2) * sub_dt;
+            last_nonzero_sign = curr_sign;
         }
-        if (prev_x1 <= 0.0 && x1 > 0.0) || (prev_x1 >= 0.0 && x1 < 0.0) {
-            zero_crossings += 1;
-        }
-        prev_x1 = x1;
         observe(i, x1, x2);
 
         let mod_factor = (1.0 + 0.55 * (x1 / 6.0e-5).clamp(-0.9, 1.5)).max(0.05);
         let q_vol = (q_mass / rho) * mod_factor;
-        let phys_dt = dt * time_scale;
-        let dq_dt = if i == 0 {
-            0.0
-        } else {
-            (q_vol - prev_q_vol) / phys_dt
-        };
-        prev_q_vol = q_vol;
+        q_vol_series[i] = q_vol;
+        // Aerodynamic axial force on the compliant restriction (Curle dipole source):
+        let gap = (x1.min(x2) + 4.0e-5).max(1.0e-6);
+        let p2_eff = dp * (x1 - x2).clamp(-2.0e-4, 2.0e-4) / gap;
+        force_series[i] = (1.35 * dp + 0.65 * p2_eff) * s_area;
 
-        let p_rad = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
-        if !p_rad.is_finite() {
-            return Err("unstable_oscillator_radiation_non_finite".to_owned());
-        }
-        *slot = p_rad;
+        // Lighthill jet-mixing quadrupole scaling envelope rho * u^2 * Ma^2 * (D / r).
+        let mach_e = (u_exit / sound_speed).max(0.0);
+        quadrupole_pa[i] = 1e-2 * rho * u_exit * u_exit * mach_e * mach_e * (d_exit / dist);
 
         fluid_diss +=
-            (0.5 * q_mass * (q_vol / morphology.aperture_area_m2.max(1e-9)).powi(2) * 1e-4) * dt;
+            (0.5 * q_mass * (q_vol / morphology.aperture_area_m2.max(1e-9)).powi(2) * 1e-4)
+                * phys_dt;
     }
 
-    if !(fluid_work.is_finite() && struct_diss.is_finite() && fluid_diss.is_finite()) {
+    // Second-order centered acoustic time derivatives for monopole and Curle dipole
+    // radiation (exact zero at i = 0, centered on interior samples).
+    for i in 0..count {
+        let dq_dt = if i == 0 || count < 2 {
+            0.0
+        } else if i + 1 < count {
+            (q_vol_series[i + 1] - q_vol_series[i - 1]) / (2.0 * phys_dt)
+        } else {
+            (q_vol_series[i] - q_vol_series[i - 1]) / phys_dt
+        };
+        let df_dt = if i == 0 || count < 2 {
+            0.0
+        } else if i + 1 < count {
+            (force_series[i + 1] - force_series[i - 1]) / (2.0 * phys_dt)
+        } else {
+            (force_series[i] - force_series[i - 1]) / phys_dt
+        };
+        let p_mono = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
+        let p_dip = df_dt / (4.0 * std::f64::consts::PI * sound_speed * dist);
+        let p_tot = p_mono + p_dip;
+        if !(p_mono.is_finite() && p_dip.is_finite() && p_tot.is_finite()) {
+            return Err("unstable_oscillator_radiation_non_finite".to_owned());
+        }
+        monopole_pa[i] = p_mono;
+        dipole_pa[i] = p_dip;
+        raw_pressure_pa[i] = p_tot;
+    }
+
+    if !(fluid_work.is_finite()
+        && struct_diss.is_finite()
+        && contact_diss.is_finite()
+        && fluid_diss.is_finite())
+    {
         return Err("unstable_oscillator_energy_non_finite".to_owned());
     }
 
-    let peak_pa = raw_pressure_pa
-        .iter()
-        .map(|p| p.abs())
-        .fold(0.0_f64, f64::max);
-    let rms_pa = if peak_pa > 0.0 {
-        peak_pa
-            * (raw_pressure_pa
-                .iter()
-                .map(|p| {
-                    let s = p / peak_pa;
-                    s * s
-                })
-                .sum::<f64>()
-                / count as f64)
-                .sqrt()
-    } else {
-        0.0
+    let final_mech_e = mech_energy(x1, v1, x2, v2);
+    let mechanical_ledger = MechanicalEnergyLedger {
+        initial_energy_j: initial_mech_e,
+        final_energy_j: final_mech_e,
+        drive_work_j: fluid_work,
+        viscous_dissipation_j: struct_diss,
+        contact_dissipation_j: contact_diss,
+        energy_balance_residual_j: (final_mech_e - initial_mech_e)
+            - (fluid_work - struct_diss - contact_diss),
     };
+
+    let rms_of = |series: &[f64]| -> f64 {
+        let peak = series.iter().map(|p| p.abs()).fold(0.0_f64, f64::max);
+        if peak > 0.0 {
+            peak * (series.iter().map(|p| (p / peak).powi(2)).sum::<f64>() / series.len() as f64)
+                .sqrt()
+        } else {
+            0.0
+        }
+    };
+    let rms_pa = rms_of(&raw_pressure_pa);
+    let mono_rms = rms_of(&monopole_pa);
+    let dip_rms = rms_of(&dipole_pa);
+    let quad_rms = rms_of(&quadrupole_pa);
     let spl_db = if rms_pa > 0.0 {
         Some(20.0 * (rms_pa / 20.0e-6).log10())
     } else {
         None
+    };
+
+    // Classical Stokes-Kirchhoff thermoviscous attenuation in dry air at f_lo:
+    // alpha_np = (2 * pi^2 * f^2) / (rho * c^3) * (4/3 * mu_air + (gamma - 1) * kappa / cp)
+    // Converted to dB/m via 8.685889638.
+    let f_ref = modes.lower_undamped_hz.max(1.0);
+    let mu_air = 1.81e-5_f64;
+    let prandtl = 0.71_f64;
+    let alpha_np = (2.0 * std::f64::consts::PI.powi(2) * f_ref * f_ref)
+        / (rho * sound_speed.powi(3))
+        * (mu_air * (4.0 / 3.0 + (1.4 - 1.0) / prandtl));
+    let aeroacoustics = AeroacousticDecomposition {
+        sound_speed_m_s: sound_speed,
+        retarded_delay_s: dist / sound_speed,
+        helmholtz_ka: std::f64::consts::TAU * f_ref * a_eq / sound_speed,
+        classical_absorption_db_per_m: alpha_np * 8.685_889_638,
+        monopole_rms_pa: mono_rms,
+        dipole_rms_pa: dip_rms,
+        quadrupole_scale_rms_pa: quad_rms,
     };
 
     let oscillator = InterfaceOscillatorSummary {
@@ -758,13 +1061,17 @@ pub fn synthesize_traced(
     Ok(ProceduralAudioBundle {
         exterior,
         oscillator,
+        mechanical_ledger,
+        modes,
+        aeroacoustics,
         listening,
         samples,
         wav_bytes,
     })
 }
 
-/// Apply a cosine fade and local sample peak and RMS caps.
+/// Apply a cosine fade and enforce discrete sample peak, 4x oversampled
+/// ITU-R BS.1770-5 Annex 2 intersample true peak, and whole-clip RMS caps.
 pub fn apply_itu_t_h872_limiter(
     samples: &mut [f64],
     mode: AudioRenderMode,
@@ -787,10 +1094,13 @@ pub fn apply_itu_t_h872_limiter(
                 0.0
             },
             true_peak_dbfs: -144.0,
+            intersample_true_peak_dbfs: -144.0,
             rms_dbfs: -144.0,
             limiter_engaged: true,
             compliant: false,
-            nonclaim: "invalid non-finite sample buffer or zero sample rate refused by ITU-T H.872 limiter".to_owned(),
+            nonclaim:
+                "invalid non-finite sample buffer or zero sample rate refused by digital limiter"
+                    .to_owned(),
         };
     }
     let fade = (n / 10).min(128);
@@ -803,48 +1113,58 @@ pub fn apply_itu_t_h872_limiter(
     }
     let peak_limit = 10.0_f64.powf(SAFE_PEAK_CEILING_DBFS / 20.0);
     let rms_limit = 10.0_f64.powf(SAFE_RMS_CEILING_DBFS / 20.0);
-    let mut peak = samples.iter().map(|s| s.abs()).fold(0.0_f64, f64::max);
+    let mut engaged = false;
+    // Pre-normalize extreme finite buffers (> 1e100) before 4x FIR/RMS measurement
+    // so intermediate gains never overflow or multiply inf * 0 into NaN.
+    let raw_max = samples
+        .iter()
+        .copied()
+        .map(f64::abs)
+        .fold(0.0_f64, f64::max);
+    if raw_max > 1e100 {
+        let g = peak_limit / raw_max;
+        for s in samples.iter_mut() {
+            *s *= g;
+        }
+        engaged = true;
+    }
+    let (mut peak, mut true_peak_4x) = crate::spectrum::measure_peaks_4x_linear(samples);
     // Peak-scaled RMS avoids s*s overflow for huge finite samples (> 1e154).
     let mut rms = if n > 0 && peak > 0.0 {
         (samples.iter().map(|s| (*s / peak).powi(2)).sum::<f64>() / n as f64).sqrt() * peak
     } else {
         0.0
     };
-    let mut engaged = false;
     if rms > rms_limit && rms > 0.0 {
         let g = rms_limit / rms;
         for s in samples.iter_mut() {
             *s *= g;
         }
         peak *= g;
+        true_peak_4x *= g;
         rms = rms_limit;
         engaged = true;
     }
-    if peak > peak_limit && peak > 0.0 {
-        let g = peak_limit / peak;
+    let controlling_peak = peak.max(true_peak_4x);
+    if controlling_peak > peak_limit && controlling_peak > 0.0 {
+        let g = peak_limit / controlling_peak;
         for s in samples.iter_mut() {
             *s *= g;
         }
         rms *= g;
-        peak = peak_limit;
+        peak *= g;
+        true_peak_4x *= g;
         engaged = true;
     }
-    let true_peak_dbfs = if peak > 0.0 {
-        20.0 * peak.log10()
-    } else {
-        -144.0
-    };
-    let rms_dbfs = if rms > 0.0 {
-        20.0 * rms.log10()
-    } else {
-        -144.0
-    };
+    let true_peak_dbfs = crate::spectrum::linear_to_dbfs(peak);
+    let intersample_true_peak_dbfs = crate::spectrum::linear_to_dbfs(true_peak_4x);
+    let rms_dbfs = crate::spectrum::linear_to_dbfs(rms);
     let nonclaim = match mode {
         AudioRenderMode::PhysicalAcoustics => {
-            "procedural reduced physical acoustics (two-mass valve + monopole); not empirical human audio"
+            "procedural reduced physical acoustics (RK4 two-mass valve + monopole + Curle dipole, 4x BS.1770-5 intersample true-peak metered); not empirical human audio or calibrated ear exposure"
         }
         AudioRenderMode::DiagnosticSonification => {
-            "diagnostic flow-pitch sonification with PolyBLEP antialiasing; not physical acoustics"
+            "diagnostic flow-pitch sonification with PolyBLEP antialiasing and 4x intersample true-peak metering; not physical acoustics or calibrated ear exposure"
         }
     };
     SafeListeningReceipt {
@@ -853,9 +1173,11 @@ pub fn apply_itu_t_h872_limiter(
         sample_rate_hz,
         duration_s: n as f64 / sample_rate_hz as f64,
         true_peak_dbfs,
+        intersample_true_peak_dbfs,
         rms_dbfs,
         limiter_engaged: engaged,
         compliant: true_peak_dbfs <= SAFE_PEAK_CEILING_DBFS + 1e-6
+            && intersample_true_peak_dbfs <= SAFE_PEAK_CEILING_DBFS + 1e-6
             && rms_dbfs <= SAFE_RMS_CEILING_DBFS + 1e-6,
         nonclaim: nonclaim.to_owned(),
     }

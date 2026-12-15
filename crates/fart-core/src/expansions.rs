@@ -52,36 +52,110 @@ pub fn simulate_rayleigh_plesset_bubble(
     {
         return Err("invalid_rayleigh_plesset_parameters");
     }
-    let f_minnaert = (1.0 / (2.0 * std::f64::consts::PI * r0_m))
-        * (3.0 * polytropic_gamma * ambient_pressure_pa / liquid_density_kg_m3).sqrt();
+    // Linearized Rayleigh-Plesset monopole resonance including Laplace surface tension:
+    // omega_0^2 = (3*gamma*p_inf + (3*gamma - 1)*(2*sigma/R0)) / (rho_l * R0^2).
+    let p_laplace = 2.0 * surface_tension_n_m / r0_m;
+    let omega_sq = (3.0 * polytropic_gamma * ambient_pressure_pa
+        + (3.0 * polytropic_gamma - 1.0) * p_laplace)
+        / (liquid_density_kg_m3 * r0_m * r0_m);
+    if !(omega_sq.is_finite() && omega_sq > 0.0) {
+        return Err("non_finite_minnaert_frequency");
+    }
+    let f_minnaert = omega_sq.sqrt() / (2.0 * std::f64::consts::PI);
     if !(f_minnaert.is_finite() && f_minnaert > 0.0) {
         return Err("non_finite_minnaert_frequency");
     }
     let period = 1.0 / f_minnaert;
-    let steps = 400usize;
-    let dt = (2.0 * period) / steps as f64;
-    let p_g0 = ambient_pressure_pa + 2.0 * surface_tension_n_m / r0_m;
+    let t_end = 2.0 * period;
+    let p_g0 = ambient_pressure_pa + p_laplace;
 
+    let accel = |radius: f64, rdot: f64| -> Result<f64, &'static str> {
+        if !(radius.is_finite() && rdot.is_finite() && radius > r0_m * 1e-4) {
+            return Err("rayleigh_plesset_collapse_or_divergence");
+        }
+        let p_b = p_g0 * (r0_m / radius).powf(3.0 * polytropic_gamma);
+        let rhs = (p_b
+            - ambient_pressure_pa
+            - 2.0 * surface_tension_n_m / radius
+            - 4.0 * liquid_viscosity_pa_s * rdot / radius)
+            / liquid_density_kg_m3;
+        let a = (rhs - 1.5 * rdot * rdot) / radius;
+        if !a.is_finite() {
+            return Err("rayleigh_plesset_collapse_or_divergence");
+        }
+        Ok(a)
+    };
+
+    let rk4_step = |r: f64, v: f64, h: f64| -> Result<(f64, f64), &'static str> {
+        let a1 = accel(r, v)?;
+        let r2 = r + 0.5 * h * v;
+        let v2 = v + 0.5 * h * a1;
+        let a2 = accel(r2, v2)?;
+        let r3 = r + 0.5 * h * v2;
+        let v3 = v + 0.5 * h * a2;
+        let a3 = accel(r3, v3)?;
+        let r4 = r + h * v3;
+        let v4 = v + h * a3;
+        let a4 = accel(r4, v4)?;
+        let next_r = r + (h / 6.0) * (v + 2.0 * v2 + 2.0 * v3 + v4);
+        let next_v = v + (h / 6.0) * (a1 + 2.0 * a2 + 2.0 * a3 + a4);
+        if !(next_r.is_finite() && next_v.is_finite() && next_r > r0_m * 1e-4) {
+            return Err("rayleigh_plesset_collapse_or_divergence");
+        }
+        Ok((next_r, next_v))
+    };
+
+    // Adaptive step-doubling RK4 integrator: handles nonlinear collapse stiffness
+    // and viscous damping cleanly across the full (r0_m, initial_radius_ratio) domain.
     let mut r = r0_m * initial_radius_ratio;
     let mut rdot = 0.0_f64;
     let mut min_r = r;
     let mut max_r = r;
-    for _ in 0..steps {
-        let p_b = p_g0 * (r0_m / r).powf(3.0 * polytropic_gamma);
-        let rhs = (p_b
-            - ambient_pressure_pa
-            - 2.0 * surface_tension_n_m / r
-            - 4.0 * liquid_viscosity_pa_s * rdot / r)
-            / liquid_density_kg_m3;
-        let rddot = (rhs - 1.5 * rdot * rdot) / r;
-        rdot += rddot * dt;
-        let next_r = r + rdot * dt;
-        if !(rdot.is_finite() && next_r.is_finite() && next_r > r0_m * 0.05) {
-            return Err("rayleigh_plesset_collapse_or_divergence");
+    let mut t = 0.0_f64;
+    let mut steps = 0usize;
+    let visc_rate = 4.0 * liquid_viscosity_pa_s / (liquid_density_kg_m3 * r.min(r0_m).powi(2));
+    let mut dt = (t_end / 400.0).min(0.25 / (omega_sq.sqrt() + visc_rate));
+    let min_dt = t_end * 1e-10;
+    const MAX_STEPS: usize = 200_000;
+
+    while t < t_end * (1.0 - 1e-12) && steps < MAX_STEPS {
+        if dt > t_end - t {
+            dt = t_end - t;
         }
-        r = next_r;
-        min_r = min_r.min(r);
-        max_r = max_r.max(r);
+        let full = rk4_step(r, rdot, dt);
+        let half = rk4_step(r, rdot, 0.5 * dt).and_then(|(rm, vm)| rk4_step(rm, vm, 0.5 * dt));
+        match (full, half) {
+            (Ok((rf, vf)), Ok((rh, vh))) => {
+                let r_err = (rh - rf).abs() / r.max(rh).max(r0_m * 1e-4);
+                let v_scale = (r0_m * omega_sq.sqrt())
+                    .max(vf.abs())
+                    .max(vh.abs())
+                    .max(1e-12);
+                let v_err = (vh - vf).abs() / v_scale;
+                let err = r_err.max(v_err);
+                if err <= 1e-5 || dt <= min_dt {
+                    r = rh;
+                    rdot = vh;
+                    t += dt;
+                    steps += 1;
+                    min_r = min_r.min(r);
+                    max_r = max_r.max(r);
+                    let grow = if err < 1e-8 { 1.5 } else { 1.15 };
+                    dt = (dt * grow).min(t_end / 200.0);
+                } else {
+                    dt = (dt * 0.5).max(min_dt);
+                }
+            }
+            _ => {
+                if dt <= min_dt {
+                    return Err("rayleigh_plesset_collapse_or_divergence");
+                }
+                dt = (dt * 0.5).max(min_dt);
+            }
+        }
+    }
+    if t < t_end * (1.0 - 1e-9) {
+        return Err("rayleigh_plesset_collapse_or_divergence");
     }
 
     Ok(RayleighPlessetResult {

@@ -3,7 +3,15 @@ extends Node3D
 ## All scientific calculations live in Rust (crates/fart-core & crates/fart-services)
 ## via the fart-gdext bridge; this script renders capability-selected projections only.
 
-@export_enum("reference-enclosure", "tiled-chamber", "no-occurrence-conformance", "native-chill")
+@export_enum(
+	"reference-enclosure",
+	"tiled-chamber",
+	"no-occurrence-conformance",
+	"native-chill",
+	"native-broadcast",
+	"native-freestyle",
+	"native-campaign"
+)
 var enclosure_mode: String = "reference-enclosure"
 @export var automation_driver_enabled: bool = false
 

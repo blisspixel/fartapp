@@ -23,7 +23,15 @@ def sums(files):
 
 def main():
     target, arch = sys.argv[1:]
-    version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+    manifest = tomllib.loads(Path("Cargo.toml").read_text())
+    version = manifest["workspace"]["package"]["version"]
+    release_meta = manifest["workspace"].get("metadata", {}).get("release", {})
+    if "sequence" in release_meta:
+        sequence = int(release_meta["sequence"])
+    elif "-rc." in version:
+        sequence = int(version.split("-rc.")[1])
+    else:
+        raise ValueError("Missing [workspace.metadata.release].sequence in Cargo.toml")
     stamp = int(run("git", "log", "-1", "--format=%ct"))
     commit = run("git", "rev-parse", "HEAD").decode().strip()[:12]
     ext = ".exe" if "windows" in target else ""
@@ -66,13 +74,13 @@ def main():
             info.create_system = 3
             info.external_attr = (0o100755 if name in (rust.name, oracle.name) else 0o100644) << 16
             bundle.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
-    sequence = int(version.split("-rc.")[1])
-    targets = {"version": sequence, "sha256": sha256(archive.read_bytes()).hexdigest()}
-    snapshot = {"version": sequence, "targets_sha256": sha256(encode(targets)).hexdigest()}
+    expires = stamp + 365 * 86400
+    targets = {"version": sequence, "expires_tick": expires, "sha256": sha256(archive.read_bytes()).hexdigest()}
+    snapshot = {"version": sequence, "expires_tick": expires, "targets_sha256": sha256(encode(targets)).hexdigest()}
     timestamp = {"version": sequence, "snapshot_sha256": sha256(encode(snapshot)).hexdigest(),
-                 "expires_tick": stamp + 365 * 86400}
+                 "expires_tick": expires}
     metadata = archive.with_suffix(".json")
-    metadata.write_bytes(encode({"root": {"version": 1}, "timestamp": timestamp,
+    metadata.write_bytes(encode({"root": {"version": 1, "expires_tick": expires}, "timestamp": timestamp,
                                  "snapshot": snapshot, "targets": targets}))
     run(rust, "update", "verify", "--meta", metadata, "--artifact", archive)
 

@@ -98,12 +98,19 @@ fn archive_cli_capture_inspect_verify_replay_export_migrate_and_refusals() {
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("\"privacy_safe\":true"));
 
-    // Migrate legacy .fartevidence
-    fs::write(
-        &legacy_path,
-        r#"{"schema":"fart.walk-evidence/v0alpha1","request":{"sha256":"abc"},"report":{"status":"predicted"}}"#,
-    )
-    .unwrap();
+    // Migrate legacy .fartevidence with verified base64/byte_length/sha256 envelopes
+    let req_raw = br#"{"schema":"fart.walk-case/v0alpha1"}"#;
+    let rep_raw = br#"{"status":"predicted"}"#;
+    let req_b64 = "eyJzY2hlbWEiOiJmYXJ0LndhbGstY2FzZS92MGFscGhhMSJ9";
+    let rep_b64 = "eyJzdGF0dXMiOiJwcmVkaWN0ZWQifQ==";
+    let req_sha = fart_services::agent_play::sha256_hex(req_raw);
+    let rep_sha = fart_services::agent_play::sha256_hex(rep_raw);
+    let legacy_doc = format!(
+        r#"{{"schema":"fart.walk-evidence/v0alpha1","request":{{"byte_length":{},"sha256":"{req_sha}","base64":"{req_b64}"}},"report":{{"byte_length":{},"sha256":"{rep_sha}","base64":"{rep_b64}"}}}}"#,
+        req_raw.len(),
+        rep_raw.len()
+    );
+    fs::write(&legacy_path, &legacy_doc).unwrap();
     let (code, out, err) = invoke(
         &[
             "archive",
@@ -116,6 +123,37 @@ fn archive_cli_capture_inspect_verify_replay_export_migrate_and_refusals() {
     );
     assert_eq!(code, 0, "{err}");
     assert!(out.contains("\"status\":\"migrated\""));
+    // Second migrate with --force succeeds cleanly
+    let (code, _, err) = invoke(
+        &[
+            "archive",
+            "migrate",
+            legacy_path.to_str().unwrap(),
+            "--output",
+            migrated_path.to_str().unwrap(),
+            "--force",
+        ],
+        b"",
+    );
+    assert_eq!(code, 0, "{err}");
+    // Forged legacy .fartevidence without envelope digests must fail
+    let forged_path = dir.join("forged.fartevidence");
+    fs::write(
+        &forged_path,
+        r#"{"schema":"fart.walk-evidence/v0alpha1","request":{"sha256":"abc"},"report":{"status":"predicted"}}"#,
+    )
+    .unwrap();
+    let (code, _, _) = invoke(
+        &[
+            "archive",
+            "migrate",
+            forged_path.to_str().unwrap(),
+            "--output",
+            dir.join("forged.fart").to_str().unwrap(),
+        ],
+        b"",
+    );
+    assert_eq!(code, 1);
 
     // Refusals
     let (code, _, _) = invoke(&["archive", "bogus"], b"");

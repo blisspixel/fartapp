@@ -364,7 +364,7 @@ impl NativeEnclosureBridge {
                     audio_active: !self.controls.audio_muted && !rep.oscillator.vacuum_silence,
                     projection_label: proj.to_owned(),
                     captions: vec![format!(
-                        "[rev {rev}] {} elapsed {:.5}s, ITU-T H.872 compliant={}",
+                        "[rev {rev}] {} elapsed {:.5}s, digital caps ok={}",
                         rep.preset_patch.preset_id, rep.accurate_elapsed_s, rep.listening.compliant
                     )],
                     accessibility_tree: vec![
@@ -377,8 +377,8 @@ impl NativeEnclosureBridge {
                         AccessibilityNode {
                             id: "meter.safety".into(),
                             role: "status".into(),
-                            label: "ITU-T H.872 Safe Listening".into(),
-                            value: format!("compliant={} peak={:.1} dBFS", rep.listening.compliant, rep.listening.true_peak_dbfs),
+                            label: "Local Digital Audio Caps".into(),
+                            value: format!("within_caps={} peak={:.1} dBFS", rep.listening.compliant, rep.listening.true_peak_dbfs),
                         },
                     ],
                     automation_indicator_visible: self.automation_enabled,

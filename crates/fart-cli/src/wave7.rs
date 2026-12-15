@@ -29,6 +29,7 @@ pub(super) fn run_symphony_cmd(
     let mut mode = SymphonyMode::Evidence;
     let mut piece = SymphonyPiece::SnowflakeEtude;
     let mut tuning = 440.0_f64;
+    let mut score_only_flag = false;
     let mut sample_rate = 16_000_u32;
     let mut wav_path: Option<&OsStr> = None;
     let mut force = false;
@@ -39,6 +40,7 @@ pub(super) fn run_symphony_cmd(
         if a == "-h" || a == "--help" {
             return output(help::SYMPHONY.as_bytes(), stdout, stderr);
         } else if a == "--mode" {
+            score_only_flag = true;
             i += 1;
             match args
                 .get(i)
@@ -51,6 +53,7 @@ pub(super) fn run_symphony_cmd(
                 }
             }
         } else if a == "--piece" {
+            score_only_flag = true;
             i += 1;
             match args
                 .get(i)
@@ -61,12 +64,16 @@ pub(super) fn run_symphony_cmd(
                 None => return diagnostic(stderr, "invalid --piece; use etude, canon, or fugue\n"),
             }
         } else if a == "--tuning" {
+            score_only_flag = true;
             i += 1;
-            tuning = args
+            match args
                 .get(i)
                 .and_then(|v| v.to_str())
                 .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(-1.0);
+            {
+                Some(t) if t.is_finite() && (220.0..=880.0).contains(&t) => tuning = t,
+                _ => return diagnostic(stderr, "invalid --tuning; use 220..880 Hz\n"),
+            }
         } else if a == "--sample-rate" {
             i += 1;
             match args
@@ -107,7 +114,15 @@ pub(super) fn run_symphony_cmd(
     }
 
     let bundle = match op {
-        "ident" => synthesize_pressure_standard_ident(sample_rate),
+        "ident" => {
+            if score_only_flag {
+                return diagnostic(
+                    stderr,
+                    "fart symphony ident does not accept --mode, --piece, or --tuning\n",
+                );
+            }
+            synthesize_pressure_standard_ident(sample_rate)
+        }
         "score" => render_symphony_piece(mode, piece, tuning, sample_rate),
         _ => return diagnostic(stderr, "usage: fart symphony <ident|score> ...\n"),
     };
@@ -216,10 +231,14 @@ pub(super) fn run_mcp_cmd(
             }
             const MAX_LINE_BYTES: usize = 65_536;
             const MAX_STREAM_BYTES: usize = 1_048_576;
+            const MAX_STDOUT_BYTES: usize = 8 * 1024 * 1024;
             const MAX_MESSAGES: usize = 128;
+            const MAX_AUDIO_CALLS: usize = 8;
             let mut reader = BufReader::new(stdin);
             let mut total_bytes = 0usize;
+            let mut total_out_bytes = 0usize;
             let mut msg_count = 0usize;
+            let mut audio_calls = 0usize;
             let mut buf = Vec::new();
             loop {
                 buf.clear();
@@ -247,11 +266,25 @@ pub(super) fn run_mcp_cmd(
                 if msg_count > MAX_MESSAGES {
                     return diagnostic(stderr, "mcp stdio message count exceeds 128 limit\n");
                 }
+                if fart_services::agent_play::mcp_requests_audio(line) {
+                    audio_calls += 1;
+                    if audio_calls > MAX_AUDIO_CALLS {
+                        return diagnostic(
+                            stderr,
+                            "mcp stdio audio tool call budget (8) exceeded\n",
+                        );
+                    }
+                }
                 let reply = handle_mcp_jsonrpc(line);
                 if reply.is_empty() {
                     continue;
                 }
-                if output(format!("{reply}\n").as_bytes(), stdout, stderr) != 0 {
+                let framed = format!("{reply}\n");
+                total_out_bytes = total_out_bytes.saturating_add(framed.len());
+                if total_out_bytes > MAX_STDOUT_BYTES {
+                    return diagnostic(stderr, "mcp stdio output exceeds 8 MiB limit\n");
+                }
+                if output(framed.as_bytes(), stdout, stderr) != 0 {
                     return 1;
                 }
             }
@@ -299,11 +332,19 @@ pub(super) fn run_a2a_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mu
                         .to_owned();
                 } else if a == "--overpressure" {
                     i += 1;
-                    overpressure = args
+                    match args
                         .get(i)
                         .and_then(|v| v.to_str())
                         .and_then(|v| v.parse::<f64>().ok())
-                        .unwrap_or(-1.0);
+                    {
+                        Some(p) if p.is_finite() && p > 0.0 => overpressure = p,
+                        _ => {
+                            return diagnostic(
+                                stderr,
+                                "invalid --overpressure; expected finite positive Pa\n",
+                            );
+                        }
+                    }
                 } else {
                     return diagnostic(stderr, "unexpected argument for fart a2a task\n");
                 }

@@ -426,7 +426,8 @@ pub fn tune_offline_radio_json(station_id: &str, seed: Seed256) -> Result<String
         .into_iter()
         .find(|s| s.id == station_id)
         .ok_or_else(|| {
-            format!("unknown station {station_id:?}; use drift, night-side, or local-medium")
+            let bounded: String = station_id.chars().take(64).collect();
+            format!("unknown station {bounded:?}; use drift, night-side, or local-medium")
         })?;
     let rng = Philox4x32::new(seed, NamedSubstream::Presentation);
     let segments = [

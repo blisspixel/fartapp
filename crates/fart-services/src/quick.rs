@@ -7,7 +7,8 @@ use std::path::Path;
 
 pub use fart_core::acoustics::{AcousticPreset, AudioRenderMode, DEFAULT_SAMPLE_RATE_HZ};
 use fart_core::acoustics::{
-    InterfaceOscillatorSummary, PresetPatch, ReducedExteriorPlume, SafeListeningReceipt,
+    AeroacousticDecomposition, CoupledModalDiagnostics, InterfaceOscillatorSummary,
+    MechanicalEnergyLedger, PresetPatch, ReducedExteriorPlume, SafeListeningReceipt,
     SourceMorphology, synthesize_procedural_audio,
 };
 use fart_core::blowdown::{simulate_accurate, simulate_legacy};
@@ -91,6 +92,12 @@ pub struct QuickRunReport {
     pub exterior: ReducedExteriorPlume,
     /// Two-mass valve oscillator & monopole radiation summary.
     pub oscillator: InterfaceOscillatorSummary,
+    /// Exact RK4 mechanical energy conservation ledger.
+    pub mechanical_ledger: MechanicalEnergyLedger,
+    /// Exact coupled undamped and damped normal-mode diagnostics.
+    pub modes: CoupledModalDiagnostics,
+    /// Multi-mechanism aeroacoustic radiation decomposition (monopole/Curle dipole/Lighthill).
+    pub aeroacoustics: AeroacousticDecomposition,
     /// Legacy digital level receipt. It cannot establish listener exposure.
     pub listening: SafeListeningReceipt,
     /// SHA-256 of the canonical physics+audio payload (invariant to `no_joke`).
@@ -168,6 +175,9 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         flow_regime,
         exterior: audio.exterior,
         oscillator: audio.oscillator,
+        mechanical_ledger: audio.mechanical_ledger,
+        modes: audio.modes,
+        aeroacoustics: audio.aeroacoustics,
         listening: audio.listening,
         physics_audio_digest,
         wav_sha256,
@@ -277,6 +287,9 @@ impl QuickRunReport {
             })),
             "exterior": exterior_json(&self.exterior),
             "oscillator": oscillator_json(&self.oscillator),
+            "mechanical_ledger": mechanical_ledger_json(&self.mechanical_ledger),
+            "coupled_modes": coupled_modes_json(&self.modes),
+            "aeroacoustics": aeroacoustics_json(&self.aeroacoustics),
             "listening": listening_json(&self.listening),
             "physics_audio_digest": self.physics_audio_digest,
             "wav_sha256": self.wav_sha256,
@@ -357,8 +370,12 @@ impl QuickRunReport {
             self.listening.compliant, self.listening.duration_s
         ));
         out.push_str(&format!(
-            "  Levels:             sample peak {:.1} dBFS, RMS {:.1} dBFS (no exposure estimate)\n",
-            self.listening.true_peak_dbfs, self.listening.rms_dbfs
+            "  Digital peaks:      sample {:.1} dBFS, 4x true peak {:.1} dBFS\n",
+            self.listening.true_peak_dbfs, self.listening.intersample_true_peak_dbfs
+        ));
+        out.push_str(&format!(
+            "  RMS level:          {:.1} dBFS (local digital cap; no exposure)\n",
+            self.listening.rms_dbfs
         ));
         out.push_str("\nEvidence\n");
         out.push_str(&format!(
@@ -447,10 +464,47 @@ fn listening_json(l: &SafeListeningReceipt) -> Value {
         "sample_rate_hz": l.sample_rate_hz,
         "duration_s": l.duration_s,
         "true_peak_dbfs": l.true_peak_dbfs,
+        "intersample_true_peak_dbfs": l.intersample_true_peak_dbfs,
         "rms_dbfs": l.rms_dbfs,
         "limiter_engaged": l.limiter_engaged,
         "compliant": l.compliant,
         "nonclaim": l.nonclaim
+    })
+}
+
+fn mechanical_ledger_json(m: &MechanicalEnergyLedger) -> Value {
+    json!({
+        "initial_energy_j": m.initial_energy_j,
+        "final_energy_j": m.final_energy_j,
+        "drive_work_j": m.drive_work_j,
+        "viscous_dissipation_j": m.viscous_dissipation_j,
+        "contact_dissipation_j": m.contact_dissipation_j,
+        "energy_balance_residual_j": m.energy_balance_residual_j
+    })
+}
+
+fn coupled_modes_json(c: &CoupledModalDiagnostics) -> Value {
+    json!({
+        "lower_undamped_hz": c.lower_undamped_hz,
+        "upper_undamped_hz": c.upper_undamped_hz,
+        "lower_damped_hz": c.lower_damped_hz,
+        "upper_damped_hz": c.upper_damped_hz,
+        "lower_modal_damping_ratio": c.lower_modal_damping_ratio,
+        "upper_modal_damping_ratio": c.upper_modal_damping_ratio,
+        "lower_mode_ratio_v2_over_v1": c.lower_mode_ratio_v2_over_v1,
+        "upper_mode_ratio_v2_over_v1": c.upper_mode_ratio_v2_over_v1
+    })
+}
+
+fn aeroacoustics_json(a: &AeroacousticDecomposition) -> Value {
+    json!({
+        "sound_speed_m_s": a.sound_speed_m_s,
+        "retarded_delay_s": a.retarded_delay_s,
+        "helmholtz_ka": a.helmholtz_ka,
+        "classical_absorption_db_per_m": a.classical_absorption_db_per_m,
+        "monopole_rms_pa": a.monopole_rms_pa,
+        "dipole_rms_pa": a.dipole_rms_pa,
+        "quadrupole_scale_rms_pa": a.quadrupole_scale_rms_pa
     })
 }
 

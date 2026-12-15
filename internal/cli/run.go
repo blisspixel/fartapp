@@ -5,6 +5,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const maximumDisplayedInputBytes = 32
@@ -122,9 +123,20 @@ func canonicalIntensity(raw string) (int, bool) {
 	return value, true
 }
 
+func truncateUTF8Bytes(value string, maxBytes int) string {
+	if len(value) <= maxBytes {
+		return value
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+	return value[:cut]
+}
+
 func quoteInput(value string) string {
 	if len(value) > maximumDisplayedInputBytes {
-		value = value[:maximumDisplayedInputBytes] + "..."
+		value = truncateUTF8Bytes(value, maximumDisplayedInputBytes) + "..."
 	}
 	return strconv.QuoteToASCII(value)
 }

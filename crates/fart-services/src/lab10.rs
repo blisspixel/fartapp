@@ -195,14 +195,15 @@ pub fn render_depth_view(view: DepthView) -> Result<String, String> {
                 "Explorer View (Reference Pfft / ref:rp1:v1)\n\n  \
 A gentle puff ({dp_kpa:.2} kPa above room pressure) finishes in {:.3} s\n  \
 and stays calm and {regime} ({:.0} Hz flutter, ~{spl:.1} dB SPL at {:.1} m).\n  \
-Safe listening: {} (compliant={}).\n  \
+Digital levels: peak {:.1} dBFS, RMS {:.1} dBFS (within local caps={}, no ear exposure claim).\n  \
 Audio digest:   {}\n\n  \
 Note: verified continuum model only -- not a biological measurement.\n  \
 Go deeper: fart doctor --view lab | fart doctor --view research\n",
                 rep.accurate_elapsed_s,
                 rep.oscillator.fundamental_flutter_hz,
                 rep.oscillator.observer_distance_m,
-                rep.listening.standard,
+                rep.listening.true_peak_dbfs,
+                rep.listening.rms_dbfs,
                 rep.listening.compliant,
                 &rep.wav_sha256[..12]
             )
@@ -302,8 +303,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "bench",
-            "",
-            "Compute a custom vent trace, spectrum and equivalent kick.",
+            "design solve bellows spectrum fit worksheet missions stats",
+            "Solve custom puffs, valves, moving-boundary bellows, spectra, identifiability fits, worksheets, and CSV stats.",
         ),
         ("dock", "", "Investigate the missing docking signal."),
         (
@@ -339,7 +340,7 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "symphony",
-            "",
+            "ident score",
             "Synthesize pressure-standard.v1 ident and Symphony scores.",
         ),
         (
@@ -359,7 +360,7 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "artifact",
-            "plumeprint grow verify",
+            "plumeprint grow verify compare",
             "Generate 2D Plumeprints and 3D watertight Fartflakes.",
         ),
         (
@@ -421,7 +422,7 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "version": env!("CARGO_PKG_VERSION"),
             "default_depth_view": "lab",
             "offline_mode": true,
-            "audio_safety_standard": "ITU-T H.872",
+            "audio_level_policy": "local-digital-peak-and-rms-caps (no ear exposure claim)",
             "no_clobber_default": true
         })
         .to_string()),
@@ -496,13 +497,34 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
 
 /// TUF-structured offline update verifier checking role hierarchy
 /// (`root -> timestamp -> snapshot -> targets`), strict JSON syntax (no
-/// duplicate keys or unknown roles), anti-rollback version floor, expiry tick,
-/// optional cross-role canonical digest links, and SHA-256 target digest.
+/// duplicate keys or unknown roles), anti-rollback version floors across
+/// `timestamp`/`snapshot`/`targets`, expiry ticks (`current_tick < expires`),
+/// mandatory cross-role canonical digest links (`snapshot_sha256` and
+/// `targets_sha256`), and SHA-256 target digest.
 /// Note: cryptographic Ed25519 signature verification is NOT claimed offline
 /// without pinned public keys (`cryptographic_signatures_verified: false`).
 pub fn verify_tuf_update_bundle(
     metadata_json: &str,
     payload_bytes: &[u8],
+    min_version: u64,
+    current_tick: u64,
+) -> Result<String, String> {
+    verify_tuf_update_bundle_reader(
+        metadata_json,
+        std::io::Cursor::new(payload_bytes),
+        128 * 1024 * 1024,
+        min_version,
+        current_tick,
+    )
+}
+
+/// Streaming variant of [`verify_tuf_update_bundle`] that hashes up to
+/// `max_payload_bytes` from `reader` in 64 KiB chunks without loading the
+/// entire artifact into heap memory.
+pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
+    metadata_json: &str,
+    mut reader: R,
+    max_payload_bytes: u64,
     min_version: u64,
     current_tick: u64,
 ) -> Result<String, String> {
@@ -555,6 +577,10 @@ pub fn verify_tuf_update_bundle(
         .as_u64()
         .filter(|&v| v >= 1)
         .ok_or_else(|| "missing or zero root.version".to_owned())?;
+    let ts_ver = doc["timestamp"]["version"]
+        .as_u64()
+        .filter(|&v| v >= 1)
+        .ok_or_else(|| "missing or zero timestamp.version".to_owned())?;
     let snap_ver = doc["snapshot"]["version"]
         .as_u64()
         .filter(|&v| v >= 1)
@@ -563,28 +589,22 @@ pub fn verify_tuf_update_bundle(
         .as_u64()
         .filter(|&v| v >= 1)
         .ok_or_else(|| "missing or zero targets.version".to_owned())?;
-    if version < min_version {
-        return Err("rollback rejected: targets.version below monotonic floor".to_owned());
+    if ts_ver < min_version || snap_ver < min_version || version < min_version {
+        return Err("rollback rejected: role version below monotonic floor".to_owned());
     }
     let expires = doc["timestamp"]["expires_tick"]
         .as_u64()
         .ok_or_else(|| "missing timestamp.expires_tick".to_owned())?;
-    if current_tick > expires {
+    if current_tick >= expires {
         return Err("expired TUF timestamp metadata".to_owned());
     }
-    if let Some(ts_ver) = doc["timestamp"].get("version")
-        && !ts_ver.as_u64().is_some_and(|v| v >= 1)
-    {
-        return Err("invalid or zero timestamp.version".to_owned());
-    }
     for role in ["root", "snapshot", "targets"] {
-        if let Some(exp_val) = doc[role].get("expires_tick") {
-            let role_exp = exp_val
-                .as_u64()
-                .ok_or_else(|| format!("invalid {role}.expires_tick"))?;
-            if current_tick > role_exp {
-                return Err(format!("expired TUF {role} metadata"));
-            }
+        let role_exp = doc[role]
+            .get("expires_tick")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("missing or invalid {role}.expires_tick"))?;
+        if current_tick >= role_exp {
+            return Err(format!("expired TUF {role} metadata"));
         }
     }
     let is_lower_sha256 = |s: &str| {
@@ -592,36 +612,40 @@ pub fn verify_tuf_update_bundle(
             && s.bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     };
-    match doc["timestamp"].get("snapshot_sha256") {
-        None => {}
-        Some(Value::String(expected_snap_sha)) if is_lower_sha256(expected_snap_sha) => {
-            let canon = serde_json_canonicalizer::to_string(&doc["snapshot"])
-                .map_err(|_| "snapshot canonicalization failed".to_owned())?;
-            let mut h = Sha256::new();
-            h.update(canon.as_bytes());
-            let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if actual != *expected_snap_sha {
-                return Err("timestamp->snapshot SHA-256 link mismatch".to_owned());
-            }
-        }
-        Some(_) => {
-            return Err("timestamp.snapshot_sha256 must be 64 lowercase hex characters".to_owned());
+    let expected_snap_sha = doc["timestamp"]
+        .get("snapshot_sha256")
+        .and_then(Value::as_str)
+        .filter(|s| is_lower_sha256(s))
+        .ok_or_else(|| {
+            "missing or invalid timestamp.snapshot_sha256 (must be 64 lowercase hex characters)"
+                .to_owned()
+        })?;
+    {
+        let canon = serde_json_canonicalizer::to_string(&doc["snapshot"])
+            .map_err(|_| "snapshot canonicalization failed".to_owned())?;
+        let mut h = Sha256::new();
+        h.update(canon.as_bytes());
+        let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if actual != expected_snap_sha {
+            return Err("timestamp->snapshot SHA-256 link mismatch".to_owned());
         }
     }
-    match doc["snapshot"].get("targets_sha256") {
-        None => {}
-        Some(Value::String(expected_tgt_sha)) if is_lower_sha256(expected_tgt_sha) => {
-            let canon = serde_json_canonicalizer::to_string(&doc["targets"])
-                .map_err(|_| "targets canonicalization failed".to_owned())?;
-            let mut h = Sha256::new();
-            h.update(canon.as_bytes());
-            let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            if actual != *expected_tgt_sha {
-                return Err("snapshot->targets SHA-256 link mismatch".to_owned());
-            }
-        }
-        Some(_) => {
-            return Err("snapshot.targets_sha256 must be 64 lowercase hex characters".to_owned());
+    let expected_tgt_sha = doc["snapshot"]
+        .get("targets_sha256")
+        .and_then(Value::as_str)
+        .filter(|s| is_lower_sha256(s))
+        .ok_or_else(|| {
+            "missing or invalid snapshot.targets_sha256 (must be 64 lowercase hex characters)"
+                .to_owned()
+        })?;
+    {
+        let canon = serde_json_canonicalizer::to_string(&doc["targets"])
+            .map_err(|_| "targets canonicalization failed".to_owned())?;
+        let mut h = Sha256::new();
+        h.update(canon.as_bytes());
+        let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        if actual != expected_tgt_sha {
+            return Err("snapshot->targets SHA-256 link mismatch".to_owned());
         }
     }
     let expected_sha = doc["targets"]["sha256"]
@@ -631,7 +655,24 @@ pub fn verify_tuf_update_bundle(
         return Err("targets.sha256 must be 64 lowercase hex characters".to_owned());
     }
     let mut h = Sha256::new();
-    h.update(payload_bytes);
+    let mut total = 0_u64;
+    let mut buf = [0_u8; 65_536];
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|_| "cannot read target payload".to_owned())?;
+        if n == 0 {
+            break;
+        }
+        total = total.saturating_add(n as u64);
+        if total > max_payload_bytes {
+            return Err("target payload exceeds maximum allowed size".to_owned());
+        }
+        h.update(&buf[..n]);
+    }
+    if total == 0 {
+        return Err("target payload is empty".to_owned());
+    }
     let actual_sha: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if actual_sha != expected_sha {
         return Err("target SHA-256 digest mismatch".to_owned());
@@ -642,6 +683,7 @@ pub fn verify_tuf_update_bundle(
         "cryptographic_signatures_verified": false,
         "verified": true,
         "root_version": root_ver,
+        "timestamp_version": ts_ver,
         "snapshot_version": snap_ver,
         "version": version,
         "sha256": actual_sha,

@@ -2,6 +2,7 @@ extends Control
 ## Presentation only. Measurements and mission inputs come from the Rust bench.
 
 const Library = preload("res://scripts/bench.gd")
+const ResponseMap = preload("res://scripts/response_map.gd")
 const TABS = ["Lab", "Flight", "Pier 9", "Inference", "Relay"]
 const THEMES = ["System", "Light", "Dark"]
 const TASKS = ["Free play", "Last call", "Photo finish", "Perfect alibi"]
@@ -19,6 +20,13 @@ var accent: Color
 var dark := false
 var scheme := 0
 var humor := true
+var cmap_index := 0
+var reduced_motion := false
+var settings_open := false
+var settings_panel := Panel.new()
+var settings_title := Label.new()
+var settings_sub := Label.new()
+var settings_controls := {}
 var page := 0
 var mission := 0
 var reachable := true
@@ -49,11 +57,12 @@ var pattern := [0, 0, 0]
 var status := ""
 var check := false
 var designer := preload("res://scripts/designer.gd").new()
-var response := preload("res://scripts/response_map.gd").new()
+var response := ResponseMap.new()
 var map_mode := false
 var chart := Rect2(417, 248, 796, 154)
 var dragging := false
 var spectrum: ImageTexture
+var spectrum_bins := PackedByteArray()
 var peaks := PackedVector2Array()
 var speaker := AudioStreamPlayer.new()
 var library := Library.new()
@@ -62,14 +71,24 @@ var bold := FontVariation.new()
 var logo := preload("res://icon.svg")
 var file := FileDialog.new()
 var pending_csv := ""
+var smoke_ok := true
 
 func _ready() -> void:
 	check = "--smoke" in OS.get_cmdline_user_args() or "--film" in OS.get_cmdline_user_args()
 	bold.base_font = font
 	bold.variation_embolden = 0.51
 	body = _moon()
-	data = JSON.parse_string(FileAccess.get_file_as_string("res://bench.json"))
-	if data.get("runs", []).size() != 784 or data.dock.size() != 63:
+	if not FileAccess.file_exists("res://bench.json"):
+		push_error("Missing res://bench.json; rebuild with scripts/prepare_desktop.py")
+		get_tree().quit(3)
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://bench.json"))
+	if not (parsed is Dictionary):
+		push_error("Corrupt res://bench.json; rebuild with scripts/prepare_desktop.py")
+		get_tree().quit(3)
+		return
+	data = parsed
+	if data.get("runs", []).size() != 784 or not (data.get("dock") is Dictionary) or data.dock.size() != 63:
 		push_error("Rebuild the bench data with scripts/prepare_desktop.py")
 		get_tree().quit(3)
 		return
@@ -77,7 +96,11 @@ func _ready() -> void:
 	if not check and config.load(PROFILE) == OK:
 		scheme = clampi(int(config.get_value("lab", "theme", 0)), 0, 2)
 		humor = bool(config.get_value("lab", "humor", true))
+		cmap_index = clampi(int(config.get_value("lab", "colormap", 0)), 0, ResponseMap.CMAP_NAMES.size() - 1)
+		reduced_motion = bool(config.get_value("lab", "reduced_motion", false))
+	response.rebuild(cmap_index, data.axes)
 	library.visible = false
+	library.chamber.reduced_motion = reduced_motion
 	add_child(library)
 	library.size = Vector2(1280, 800)
 	add_child(first)
@@ -87,12 +110,13 @@ func _ready() -> void:
 	for i in TABS.size():
 		_btn("tab" + str(i), TABS[i], Rect2(241 + i * 91, 20, 88, 38), _page.bind(i))
 	_btn("scale", "Scale", Rect2(696, 20, 66, 38), _page.bind(6))
-	_btn("library", "Replays", Rect2(764, 20, 86, 38), _page.bind(5))
-	_btn("designer","Designer",Rect2(852,20,102,38),_page.bind(7))
+	_btn("library", "Replays", Rect2(766, 20, 86, 38), _page.bind(5))
+	_btn("designer", "Designer", Rect2(856, 20, 98, 38), _page.bind(7))
+	_btn("settings", "Settings", Rect2(1118, 20, 122, 38), _toggle_settings)
+	controls.settings.accessibility_name = "Open lab settings"
+	controls.settings.tooltip_text = "Theme, humor captions, scientific colormap, and reduced motion."
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
 	_btn("back", "Back to lab", Rect2(913, 21, 151, 38), _page.bind(0))
-	_btn("jokes", "", Rect2(964, 20, 136, 38), _jokes)
-	_btn("scheme", "", Rect2(1112, 20, 128, 38), _theme_next)
 	for i in 4:
 		var slider := HSlider.new()
 		slider.position = Vector2(46, 200 + 86 * i)
@@ -110,21 +134,25 @@ func _ready() -> void:
 	_btn("reset", "Reset", Rect2(172, 609, 124, 40), _set_run.bind(DEFAULT))
 	_btn("csv", "Export CSV", Rect2(42, 690, 120, 40), _export)
 	_btn("copy", "Copy CLI", Rect2(172, 690, 124, 40), _copy)
-	_btn("pair", "Hear A / B", Rect2(588,104,138,42), _pair)
-	_btn("map", "", Rect2(736,104,218,42), _map)
+	_btn("pair", "Hear A / B", Rect2(588, 104, 138, 42), _pair)
+	_btn("map", "", Rect2(736, 104, 218, 42), _map)
 	_btn("play", "", Rect2(1106, 104, 130, 42), _play)
 	_btn("sound", "", Rect2(973, 104, 122, 42), _audio)
 	_btn("task", "", Rect2(373, 681, 175, 42), _mission)
 	_btn("hint", "Hint", Rect2(1144, 681, 81, 42), _hint)
 	_btn("lighter", "−", Rect2(961, 547, 48, 40), _load_mass.bind(-1))
+	controls.lighter.accessibility_name = "Decrease courier mass"
+	controls.lighter.tooltip_text = "Decrease courier mass"
 	_btn("heavier", "+", Rect2(1174, 547, 48, 40), _load_mass.bind(1))
+	controls.heavier.accessibility_name = "Increase courier mass"
+	controls.heavier.tooltip_text = "Increase courier mass"
 	_btn("left", "", Rect2(462, 644, 210, 48), _choose.bind(0))
 	_btn("right", "", Rect2(690, 644, 210, 48), _choose.bind(1))
 	_btn("again", "Start over", Rect2(1000, 644, 170, 48), _restart)
 	_btn("study", "", Rect2(70, 644, 304, 48), _study)
 	_btn("reveal", "", Rect2(424, 644, 260, 48), _reveal)
 	for i in 3:
-		_btn("switch"+str(i), "", Rect2(111 + 200 * i, 486, 173, 46), _shift.bind(i))
+		_btn("switch" + str(i), "", Rect2(111 + 200 * i, 486, 173, 46), _shift.bind(i))
 	file.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file.access = FileDialog.ACCESS_FILESYSTEM
 	file.filters = PackedStringArray(["*.csv ; Data table"])
@@ -133,13 +161,51 @@ func _ready() -> void:
 	add_child(file)
 	if DisplayServer.has_method("set_system_theme_change_callback"):
 		DisplayServer.set_system_theme_change_callback(_palette)
-	designer.setup(self)
+	if not designer.setup(self):
+		return
+	_setup_settings_panel()
 	_palette()
 	_refresh()
 	if "--film" in OS.get_cmdline_user_args():
 		designer.film(OS.get_cmdline_user_args())
 	elif check:
 		_smoke.call_deferred()
+
+func _setup_settings_panel() -> void:
+	# Added last so the floating Settings drawer renders above all underlying buttons.
+	settings_panel.position = Vector2(886, 68)
+	settings_panel.size = Vector2(354, 294)
+	settings_panel.visible = false
+	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	settings_title.text = "Lab Settings"
+	settings_title.position = Vector2(20, 14)
+	settings_title.size = Vector2(220, 26)
+	settings_title.add_theme_font_size_override("font_size", 17)
+	settings_title.add_theme_font_override("font", bold)
+	settings_panel.add_child(settings_title)
+	settings_sub.text = "Presentation preferences only · Physics unchanged"
+	settings_sub.position = Vector2(20, 39)
+	settings_sub.size = Vector2(314, 20)
+	settings_sub.add_theme_font_size_override("font_size", 12)
+	settings_panel.add_child(settings_sub)
+	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle light, dark, or system theme")
+	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle playful captions without changing any physics or audio")
+	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
+	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
+	_settings_btn("set_close", "Done", Rect2(246, 250, 88, 32), _close_settings, "Close settings drawer")
+	add_child(settings_panel)
+
+func _settings_btn(id: String, title: String, box: Rect2, action: Callable, tip: String) -> void:
+	var b := Button.new()
+	b.text = title
+	b.position = box.position
+	b.size = box.size
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_size_override("font_size", 14)
+	b.tooltip_text = tip
+	b.pressed.connect(action)
+	settings_controls[id] = b
+	settings_panel.add_child(b)
 
 func _btn(id: String, title: String, box: Rect2, action: Callable) -> void:
 	var button := Button.new()
@@ -152,11 +218,11 @@ func _btn(id: String, title: String, box: Rect2, action: Callable) -> void:
 	controls[id] = button
 	add_child(button)
 
-func _style(bg: Color, border: Color, radius := 9) -> StyleBoxFlat:
+func _style(bg: Color, border: Color, radius := 9, border_w := 1) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
-	s.set_border_width_all(1)
+	s.set_border_width_all(border_w)
 	s.set_corner_radius_all(radius)
 	return s
 
@@ -170,6 +236,9 @@ func _palette() -> void:
 	muted = Color("ababaa" if dark else "61615f")
 	accent = Color("ffb473" if dark else "a33e0e")
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
+	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
+	settings_title.add_theme_color_override("font_color", ink)
+	settings_sub.add_theme_color_override("font_color", muted)
 	for slider in knobs + designer.sliders:
 		var track := _style(muted, muted, 2)
 		track.content_margin_top = 2
@@ -183,8 +252,17 @@ func _palette() -> void:
 				dot.set_pixel(x, y, Color(ink, clampf(9.5 - Vector2(x - 9.5, y - 9.5).length(), 0, 1)))
 		for id in ["grabber", "grabber_highlight"]:
 			slider.add_theme_icon_override(id, ImageTexture.create_from_image(dot))
-		slider.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent))
+		slider.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 4, 2))
 	if not current.is_empty():
+		_sync()
+
+func _toggle_settings() -> void:
+	settings_open = not settings_open
+	_sync()
+
+func _close_settings() -> void:
+	if settings_open:
+		settings_open = false
 		_sync()
 
 func _theme_next() -> void:
@@ -192,12 +270,29 @@ func _theme_next() -> void:
 	_palette()
 	_preferences()
 
+func _cmap_next() -> void:
+	cmap_index = (cmap_index + 1) % ResponseMap.CMAP_NAMES.size()
+	response.rebuild(cmap_index, data.axes)
+	if not current.is_empty():
+		_rebuild_spectrum_texture()
+	_preferences()
+	_sync()
+
+func _motion_toggle() -> void:
+	reduced_motion = not reduced_motion
+	library.chamber.reduced_motion = reduced_motion
+	library.chamber.queue_redraw()
+	_preferences()
+	_sync()
+
 func _preferences() -> void:
 	if check:
 		return
 	var config := ConfigFile.new()
 	config.set_value("lab", "theme", scheme)
 	config.set_value("lab", "humor", humor)
+	config.set_value("lab", "colormap", cmap_index)
+	config.set_value("lab", "reduced_motion", reduced_motion)
 	config.save(PROFILE)
 
 func _jokes() -> void:
@@ -206,6 +301,7 @@ func _jokes() -> void:
 	_sync()
 
 func _page(next: int) -> void:
+	settings_open = false
 	speaker.stop()
 	_cancel_pair()
 	library.speaker.stop()
@@ -230,8 +326,23 @@ func _sync() -> void:
 		slider.visible = page == 7
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
-	controls.scheme.text = "Theme   " + THEMES[scheme]
-	controls.jokes.text = "Humor   " + ("on" if humor else "off")
+	controls.settings.text = "Settings  ×" if settings_open else "Settings"
+	settings_panel.visible = settings_open and page != 5
+	settings_controls.set_theme.text = "Theme:   " + THEMES[scheme]
+	settings_controls.set_humor.text = "Humor & captions:   " + ("On" if humor else "Off")
+	settings_controls.set_cmap.text = "Scientific colormap:   " + ResponseMap.CMAP_NAMES[cmap_index]
+	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
+	for sid in settings_controls:
+		var sb: Button = settings_controls[sid]
+		var is_close: bool = sid == "set_close"
+		var s_fill := ink if is_close else soft
+		var s_text := paper if is_close else ink
+		sb.add_theme_stylebox_override("normal", _style(s_fill, s_fill if is_close else faint))
+		sb.add_theme_stylebox_override("hover", _style(s_fill, muted))
+		sb.add_theme_stylebox_override("pressed", _style(s_fill, ink))
+		sb.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 9, 2))
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			sb.add_theme_color_override(state, s_text)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
@@ -241,37 +352,38 @@ func _sync() -> void:
 	controls.reveal.text = "Hide fourth reading" if revealed else "Reveal fourth reading"
 	var obs: Dictionary = data.dock[dock_key]
 	for i in 3:
-		controls["switch"+str(i)].text = "Phase %d    +1" % (i+1)
+		controls["switch" + str(i)].text = "Phase %d    +1" % (i + 1)
 	for i in 2:
-		controls[["left","right"][i]].text = str(obs.choices[i]).capitalize() if obs.choices.size() else ""
+		controls[["left", "right"][i]].text = str(obs.choices[i]).capitalize() if obs.choices.size() else ""
 	for slider in knobs:
 		slider.visible = page < 2
 	for id in controls:
 		var b: Button = controls[id]
-		var nav: bool = id.begins_with("tab") or id in ["scheme", "jokes", "library","scale","designer"]
+		var nav: bool = id.begins_with("tab") or id in ["settings", "library", "scale", "designer"]
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
-			or (page == 7 and (id.begins_with("form") or id in ["pulse","designcopy","sound","evidence"]))
-			or (page < 2 and id in ["pin","restore","undo","reset","copy","csv","play","sound"])
-			or (page == 0 and id in ["task","hint","map","pair"])
-			or (page == 1 and id in ["lighter","heavier","assist"])
-			or (page == 2 and id in ["left","right"] and obs.choices.size() > 0)
-			or (page in [2,4] and id == "again")
-			or (page == 3 and id in ["study","reveal"])
+			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
+			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
+			or (page == 0 and id in ["task", "hint", "map", "pair"])
+			or (page == 1 and id in ["lighter", "heavier", "assist"])
+			or (page == 2 and id in ["left", "right"] and obs.choices.size() > 0)
+			or (page in [2, 4] and id == "again")
+			or (page == 3 and id in ["study", "reveal"])
 			or (page == 4 and id.begins_with("switch"))
 		)
 		if not b.visible:
 			continue
-		var active: bool = id == "tab"+str(page) or (id=="scale" and page==6) or (id=="designer" and page==7) or (id=="form"+str(designer.who) and designer.pick==designer.PRESETS[designer.who])
+		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
+		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "settings" and settings_open) or is_preset
 		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if nav else panel))
 		var text := paper if primary else ink
 		b.add_theme_stylebox_override("normal", _style(fill, fill if nav or primary else faint))
 		b.add_theme_stylebox_override("hover", _style(fill, muted))
 		b.add_theme_stylebox_override("pressed", _style(fill, ink))
-		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent))
-		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 9, 2))
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(state, text)
 	queue_redraw()
 
@@ -289,17 +401,22 @@ func _refresh() -> void:
 		knobs[i].set_value_no_signal(pick[i])
 		knobs[i].tooltip_text = LABELS[i] + "   " + UNITS[i] % data.axes[i][pick[i]]
 		knobs[i].accessibility_name = knobs[i].tooltip_text
-	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s),current.samples/48000.0)
+	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s), current.samples / 48000.0)
 	_render_audio()
 	_stop()
 
-func _render_audio() -> void:
-	var bins := Marshalls.base64_to_raw(current.spectrum)
+func _rebuild_spectrum_texture() -> void:
+	if spectrum_bins.size() < 96 * 64:
+		return
 	var img := Image.create_empty(96, 64, false, Image.FORMAT_RGB8)
 	for x in 96:
 		for y in 64:
-			img.set_pixel(x, 63 - y, _heat(bins[x*64+y] / 80.0))
+			img.set_pixel(x, 63 - y, _heat(float(spectrum_bins[x * 64 + y]) / 80.0))
 	spectrum = ImageTexture.create_from_image(img)
+
+func _render_audio() -> void:
+	spectrum_bins = Marshalls.base64_to_raw(current.spectrum)
+	_rebuild_spectrum_texture()
 	var pcm := Marshalls.base64_to_raw(current.pcm)
 	var clip := AudioStreamWAV.new()
 	clip.format = AudioStreamWAV.FORMAT_16_BITS
@@ -307,19 +424,19 @@ func _render_audio() -> void:
 	clip.data = pcm
 	speaker.stream = clip
 	peaks.clear()
+	var total_samples := mini(int(current.samples), pcm.size() / 2)
 	for i in 512:
-		var limits := Vector2(1,-1)
-		for j in range(int(i * current.samples / 512), int((i + 1) * current.samples / 512)):
-			var v := pcm.decode_s16(2*j) / 32768.0
+		var limits := Vector2(0.0, 0.0)
+		var lo := int(i * total_samples / 512)
+		var hi := maxi(lo + 1, int((i + 1) * total_samples / 512))
+		for j in range(lo, mini(hi, total_samples)):
+			var v := float(pcm.decode_s16(2 * j)) / 32768.0
 			limits.x = minf(limits.x, v)
 			limits.y = maxf(limits.y, v)
 		peaks.append(limits)
 
 func _heat(v: float) -> Color:
-	var colors := [Color("111116"), Color("31293c"), Color("87444a"), Color("d96f39"), Color("ffcc79"), Color("fff8db")]
-	var scaled := clampf(v * 5.0, 0, 5)
-	var i := mini(4, int(scaled))
-	return colors[i].lerp(colors[i+1], scaled-i)
+	return ResponseMap.sample_cmap(cmap_index, v)
 
 func _stop() -> void:
 	running = false
@@ -373,7 +490,7 @@ func _load_mass(step: int) -> void:
 
 func _hint() -> void:
 	if not reachable:
-		pin = [2,2,2,1] if mission == 3 else DEFAULT.duplicate()
+		pin = [2, 2, 2, 1] if mission == 3 else DEFAULT.duplicate()
 		_refresh()
 		status = "Starter pinned. Current run unchanged."
 		return
@@ -388,7 +505,7 @@ func _mission() -> void:
 	_stop()
 
 func _study() -> void:
-	study = (study+1)%3
+	study = (study + 1) % 3
 	revealed = false
 	_sync()
 
@@ -406,11 +523,11 @@ func _restart() -> void:
 	if page == 2:
 		dock_key = ""
 	elif page == 4:
-		pattern = [0,0,0]
+		pattern = [0, 0, 0]
 	_sync()
 
 func _shift(i: int) -> void:
-	pattern[i] = (pattern[i]+1)%5
+	pattern[i] = (pattern[i] + 1) % 5
 	_sync()
 
 func _audio() -> void:
@@ -442,6 +559,7 @@ func _pair() -> void:
 func _play() -> void:
 	_cancel_pair()
 	status = ""
+	var was_map := map_mode
 	if page == 0 and map_mode:
 		map_mode = false
 	if running:
@@ -449,7 +567,7 @@ func _play() -> void:
 		speaker.stop()
 		_cancel_pair()
 	else:
-		if phase >= 1.0 or not scored or map_mode:
+		if phase >= 1.0 or not scored or was_map:
 			phase = 0
 			if sound:
 				speaker.play()
@@ -462,7 +580,7 @@ func _play() -> void:
 	_sync()
 
 func _process(delta: float) -> void:
-	if page==7:
+	if page == 7:
 		designer.tick(delta)
 		return
 	if status == "B   /   Current run" and not speaker.playing:
@@ -476,8 +594,9 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if not running:
 		return
-	phase = minf(1, phase + delta / (4.0 if page == 1 else 2.4))
-	if phase == 1:
+	var step_scale := 0.55 if reduced_motion else 1.0
+	phase = minf(1.0, phase + delta * step_scale / (4.0 if page == 1 else 2.4))
+	if phase == 1.0:
 		running = false
 		_sync()
 	queue_redraw()
@@ -499,7 +618,16 @@ func _won() -> bool:
 	return _solutions().has(current.grid_index)
 
 func _input(event: InputEvent) -> void:
-	if library.save_dialog.visible or file.visible or not event is InputEventKey or not event.pressed or event.echo:
+	if library.save_dialog.visible or file.visible or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
+		return
+	if settings_open and event.keycode == KEY_ESCAPE:
+		_close_settings()
+		get_viewport().set_input_as_handled()
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if event.keycode == KEY_SPACE and focus is BaseButton:
 		return
 	if event.keycode == KEY_F6:
 		_page((page + 1) % 8)
@@ -507,7 +635,7 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_SPACE: designer.play()
 			KEY_M: _audio()
-			KEY_COMMA, KEY_PERIOD: designer.seek(designer.elapsed*48000.0/designer.row.samples + (0.005 if event.keycode==KEY_PERIOD else -0.005))
+			KEY_COMMA, KEY_PERIOD: designer.seek(designer.elapsed * 48000.0 / float(designer.row.samples) + (0.005 if event.keycode == KEY_PERIOD else -0.005))
 			_: return
 	elif page == 0 and not map_mode and event.keycode in [KEY_COMMA, KEY_PERIOD]:
 		_seek(phase + (0.01 if event.keycode == KEY_PERIOD else -0.01))
@@ -524,19 +652,23 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _gui_input(event: InputEvent) -> void:
+	if settings_open and event is InputEventMouseButton and event.pressed:
+		if not settings_panel.get_rect().has_point(event.position):
+			_close_settings()
+			return
 	if page == 7:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 			dragging = event.pressed and designer.GRAPH.has_point(event.position)
 		if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
-			designer.seek((event.position.x-designer.GRAPH.position.x)/designer.GRAPH.size.x)
+			designer.seek((event.position.x - designer.GRAPH.position.x) / designer.GRAPH.size.x)
 		return
 	if page != 0:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		dragging = event.pressed and (response.PLOT if map_mode else Rect2(400,220,820,440)).has_point(event.position)
+		dragging = event.pressed and (response.PLOT if map_mode else Rect2(400, 220, 820, 440)).has_point(event.position)
 	if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
 		if map_mode:
-			var next := response.select(event.position,data.axes,pick)
+			var next := response.select(event.position, data.axes, pick)
 			if pick != next:
 				_set_run(next)
 			return
@@ -562,7 +694,7 @@ func _copy() -> void:
 func _csv() -> String:
 	var rows := "record_sha256,volume_ml,area_mm2,cd,overpressure_pa,time_s,gauge_pa,flow_kg_s,thrust_n\n"
 	for point in current.trace:
-		rows += current.record_sha256 + "," + ",".join([current.volume_ml,current.area_mm2,current.cd,current.overpressure_pa]) + "," + JSON.stringify(point, "", true, true).trim_prefix("[").trim_suffix("]") + "\n"
+		rows += current.record_sha256 + "," + ",".join([current.volume_ml, current.area_mm2, current.cd, current.overpressure_pa]) + "," + JSON.stringify(point, "", true, true).trim_prefix("[").trim_suffix("]") + "\n"
 	return rows
 
 func _export() -> void:
@@ -571,7 +703,8 @@ func _export() -> void:
 	file.popup_centered_ratio(0.7)
 
 func _save(path: String) -> void:
-	if pending_csv.is_empty() or not Library.export_allowed(path,"csv"):
+	if pending_csv.is_empty() or not Library.export_allowed(path, "csv"):
+		pending_csv = ""
 		status = "Choose a local .csv file without a symbolic link."
 		queue_redraw()
 		return
@@ -581,111 +714,140 @@ func _save(path: String) -> void:
 		out.store_string(pending_csv)
 		out.flush()
 		if out.get_error() == OK:
-			status = "Trace exported in SI units."
+			status = "Trace exported (metadata mL/mm², trace in SI units)."
 		out.close()
+	pending_csv = ""
 	queue_redraw()
 
 func _text(x: float, y: float, s: String, px := 15, color := Color.TRANSPARENT, heavy := false) -> void:
-	draw_string(bold if heavy else font, Vector2(x,y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink if color == Color.TRANSPARENT else color)
+	draw_string(bold if heavy else font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink if color == Color.TRANSPARENT else color)
 
-func _box(x: float,y: float,w: float,h: float) -> void:
-	draw_style_box(_style(panel, faint, 14), Rect2(x,y,w,h))
+func _box(x: float, y: float, w: float, h: float) -> void:
+	draw_style_box(_style(panel, faint, 14), Rect2(x, y, w, h))
 
 func _line(x: float, y: float, end: float) -> void:
-	draw_line(Vector2(x,y), Vector2(end,y), faint, 1)
+	draw_line(Vector2(x, y), Vector2(end, y), faint, 1)
 
 func _draw() -> void:
 	if current.is_empty() or page == 5:
 		return
-	draw_rect(Rect2(0,0,1280,800), paper)
-	draw_texture_rect(logo, Rect2(35,15,48,48), false)
-	_text(94,47,"F.A.R.T. Lab",22,ink,true)
-	_line(0,78,1280)
-	if page==7:
+	draw_rect(Rect2(0, 0, 1280, 800), paper)
+	draw_texture_rect(logo, Rect2(35, 15, 48, 48), false)
+	_text(94, 47, "F.A.R.T. Lab", 22, ink, true)
+	_line(0, 78, 1280)
+	if page == 7:
 		designer.draw(self)
 		return
 	if page < 2:
 		_sidebar()
-		_text(352,136,"Discharge" if page == 0 else "Transfer orbit",29,ink,true)
+		_text(352, 136, "Discharge" if page == 0 else "Transfer orbit", 29, ink, true)
 		match page:
 			0: _lab()
 			1: _flight()
-		_text(42,779,status if status else "Run   " + current.record_sha256.left(16) + "     /     Simulated air at 293.15 K",13,muted)
-		_text(725,779,"Space   Run       M   Sound       P   Pin       R   Restore       Z   Undo       F6   View",13,muted)
+		_text(42, 779, status if status else "Run   " + current.record_sha256.left(16) + "     /     Simulated air at 293.15 K", 13, muted)
+		_text(725, 779, "Space   Run       M   Sound       P   Pin       R   Restore       Z   Undo       F6   View", 13, muted)
 	else:
 		match page:
 			2: _dock()
 			3: _analysis()
 			4: _relay()
 			6: _scale_view()
-		_text(42,779,"Offline   /   F6 cycles views",13,muted)
+		_text(42, 779, "Offline   /   F6 cycles views", 13, muted)
 
 func _sidebar() -> void:
-	draw_line(Vector2(324,78),Vector2(324,750),faint)
-	_text(42,135,"Conditions",22,ink,true)
+	draw_line(Vector2(324, 78), Vector2(324, 750), faint)
+	_text(42, 135, "Conditions", 22, ink, true)
 	for i in 4:
-		var y := 188 + i*86
-		_text(44,y,LABELS[i],15,muted)
+		var y := 188 + i * 86
+		_text(44, y, LABELS[i], 15, muted)
 		var label: String = UNITS[i] % data.axes[i][pick[i]]
-		_text(290-bold.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x,y,label,16,ink,true)
-		_text(44,y+54,str(data.axes[i][0]),12,muted)
+		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, y, label, 16, ink, true)
+		_text(44, y + 54, str(data.axes[i][0]), 12, muted)
 		var high := str(data.axes[i][-1])
-		_text(290-font.get_string_size(high,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x,y+54,high,12,muted)
-	_line(42,520,294)
-	_text(43,545,"Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml,reference.area_mm2,reference.cd,reference.overpressure_pa],13,muted)
-	_line(42,670,294)
+		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, y + 54, high, 12, muted)
+	_line(42, 520, 294)
+	_text(43, 545, "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa], 13, muted)
+	_line(42, 670, 294)
+
+func _spectrogram_probe_text(audio_dur: float) -> String:
+	if spectrum_bins.size() < 96 * 64 or audio_dur <= 0.0:
+		return ""
+	var t_cur := phase * duration
+	if t_cur > audio_dur:
+		return "Cursor after audio clip"
+	var frame_idx := clampi(roundi((t_cur / audio_dur) * 95.0), 0, 95)
+	var best_bin := 0
+	var best_val := 0
+	var base_off := frame_idx * 64
+	for k in 64:
+		var v := int(spectrum_bins[base_off + k])
+		if v > best_val:
+			best_val = v
+			best_bin = k
+	var hz := float(best_bin + 1) * (48000.0 / 1536.0)
+	var db := float(best_val) - 80.0
+	var tp_part := ""
+	if current.has("intersample_true_peak_dbfs"):
+		tp_part = " · TP %.1f" % float(current.intersample_true_peak_dbfs)
+	return "%.0f Hz (%.0f dBFS)%s" % [hz, db, tp_part]
 
 func _lab() -> void:
 	if map_mode:
 		response.paint(self)
 		_mission_card()
 		return
-	_box(350,165,888,289)
-	_text(374,200,"Initial flow",14,muted)
-	_text(462,200,"%.2f mg/s" % (current.trace[0][2]*1e6),16,ink,true)
-	_text(610,200,"Excess mass",14,muted)
-	_text(710,200,"%.3f mg" % (current.excess_kg*1e6),16,ink,true)
-	_text(829,200,"99% released",14,muted)
-	_text(940,200,"%.2f ms" % (current.t99_s*1000),16,ink,true)
-	_text(1071,200,"Pin  %.2f ms" % (reference.t99_s*1000),14,muted)
-	_line(373,217,1215)
+	_box(350, 165, 888, 289)
+	_text(374, 200, "Initial flow", 14, muted)
+	_text(462, 200, "%.2f mg/s" % (current.trace[0][2] * 1e6), 16, ink, true)
+	_text(610, 200, "Excess mass", 14, muted)
+	_text(710, 200, "%.3f mg" % (current.excess_kg * 1e6), 16, ink, true)
+	_text(829, 200, "99% released", 14, muted)
+	_text(940, 200, "%.2f ms" % (current.t99_s * 1000), 16, ink, true)
+	_text(1071, 200, "Pin  %.2f ms" % (reference.t99_s * 1000), 14, muted)
+	_line(373, 217, 1215)
 	_plot(1, "Gauge pressure", "Pa", 1, 250, 55)
 	_plot(2, "Mass flow", "mg/s", 1e6, 339, 55)
-	var cursor := 417.0 + phase*796
-	draw_line(Vector2(cursor,247),Vector2(cursor,397),accent,1.5)
-	_text(clampf(cursor - 24,630,960),240,"%.2f ms" % (phase*duration*1000),13,accent,true)
+	var cursor := 417.0 + phase * 796.0
+	draw_line(Vector2(cursor, 247), Vector2(cursor, 397), accent, 1.5)
+	_text(clampf(cursor - 24, 630, 960), 240, "%.2f ms" % (phase * duration * 1000.0), 13, accent, true)
 	for i in 5:
-		_text(minf(411+i*199,1153),419,"%.1f" % (i*duration*250),12,muted)
-	_text(1199,419,"ms",12,muted)
-	_text(376,441,"Solid   Current     /     Dashed   Pin     /     Points   Solver samples",13,muted)
-	var gap: float = (current.t99_s-reference.t99_s)*1000
-	_text(966,441,"99% clocks tied" if absf(gap)<0.001 else "99%% gap    %+.3f ms" % gap,14,ink,true)
-	_box(350,467,888,190)
-	_text(374,495,"Synthesized sound",16,ink,true)
-	_text(556,495,"PCM16   /   48 kHz   /   %.1f ms" % (current.samples/48.0),13,muted)
-	_text(974,495,"−80",12,muted)
+		_text(minf(411 + i * 199, 1153), 419, "%.1f" % (i * duration * 250.0), 12, muted)
+	_text(1199, 419, "ms", 12, muted)
+	_text(376, 441, "Solid   Current     /     Dashed   Pin     /     Points   Solver samples", 13, muted)
+	var gap: float = (current.t99_s - reference.t99_s) * 1000.0
+	_text(966, 441, "99% clocks tied" if absf(gap) < 0.001 else "99%% gap    %+.3f ms" % gap, 14, ink, true)
+	_box(350, 467, 888, 190)
+	var audio_dur := float(current.samples) / 48000.0
+	_text(374, 495, "Synthesized sound", 16, ink, true)
+	_text(548, 495, "48 kHz · %s" % _spectrogram_probe_text(audio_dur), 12, muted)
+	_text(960, 495, "−80", 12, muted)
 	for i in 95:
-		draw_line(Vector2(1005+i,490),Vector2(1005+i,483),_heat(i/94.0))
-	_text(1109,495,"0 dBFS",12,muted)
-	_text(368,524,"2 kHz",13,muted)
-	_text(365,581,"31 Hz",13,muted)
-	var width: float = 796.0 * current.samples/48000.0 / duration
-	draw_texture_rect(spectrum,Rect2(417,509,width,77),false)
-	_text(373,623,"PCM",13,muted)
-	_line(417,616,417+width)
+		draw_line(Vector2(991 + i, 490), Vector2(991 + i, 483), _heat(float(i) / 94.0))
+	_text(1095, 495, "0 dBFS", 12, muted)
+	_text(364, 521, "2 kHz", 12, muted)
+	_text(364, 551, "1 kHz", 12, muted)
+	_text(362, 582, "31 Hz", 12, muted)
+	var width: float = 796.0 * audio_dur / maxf(duration, 1e-9)
+	# Half-cell centered alignment so column 0 aligns with t=0 and column 95 with t=audio_dur.
+	var cell := width / 95.0
+	if spectrum != null:
+		draw_texture_rect(spectrum, Rect2(417.0 - 0.5 * cell, 509.0, width + cell, 77.0), false)
+	_text(373, 623, "PCM", 13, muted)
+	_line(417, 616, 417 + width)
 	var upper := PackedVector2Array()
 	var lower := PackedVector2Array()
 	for i in peaks.size():
-		var x := 417 + width*i/512.0
-		upper.append(Vector2(x,616-26*peaks[i].y))
-		lower.append(Vector2(x,616-26*peaks[i].x))
-		draw_line(lower[-1],upper[-1],ink,1.1,true)
-	draw_polyline(upper,ink,1.05,true)
-	draw_polyline(lower,ink,1.05,true)
-	var sx := 417+phase*796
-	draw_line(Vector2(sx,508),Vector2(sx,642),accent,1.4)
-	_text(1060,648,"Time   %.1f ms" % (phase*duration*1000),12,muted)
-	_text(418,648,"32 ms Hann window     /     Drag to inspect     /     Sound at 1×",12,muted)
+		var x := 417.0 + width * float(i) / 511.0
+		upper.append(Vector2(x, 616.0 - 26.0 * peaks[i].y))
+		lower.append(Vector2(x, 616.0 - 26.0 * peaks[i].x))
+		draw_line(lower[-1], upper[-1], ink, 1.1, true)
+	if upper.size() > 1:
+		draw_polyline(upper, ink, 1.05, true)
+		draw_polyline(lower, ink, 1.05, true)
+	var sx := 417.0 + phase * 796.0
+	draw_line(Vector2(sx, 508), Vector2(sx, 642), accent, 1.4)
+	_text(1060, 648, "Time   %.1f ms" % (phase * duration * 1000.0), 12, muted)
+	_text(418, 648, "32 ms Hann · %s · Drag to inspect · Sound 1×" % ResponseMap.CMAP_NAMES[cmap_index], 12, muted)
 	_mission_card()
 
 # Interpolate sqrt(gauge pressure), which is nearly linear near equilibrium.
@@ -706,270 +868,313 @@ func _estimate(row: Dictionary, a: Array, b: Array, col: int, time: float) -> fl
 			else:
 				lo = mark
 				left = gauge
-	return pow(lerpf(sqrt(left),sqrt(right),inverse_lerp(lo,hi,time)),2)
+	return pow(lerpf(sqrt(left), sqrt(right), inverse_lerp(lo, hi, time)), 2)
 
 func _plot(col: int, name: String, unit: String, scale: float, top: float, height: float) -> void:
-	var peak := maxf(current.trace[0][col],reference.trace[0][col])
+	var peak := maxf(maxf(current.trace[0][col], reference.trace[0][col]), 1e-12)
 	var readout := "After release"
 	var t := duration * phase
-	for i in range(1,current.trace.size()):
-		var a: Array = current.trace[i-1]
+	for i in range(1, current.trace.size()):
+		var a: Array = current.trace[i - 1]
 		var b: Array = current.trace[i]
 		if t <= b[0]:
-			readout = "≈ %.2f %s" % [_estimate(current,a,b,col,t)*scale,unit]
+			readout = "≈ %.2f %s" % [_estimate(current, a, b, col, t) * scale, unit]
 			break
-	_text(1042,top-9,readout,13,muted)
+	_text(1042, top - 9, readout, 13, muted)
 	for i in 5:
-		draw_line(Vector2(417+199*i,top),Vector2(417+199*i,top+height),faint)
-	_line(417,top+height,1213)
-	_line(417,top,1213)
-	_text(365,top+6,"%.1f" % (peak*scale) if col == 2 else "%.0f" % peak,12,muted)
-	_text(376,top+height,"0",12,muted)
-	_text(418,top-9,name+"  ("+unit+")",13,muted)
-	for row in [reference,current] if pick != pin else [current]:
+		draw_line(Vector2(417 + 199 * i, top), Vector2(417 + 199 * i, top + height), faint)
+	_line(417, top + height, 1213)
+	_line(417, top, 1213)
+	_text(365, top + 6, "%.1f" % (peak * scale) if col == 2 else "%.0f" % peak, 12, muted)
+	_text(376, top + height, "0", 12, muted)
+	_text(418, top - 9, name + "  (" + unit + ")", 13, muted)
+	for row in [reference, current] if pick != pin else [current]:
 		var pts := PackedVector2Array()
 		var samples := PackedVector2Array()
 		var previous: Array = []
 		for p in row.trace:
 			if col == 1 and not previous.is_empty():
-				for k in range(1,8):
-					var when := lerpf(previous[0],p[0],k/8.0)
+				for k in range(1, 8):
+					var when := lerpf(previous[0], p[0], k / 8.0)
 					var value := _estimate(row, previous, p, col, when)
-					pts.append(Vector2(417.0+796.0*when/duration,top+height-height*value/peak))
-			var dot := Vector2(417.0+796.0*p[0]/duration,top+height-height*p[col]/peak)
+					pts.append(Vector2(417.0 + 796.0 * when / duration, top + height - height * value / peak))
+			var dot := Vector2(417.0 + 796.0 * p[0] / duration, top + height - height * p[col] / peak)
 			samples.append(dot)
 			pts.append(dot)
 			previous = p
 		if pts.size() > 1:
-			if is_same(row,current):
+			if is_same(row, current):
 				var polygon := pts.duplicate()
-				polygon.append(Vector2(417,top+height))
-				draw_colored_polygon(polygon,Color(ink,0.05))
-				draw_polyline(pts,ink,1.8,true)
+				polygon.append(Vector2(417, top + height))
+				draw_colored_polygon(polygon, Color(ink, 0.05))
+				draw_polyline(pts, ink, 1.8, true)
 				for point in samples:
-					draw_circle(point,2.3,ink,true,-1,true)
-				var marker: float = 417+796*row.t99_s/duration
-				draw_line(Vector2(marker,top),Vector2(marker,top+height),Color(muted,0.42),1.1)
-				draw_circle(Vector2(marker,top),2.6,muted,true,-1,true)
+					draw_circle(point, 2.3, ink, true, -1, true)
+				var marker: float = 417 + 796 * row.t99_s / duration
+				draw_line(Vector2(marker, top), Vector2(marker, top + height), Color(muted, 0.42), 1.1)
+				draw_circle(Vector2(marker, top), 2.6, muted, true, -1, true)
 			else:
 				var line := Curve2D.new()
 				line.bake_interval = 2
 				for pt in pts:
 					line.add_point(pt)
 				var length := line.get_baked_length()
-				for dx in range(0,ceili(length),10):
-					draw_line(line.sample_baked(dx),line.sample_baked(minf(dx+5,length)),muted,1.4,true)
+				for dx in range(0, ceili(length), 10):
+					draw_line(line.sample_baked(dx), line.sample_baked(minf(dx + 5, length)), muted, 1.4, true)
 
 func _mission_card() -> void:
-	var goals := ["Try a mission or change any input to explore.","Release 99% of excess gas in 78–80 ms.","Same pressure. Time within 1 ms. Change initial flow by at least 25%.","Change opening and Cd. Match pressure, time and initial flow."]
-	var tips := ["Change only volume. Which reading stays put?","Increase the tank volume first. Keep pressure fixed.","Keep pressure fixed. Scale volume and opening together.","Keep pressure fixed. Look at the product Cd × area."]
-	var jokes := ["","The committee regrets that you are on time.","The stopwatch has requested legal representation.","Both vents passed the identity check."]
+	var goals := ["Try a mission or change any input to explore.", "Release 99% of excess gas in 78–80 ms.", "Same pressure. Time within 1 ms. Change initial flow by at least 25%.", "Change opening and Cd. Match pressure, time and initial flow."]
+	var tips := ["Change only volume. Which reading stays put?", "Increase the tank volume first. Keep pressure fixed.", "Keep pressure fixed. Scale volume and opening together.", "Keep pressure fixed. Look at the product Cd × area."]
+	var jokes := ["", "The committee regrets that you are on time.", "The stopwatch has requested legal representation.", "Both vents passed the identity check."]
 	var detail := "Cycle challenges at left.   %d / 3 solved" % wins.size()
 	if not reachable:
 		detail = "No match on this grid. Repin for a starter or choose your own pin."
 	elif mission:
 		if mission == 1:
 			var ms: float = current.t99_s * 1000
-			detail = "Inside the target window." if _won() else ("%.3f ms early" % (78-ms) if ms < 78 else "%.3f ms late" % (ms-80))
+			detail = "Inside the target window." if _won() else ("%.3f ms early" % (78 - ms) if ms < 78 else "%.3f ms late" % (ms - 80))
 		else:
-			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s-reference.t99_s)*1000,100*(current.trace[0][2]/reference.trace[0][2]-1),current.overpressure_pa-reference.overpressure_pa]
+			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s - reference.t99_s) * 1000, 100 * (current.trace[0][2] / reference.trace[0][2] - 1), current.overpressure_pa - reference.overpressure_pa]
 		if scored and _won():
 			detail = "Solved.  " + (jokes[mission] if humor else "All target conditions met.")
 		elif scored:
 			detail = "Retry.  " + detail
-	_text(566,697,goals[mission],15,ink,true)
-	_text(566,721,tips[mission] if hint else detail,14,muted)
+	_text(566, 697, goals[mission], 15, ink, true)
+	_text(566, 721, tips[mission] if hint else detail, 14, muted)
 
 func _flight() -> void:
 	var flight: Dictionary = current.fictional_orbit.assisted[mass] if assisted else current.fictional_orbit.cases[mass]
 	var q: float = flight.q
-	_box(350,165,888,565)
-	var sky := Rect2(369,186,563,520)
-	draw_style_box(_style(Color("111117"),Color("111117"),10),sky)
+	_box(350, 165, 888, 565)
+	var sky := Rect2(369, 186, 563, 520)
+	draw_style_box(_style(Color("111117"), Color("111117"), 10), sky)
 	for i in 202:
-		var p := Vector2(380+fposmod(i*177.97+sin(i*24.2)*69,540),196+fposmod(i*31.17+cos(i*9.1)*63,498))
-		draw_circle(p,0.3+fposmod(i*0.7,0.82),Color(1,1,1,0.22+fposmod(i*0.13,0.53)))
-	var center := Vector2(650,443)
-	for i in range(0,360,6):
-		draw_arc(center,146,deg_to_rad(i),deg_to_rad(i+3),5,Color("85858b"),1,true)
+		var p := Vector2(380 + fposmod(i * 177.97 + sin(i * 24.2) * 69, 540), 196 + fposmod(i * 31.17 + cos(i * 9.1) * 63, 498))
+		draw_circle(p, 0.3 + fposmod(i * 0.7, 0.82), Color(1, 1, 1, 0.22 + fposmod(i * 0.13, 0.53)))
+	var center := Vector2(650, 443)
+	for i in range(0, 360, 6):
+		draw_arc(center, 146, deg_to_rad(i), deg_to_rad(i + 3), 5, Color("85858b"), 1, true)
 	# Conic through a tangential launch point. Anomaly is a geometric coordinate.
 	var pts := PackedVector2Array()
 	var dist := 20.0
 	var path_phase := 1.0
 	for i in 1441:
-		var a := TAU*i/1440
-		var denom := 1.0+(q-1.0)*cos(a)
+		var a := TAU * i / 1440
+		var denom := 1.0 + (q - 1.0) * cos(a)
 		if denom <= 0:
 			break
-		dist = 20*q/denom
-		var pt := center+Vector2(cos(a),-sin(a))*dist*7.3
+		dist = 20 * q / denom
+		var pt := center + Vector2(cos(a), -sin(a)) * dist * 7.3
 		if dist < 10 or not sky.grow(-5).has_point(pt):
 			break
 		pts.append(pt)
-	if pts.size()>1:
-		draw_polyline(pts,Color("bfa680"),1.6,true)
-		path_phase = phase * (pts.size()-1)
+	if pts.size() > 1:
+		draw_polyline(pts, Color("bfa680"), 1.6, true)
+		path_phase = phase * (pts.size() - 1)
 		var probe := pts[int(path_phase)]
-		if path_phase>=1:
-			draw_polyline(pts.slice(0,int(path_phase)+1),Color("fff0c7"),2.8,true)
-		draw_circle(probe,9,Color(1,0.77,0.45,0.35))
-		draw_circle(probe,4.5,Color("ffdc96"))
-	draw_texture_rect(body,Rect2(center-Vector2(74,74),Vector2(148,148)),false)
-	_text(392,221,"Silt   /   Seed courier",17,Color.WHITE,true)
-	_text(392,681,"Orbit guide · 20 m radius      Replay by angle     /     View cropped",13,Color("c4c4ca"))
-	_text(959,216,"Hold the ring",21,ink,true)
-	_text(959,247,"Match circular speed squared",14,muted)
-	_text(959,267,"within 10% on a fictional moon.",14,muted)
-	var info := [["Vent impulse","%.2f µN·s" % (current.impulse_ns*1e6)],["Speed","%.2f mm/s" % (flight.speed_m_s*1000)],["Circular","7.07 mm/s"],["Escape","10.00 mm/s"],["Speed² ratio","%.3f" % q]]
+		if path_phase >= 1:
+			draw_polyline(pts.slice(0, int(path_phase) + 1), Color("fff0c7"), 2.8, true)
+		draw_circle(probe, 9, Color(1, 0.77, 0.45, 0.35))
+		draw_circle(probe, 4.5, Color("ffdc96"))
+	draw_texture_rect(body, Rect2(center - Vector2(74, 74), Vector2(148, 148)), false)
+	_text(392, 221, "Silt   /   Seed courier", 17, Color.WHITE, true)
+	_text(392, 681, "Orbit guide · 20 m radius      Replay by angle     /     View cropped", 13, Color("c4c4ca"))
+	_text(959, 216, "Hold the ring", 21, ink, true)
+	_text(959, 247, "Match circular speed squared", 14, muted)
+	_text(959, 267, "within 10% on a fictional moon.", 14, muted)
+	var info := [
+		["Vent impulse", "%.2f µN·s" % (current.impulse_ns * 1e6)],
+		["Speed", "%.2f mm/s" % (flight.speed_m_s * 1000.0)],
+		["Circular", "%.2f mm/s" % (flight.circular_m_s * 1000.0)],
+		["Escape", "%.2f mm/s" % (flight.escape_m_s * 1000.0)],
+		["Speed² ratio", "%.3f" % q]
+	]
 	for i in info.size():
-		_line(960,296+i*42,1217)
-		_text(960,323+i*42,info[i][0],14,muted)
-		_text(1081,323+i*42,info[i][1],15,ink,true)
-	_text(959,529,"Courier mass",14,muted)
-	_text(1073,575,"%d g" % flight.mass_g,18,ink,true)
-	var states := {"escape":"Escape","bound":"Elliptic orbit","contact":"Surface contact","ring":"Ring achieved"}
-	var quips := {"escape":"Delivery address no longer local.","bound":"Scenic route approved.","contact":"The moon has signed for it.","ring":"Parcel filed under satellite."}
-	_text(959,626,states[flight.state] if scored else "Ready",19,ink,true)
-	_text(959,651,quips[flight.state] if humor and scored else ("Kick = impulse / mass + assist" if assisted else "Kick = impulse / courier mass"),14,muted)
-	_text(959,682,"Equivalent kick in vacuum.",13,muted)
-	_text(959,701,"Any audio is from the lab run.",13,muted)
+		_line(960, 296 + i * 42, 1217)
+		_text(960, 323 + i * 42, info[i][0], 14, muted)
+		_text(1081, 323 + i * 42, info[i][1], 15, ink, true)
+	_text(959, 529, "Courier mass", 14, muted)
+	_text(1073, 575, "%d g" % flight.mass_g, 18, ink, true)
+	var states := {"escape": "Escape", "bound": "Elliptic orbit", "contact": "Surface contact", "ring": "Ring achieved"}
+	var quips := {"escape": "Delivery address no longer local.", "bound": "Scenic route approved.", "contact": "The moon has signed for it.", "ring": "Parcel filed under satellite."}
+	_text(959, 626, states[flight.state] if scored else "Ready", 19, ink, true)
+	_text(959, 651, quips[flight.state] if humor and scored else ("Kick = impulse / mass + assist" if assisted else "Kick = impulse / courier mass"), 14, muted)
+	_text(959, 682, "Equivalent kick in vacuum.", 13, muted)
+	_text(959, 701, "Any audio is from the lab run.", 13, muted)
 
 func _dock() -> void:
 	var obs: Dictionary = data.dock[dock_key]
-	var steps := ["predict","inspect","explain","vary","transfer","review"]
-	_text(62,155,"Pier 9",32,ink,true)
-	_text(62,188,"A missing docking signal",16,muted)
+	var steps := ["predict", "inspect", "explain", "vary", "transfer", "review"]
+	_text(62, 155, "Pier 9", 32, ink, true)
+	_text(62, 188, "A missing docking signal", 16, muted)
 	for i in 6:
 		var selected: bool = steps[i] == obs.stage
-		_text(67,270+48*i,"0%d     %s" % [i+1,steps[i].capitalize()],17,ink if selected else muted,selected)
+		_text(67, 270 + 48 * i, "0%d     %s" % [i + 1, steps[i].capitalize()], 17, ink if selected else muted, selected)
 		if selected:
-			draw_circle(Vector2(49,264+i*48),4,accent)
-	_text(66,604,"Light signal only",15,ink,true)
-	_text(66,629,"No microphone or audio.",14,muted)
-	_box(331,115,895,612)
+			draw_circle(Vector2(49, 264 + i * 48), 4, accent)
+	_text(66, 604, "Light signal only", 15, ink, true)
+	_text(66, 629, "No microphone or audio.", 14, muted)
+	_box(331, 115, 895, 612)
 	var lines := str(obs.text).split("\n")
+	var row_i := 0
 	for i in lines.size():
-		var final: bool = i == lines.size()-1
-		if not humor and lines[i].begins_with("The tug has"):
-			continue
-		_text(379,168+26*i,lines[i],19 if i==0 else 16,ink if i==0 or final else muted,i==0 or final)
-	_text(380,608,"Evidence    " + obs.evidence_sha256,13,muted)
+		var final: bool = i == lines.size() - 1
+		var line_text := lines[i]
+		if not humor and line_text.begins_with("The tug has"):
+			if final:
+				line_text = "Docking assessment complete. Compare the recorded evidence above."
+			else:
+				continue
+		_text(379, 168 + 26 * row_i, line_text, 19 if row_i == 0 else 16, ink if row_i == 0 or final else muted, row_i == 0 or final)
+		row_i += 1
+	_text(380, 608, "Evidence    " + obs.evidence_sha256, 13, muted)
 
 func _analysis() -> void:
-	_text(67,149,"Can the instruments agree and still mislead you?",29,ink,true)
-	_text(68,183,"Infer the opening from three 99% release times. Test a fourth run against the prediction.",17,muted)
-	var sample: Dictionary = data.crossed[["control","interaction","confounded"][study]]
-	_box(65,217,538,370)
-	_box(625,217,589,370)
-	_text(94,261,"Intervention",17,ink,true)
-	_text(433,261,"Time   /   ms",15,muted)
+	_text(67, 149, "Can the instruments agree and still mislead you?", 29, ink, true)
+	_text(68, 183, "Infer the opening from three 99% release times. Test a fourth run against the prediction.", 17, muted)
+	var sample: Dictionary = data.crossed[["control", "interaction", "confounded"][study]]
+	_box(65, 217, 538, 370)
+	_box(625, 217, 589, 370)
+	_text(94, 261, "Intervention", 17, ink, true)
+	_text(433, 261, "Time   /   ms", 15, muted)
 	for i in 4:
-		_line(93,280+50*i,569)
-		_text(94,314+50*i,["Baseline","Add 100 mL","Add 1 mm²","Both additions"][i],16)
-		_text(433,314+50*i,"%.5f" % (1000*sample.time_s[i]) if i<3 or revealed else "Held out",16,ink,true)
-	_text(94,519,"Prediction    t₁₀ × t₀₁ / t₀₀",16,muted)
-	_text(433,519,"%.5f" % (1000*sample.prediction_s),16,ink,true)
-	_text(94,556,"All readings are simulated.",14,muted)
-	_text(657,261,"Fit assuming constant Cd",19,ink,true)
-	_text(657,301,"%.1f mL      %.3f mm²      Cd %.3f" % sample.inferred_ml_mm2_cd,21,ink,true)
-	_text(657,338,"Assumed timing scatter 0.1%, independent of other runs.",14,muted)
-	_text(657,366,"Area uncertainty ≈ %.3f%%  (linearized, 1σ)" % (100*sqrt(sample.log_covariance[1][1])),15)
-	_line(657,391,1185)
+		_line(93, 280 + 50 * i, 569)
+		_text(94, 314 + 50 * i, ["Baseline", "Add 100 mL", "Add 1 mm²", "Both additions"][i], 16)
+		_text(433, 314 + 50 * i, "%.5f" % (1000 * sample.time_s[i]) if i < 3 or revealed else "Held out", 16, ink, true)
+	_text(94, 519, "Prediction    t₁₀ × t₀₁ / t₀₀", 16, muted)
+	_text(433, 519, "%.5f" % (1000 * sample.prediction_s), 16, ink, true)
+	_text(94, 556, "All readings are simulated.", 14, muted)
+	_text(657, 261, "Fit assuming constant Cd", 19, ink, true)
+	_text(657, 301, "%.1f mL      %.3f mm²      Cd %.3f" % sample.inferred_ml_mm2_cd, 21, ink, true)
+	_text(657, 338, "Assumed timing scatter 0.1%, independent of other runs.", 14, muted)
+	_text(657, 366, "Area uncertainty ≈ %.3f%%  (linearized, 1σ)" % (100 * sqrt(sample.log_covariance[1][1])), 15)
+	_line(657, 391, 1185)
 	if revealed:
-		_text(657,427,"Log interaction    %+.6f" % sample.log_residual,18,ink,true)
-		_text(657,464,["Timing agrees. The true area was 1 mm².","The fourth run alone used Cd 0.72.","Timing agrees. The true area was 1 mm²."][study],16)
-		_text(657,495,["All runs used Cd 0.80.","A common coefficient misses the fourth reading.","Both wider openings used Cd 0.72. The fit is biased."][study],16)
-		_text(657,547,"An independent area measurement tests the assumption.",15,muted)
+		_text(657, 427, "Log interaction    %+.6f" % sample.log_residual, 18, ink, true)
+		_text(657, 464, ["Timing agrees. The true area was 1 mm².", "The fourth run alone used Cd 0.72.", "Timing agrees. The true area was 1 mm²."][study], 16)
+		_text(657, 495, ["All runs used Cd 0.80.", "A common coefficient misses the fourth reading.", "Both wider openings used Cd 0.72. The fit is biased."][study], 16)
+		_text(657, 547, "An independent area measurement tests the assumption.", 15, muted)
 	else:
-		_text(657,438,"Would an exact prediction prove the geometry?",17,ink,true)
-		_text(657,475,"Try all three coefficient scenarios.",16,muted)
-	_text(734,662,"Batch check    %d model runs" % int(data.audit.count),15,ink,true)
-	_text(734,687,"Largest 99% clock error   " + String.num_scientific(data.audit.max_abs.t99_s) + " s",14,muted)
+		_text(657, 438, "Would an exact prediction prove the geometry?", 17, ink, true)
+		_text(657, 475, "Try all three coefficient scenarios.", 16, muted)
+	_text(734, 662, "Batch check    %d model runs" % int(data.audit.count), 15, ink, true)
+	_text(734, 687, "Largest 99% clock error   " + String.num_scientific(data.audit.max_abs.t99_s) + " s", 14, muted)
 
 func _relay() -> void:
-	_text(68,152,"The silent relay",32,ink,true)
-	_text(68,191,"A fictional rule system without space, gas, time or a listener. Match a relation using only five symbols.",17,muted)
-	_box(65,237,704,356)
-	_box(795,237,420,356)
+	_text(68, 152, "The silent relay", 32, ink, true)
+	_text(68, 191, "A fictional rule system without space, gas, time or a listener. Match a relation using only five symbols.", 17, muted)
+	_box(65, 237, 704, 356)
+	_box(795, 237, 420, 356)
 	for i in 3:
-		var origin := Vector2(196+200*i,363)
+		var origin := Vector2(196 + 200 * i, 363)
 		for j in 5:
-			var p := origin + Vector2.UP.rotated(j*TAU/5)*62
-			draw_circle(p,10,ink if j==pattern[i] else faint,true,-1,true)
-		_text(origin.x-10,origin.y+11,str(pattern[i]),30,ink,true)
-	var one: int = (pattern[0]+pattern[1])%5
-	var two: int = (pattern[1]+pattern[2])%5
-	var won := one==4 and two==2
-	_text(827,291,"Match both sums",21,ink,true)
-	_text(827,330,"Each symbol wraps after 4.",15,muted)
-	_text(827,378,"First + second   mod 5      %d / 4" % one,17)
-	_text(827,419,"Second + third   mod 5    %d / 2" % two,17)
-	_line(827,452,1181)
-	_text(827,495,"Match" if won else "Unmatched",18,ink,true)
-	_text(827,532,"Existence acknowledged." if humor and won else "How many solutions are there?",15,muted)
-	_text(67,663,"The display is a diagram. No source has emitted sound.",16,muted)
-	_text(67,691,"The three controls act on values in ℤ / 5ℤ.",15,muted)
+			var p := origin + Vector2.UP.rotated(j * TAU / 5) * 62
+			draw_circle(p, 10, ink if j == pattern[i] else faint, true, -1, true)
+		_text(origin.x - 10, origin.y + 11, str(pattern[i]), 30, ink, true)
+	var one: int = (pattern[0] + pattern[1]) % 5
+	var two: int = (pattern[1] + pattern[2]) % 5
+	var won := one == 4 and two == 2
+	_text(827, 291, "Match both sums", 21, ink, true)
+	_text(827, 330, "Each symbol wraps after 4.", 15, muted)
+	_text(827, 378, "First + second   mod 5      %d / 4" % one, 17)
+	_text(827, 419, "Second + third   mod 5    %d / 2" % two, 17)
+	_line(827, 452, 1181)
+	_text(827, 495, "Match" if won else "Unmatched", 18, ink, true)
+	_text(827, 532, "Existence acknowledged." if humor and won else "How many solutions are there?", 15, muted)
+	_text(67, 663, "The display is a diagram. No source has emitted sound.", 16, muted)
+	_text(67, 691, "The three controls act on values in ℤ / 5ℤ.", 15, muted)
 
 func _capture(name: String) -> void:
 	await get_tree().process_frame
 	if DisplayServer.get_name() != "headless" and OS.has_environment("LAB_SCREEN_DIR"):
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("LAB_SCREEN_DIR").path_join(name+".png"))
+		var dest := OS.get_environment("LAB_SCREEN_DIR").path_join(name + ".png")
+		if Library.export_allowed(dest, "png"):
+			await RenderingServer.frame_post_draw
+			var tex := get_viewport().get_texture()
+			var img: Image = tex.get_image() if tex != null else null
+			if img != null:
+				img.save_png(dest)
+
+func _expect(cond: bool, msg: String) -> void:
+	if not cond:
+		push_error("SMOKE FAIL: " + msg)
+		smoke_ok = false
 
 func _smoke() -> void:
-	var ok: bool = _csv().split("\n").size() == current.trace.size()+2
+	smoke_ok = true
+	_expect(_csv().split("\n").size() == current.trace.size() + 2, "CSV row count mismatch")
 	for row in data.runs:
-		for j in range(1,row.trace.size()):
+		for j in range(1, row.trace.size()):
 			if row.trace[j][0] >= row.t99_s:
-				var value := _estimate(row,row.trace[j-1],row.trace[j],1,row.t99_s)
-				ok = ok and absf(value-row.overpressure_pa*0.01)<0.00001
+				var value := _estimate(row, row.trace[j - 1], row.trace[j], 1, row.t99_s)
+				_expect(absf(value - row.overpressure_pa * 0.01) < 0.00001, "t99 interpolation drift")
 				break
-	ok = ok and not Library.export_allowed("res://bench.json","csv")
+	_expect(not Library.export_allowed("res://bench.json", "csv"), "res:// export must be blocked")
+	_expect(not Library.export_allowed("/tmp/../escape.csv", "csv"), "traversal export must be blocked")
+	# Exercise Settings drawer cleanly (humor default ON, theme/colormap/reduced motion toggles).
+	_expect(humor and not settings_open and not settings_panel.visible, "initial settings defaults")
+	_toggle_settings()
+	_expect(settings_open and settings_panel.visible, "settings drawer opens")
+	_jokes()
+	_expect(not humor, "humor toggles off in settings")
+	_jokes()
+	_expect(humor, "humor toggles back on in settings")
+	_cmap_next()
+	_expect(cmap_index == 1, "colormap advances to Viridis")
+	_cmap_next()
+	_cmap_next()
+	_expect(cmap_index == 0, "colormap wraps back to Cividis")
+	_motion_toggle()
+	_expect(reduced_motion, "reduced motion toggles on")
+	_motion_toggle()
+	_expect(not reduced_motion, "reduced motion toggles off")
+	_close_settings()
+	_expect(not settings_open and not settings_panel.visible, "settings drawer closes")
 	var start: String = current.record_sha256
 	_pin()
 	_mission()
-	ok = ok and reachable and not _won()
-	_adjust(4,0)
-	ok = ok and _won()
+	_expect(reachable and not _won(), "mission 1 initial state")
+	_adjust(4, 0)
+	_expect(_won(), "mission 1 solved")
 	_hint()
 	_play()
-	ok = ok and not hint and wins.has(1)
-	_adjust(5,1)
+	_expect(not hint and wins.has(1), "mission 1 play clears hint and records win")
+	_adjust(5, 1)
 	_mission()
-	ok = ok and _won()
+	_expect(_won(), "mission 2 solved")
 	_audio()
 	_pair()
-	ok = ok and pair_delay>0
+	_expect(pair_delay > 0, "A/B pair delay positive")
 	_process(2)
-	ok = ok and pair_delay<=0
+	_expect(pair_delay <= 0, "A/B pair delay completes")
 	_play()
-	ok = ok and speaker.stream.get_length()>0
+	_expect(speaker.stream.get_length() > 0, "speaker audio stream populated")
 	_process(3)
-	ok = ok and not running and phase==1
+	_expect(not running and phase == 1, "playback completes at phase 1")
 	_audio()
 	_restore()
-	ok = ok and current.record_sha256==start
-	_set_run([0,6,3,1])
+	_expect(current.record_sha256 == start, "restore returns to start digest")
+	_set_run([0, 6, 3, 1])
 	_pin()
-	ok = ok and not reachable and controls.hint.text == "Repin"
+	_expect(not reachable and controls.hint.text == "Repin", "unreachable pin shows Repin")
 	var before_repin: String = current.record_sha256
 	_hint()
-	ok = ok and reachable and pin == DEFAULT and current.record_sha256 == before_repin
+	_expect(reachable and pin == DEFAULT and current.record_sha256 == before_repin, "Repin keeps current run")
 	_mission()
-	ok = ok and not reachable and pin == DEFAULT
+	_expect(not reachable and pin == DEFAULT, "mission 3 unreachable from DEFAULT")
 	_hint()
-	ok = ok and reachable and current.record_sha256 == before_repin
-	_set_run([2,4,0,1])
-	ok = ok and _won()
+	_expect(reachable and current.record_sha256 == before_repin, "mission 3 Repin keeps current run")
+	_set_run([2, 4, 0, 1])
+	_expect(_won(), "mission 3 solved")
 	_mission()
 	_set_run(DEFAULT)
 	_pin()
-	_set_run([4,3,2,1])
+	_set_run([4, 3, 2, 1])
 	scheme = 1
 	_palette()
 	await _capture("Lab")
 	_map()
-	ok = ok and response.select(response.pos(150,1),data.axes,pick)==pick
+	_expect(response.select(response.pos(150, 1), data.axes, pick) == pick, "response map select roundtrip")
 	await _capture("Map")
 	_map()
 	_page(1)
@@ -991,7 +1196,7 @@ func _smoke() -> void:
 	_choose(1)
 	_choose(1)
 	_choose(0)
-	ok = ok and data.dock[dock_key].stage=="review"
+	_expect(data.dock[dock_key].stage == "review", "dock reaches review stage")
 	await _capture("Review")
 	_page(3)
 	_study()
@@ -999,17 +1204,17 @@ func _smoke() -> void:
 	_reveal()
 	await _capture("Inference")
 	_page(4)
-	for i in [0,0,1,1]:
+	for i in [0, 0, 1, 1]:
 		_shift(i)
 	await _capture("Relay")
 	_restart()
-	ok = ok and pattern == [0,0,0] and data.dock[dock_key].stage == "review"
+	_expect(pattern == [0, 0, 0] and data.dock[dock_key].stage == "review", "relay restart isolated from dock")
 	_shift(0)
 	_page(2)
 	_restart()
-	ok = ok and pattern == [1,0,0] and dock_key.is_empty()
+	_expect(pattern == [1, 0, 0] and dock_key.is_empty(), "dock restart isolated from relay")
 	_page(7)
-	ok = ok and designer.atlas.runs.size()==972 and absf(designer.row.drive_hz-106.935)<0.001
+	_expect(designer.atlas.runs.size() == 972 and absf(designer.row.drive_hz - 106.935) < 0.001, "designer atlas baseline")
 	designer.play()
 	designer.tick(0.27)
 	designer.active = false
@@ -1019,69 +1224,74 @@ func _smoke() -> void:
 	await _capture("Anatomy")
 	designer.compare()
 	designer.seek(0.15)
-	designer.adjust(2,6)
-	designer.adjust(2,1)
-	designer.adjust(2,4)
-	ok = ok and designer.row.summit_goal
+	designer.adjust(2, 6)
+	designer.adjust(2, 1)
+	designer.adjust(2, 4)
+	_expect(designer.row.summit_goal, "designer summit goal reached")
 	scheme = 1
 	_palette()
 	await _capture("Summit")
 	for i in 4:
 		designer.preset(i)
-		ok = ok and designer.motion.size()>0
+		_expect(designer.motion.size() > 0, "designer preset %d motion non-empty" % i)
 	_page(5)
 	await library._smoke()
 	first.stream = null
 	library.speaker.stream = null
 	speaker.stream = null
 	await get_tree().process_frame
-	if ok:
+	if smoke_ok:
 		print("Desktop smoke passed")
-	get_tree().quit(0 if ok else 9)
+	get_tree().quit(0 if smoke_ok else 9)
 
 # A decorative moon texture. The radius guide and trajectory carry the data.
 func _moon() -> ImageTexture:
-	var tex := Image.create_empty(256,256,false,Image.FORMAT_RGBA8)
+	var tex := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
 	var noise := FastNoiseLite.new()
 	noise.seed = 81
 	noise.frequency = 0.037
-	var sun := Vector3(-0.78,-0.48,0.25).normalized()
+	var sun := Vector3(-0.78, -0.48, 0.25).normalized()
 	for j in 256:
 		for i in 256:
-			var xy := (Vector2(i,j)-Vector2(127.5,127.5))/126
+			var xy := (Vector2(i, j) - Vector2(127.5, 127.5)) / 126
 			if xy.length_squared() >= 1:
 				continue
-			var z := sqrt(1-xy.length_squared())
-			var surface := Vector3(xy.x,xy.y,z)
-			var rock := noise.get_noise_3dv(surface*128)
-			var light := maxf(0.0,sun.dot(surface)+rock*0.15)
-			var color := Color("272834").lerp(Color("e7d9be"),sqrt(light)*(0.82+0.32*rock))
-			tex.set_pixel(i,j,color.lerp(Color("a5a4ae"),pow(1-z,6)*0.52))
+			var z := sqrt(1 - xy.length_squared())
+			var surface := Vector3(xy.x, xy.y, z)
+			var rock := noise.get_noise_3dv(surface * 128)
+			var light := maxf(0.0, sun.dot(surface) + rock * 0.15)
+			var color := Color("272834").lerp(Color("e7d9be"), sqrt(light) * (0.82 + 0.32 * rock))
+			tex.set_pixel(i, j, color.lerp(Color("a5a4ae"), pow(1 - z, 6) * 0.52))
 	return ImageTexture.create_from_image(tex)
 
 func _scale_view() -> void:
-	_text(65,146,"The scale of the incident",29,ink,true)
-	_text(66,183,"Logarithmic energy comparison   /   One division is a factor of 100 in joules.",16,muted)
-	_box(63,217,1151,411)
+	_text(65, 146, "The scale of the incident", 29, ink, true)
+	_text(66, 183, "Logarithmic energy comparison   /   One division is a factor of 100 in joules.", 16, muted)
+	_box(63, 217, 1151, 411)
 	var energies: Dictionary = current.scale_j
-	var ids := ["kick_4g","escape_4g","jet","lift_1kg_1m","moon_binding","planet_binding"]
-	var labels := ["4 g courier kick","4 g escape from 20 m","Modeled jet energy","Raise 1 kg by 1 m","Bind a uniform tiny moon","Bind a uniform planet"]
+	var ids := ["kick_4g", "escape_4g", "jet", "lift_1kg_1m", "moon_binding", "planet_binding"]
+	var labels := ["4 g courier kick", "4 g escape from 20 m", "Modeled jet energy", "Raise 1 kg by 1 m", "Bind a uniform tiny moon", "Bind a uniform planet"]
 	for tick in 23:
-		var x := 353+31*tick
-		draw_line(Vector2(x,247),Vector2(x,573),faint)
+		var x := 353 + 31 * tick
+		draw_line(Vector2(x, 247), Vector2(x, 573), faint)
 		if tick % 2 == 0:
-			_text(x-10,598,"1e%d" % (2*tick-10),12,muted)
+			_text(x - 10, 598, "1e%d" % (2 * tick - 10), 12, muted)
 	for i in 6:
-		var y := 278+i*53
-		var value: float = energies[ids[i]]
-		var exponent := log(value)/log(10.0)
-		var x := 353 + (exponent+10.0)*15.5
-		var tone := accent if i==2 else ink
-		_text(88,y,labels[i],16,tone,i==2)
-		draw_line(Vector2(353,y-6),Vector2(x,y-6),tone,1.5)
-		draw_circle(Vector2(x,y-6),4,tone,true,-1,true)
-		_text(1063,y,"%.2fe%d J" % [value/pow(10,floor(exponent)),floori(exponent)],15,tone,true)
-	_text(67,670,"A scale comparison only. Energy alone cannot predict damage or extinction.",17,ink,true)
-	_text(67,704,"Courier values use the equivalent vent impulse without engine assist. Change the lab inputs to compare.",15,muted)
+		var y := 278 + i * 53
+		var value := maxf(float(energies[ids[i]]), 1e-30)
+		var exponent := log(value) / log(10.0)
+		var exp_i := floori(exponent)
+		var mantissa := value / pow(10.0, float(exp_i))
+		if mantissa >= 9.995:
+			mantissa /= 10.0
+			exp_i += 1
+		var x := clampf(353.0 + (exponent + 10.0) * 15.5, 353.0, 1035.0)
+		var tone := accent if i == 2 else ink
+		_text(88, y, labels[i], 16, tone, i == 2)
+		draw_line(Vector2(353, y - 6), Vector2(x, y - 6), tone, 1.5)
+		draw_circle(Vector2(x, y - 6), 4, tone, true, -1, true)
+		_text(1063, y, "%.2fe%d J" % [mantissa, exp_i], 15, tone, true)
+	_text(67, 670, "A scale comparison only. Energy alone cannot predict damage or extinction.", 17, ink, true)
+	_text(67, 704, "Courier values use the equivalent vent impulse without engine assist. Change the lab inputs to compare.", 15, muted)
 	if humor:
-		_text(67,736,"The planetary emergency committee has returned to lunch.",15,muted)
+		_text(67, 736, "The planetary emergency committee has returned to lunch.", 15, muted)

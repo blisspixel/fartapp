@@ -46,24 +46,26 @@ Every tagged release bundle follows a reproducible verification pipeline:
 1. **Checksums:** Deterministic `SHA256SUMS` covering all compiled binaries,
    schemas, completions (`fart config bash|zsh|fish|powershell`), and ROFF
    manpage (`fart config manpage`).
-2. **SBOM & provenance:** CycloneDX/SPDX inventory generated from locked `Cargo.lock`
-   and dependency-free `go.mod`, paired with SLSA build provenance attestations
-   and TUF anti-rollback metadata verifiable offline via `fart update verify`.
-3. **Signing / notarization:** Release artifacts and checksum manifests are signed
-   prior to publication; unsigned developer builds report their exact commit hash
-   via `fart version` and `fartapp version`.
+2. **SBOM & provenance:** CycloneDX JSON inventory generated from locked `Cargo.lock`
+   and dependency-free `go.mod`, paired with GitHub artifact build provenance
+   attestations and TUF anti-rollback metadata verifiable offline via
+   `fart update verify`.
+3. **Attestations & signing:** GitHub artifact attestations sign the release ZIPs,
+   companion metadata JSONs, and `SHA256SUMS` prior to publication (these are not
+   OS-native code signatures or Apple notarization); unsigned developer builds
+   report their exact commit hash via `fart version` and `fartapp version`.
 4. **Install / uninstall hygiene:** Binaries are self-contained executables with
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
 
-## Verifying the rc.7 bundles
+## Verifying the rc.8 bundles
 
 Download the ZIP and matching JSON for your platform from GitHub Releases.
 Authenticate both before unpacking or executing anything. Using the Linux
 x86-64 pair as an example, run the following from the download directory.
 
 ```sh
-base=fartapp-v0.9.0-rc.7-x86_64-unknown-linux-gnu
+base=fartapp-v0.9.0-rc.8-x86_64-unknown-linux-gnu
 for file in "$base.zip" "$base.json" SHA256SUMS; do
   gh attestation verify "$file" --repo blisspixel/fartapp \
     --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
@@ -77,15 +79,16 @@ unzip "$base.zip" -d lab
 
 Check that the attestation source digest is the commit of the intended tag.
 The offline command checks the archive digest, linked metadata hashes, minimum
-release sequence (7 for rc.7) and expiry against the system clock. It accepts
+release sequence (8 for rc.8) and expiry against the system clock. It accepts
 regular archives up to 128 MiB. It does not authenticate the signer, persist
 update state or install anything. The no-argument command is a self-test.
 GitHub artifact attestations provide the signatures for distribution. These
 are not OS-native code signatures or Apple notarization.
 
 Maintainers dispatch **Release bundles** on green main and verify its source
-commit before tagging. The read-only build uploads five ZIP/JSON pairs. The
-attestation job signs the pairs and SHA256SUMS. Download the release-assets
-artifact, verify it, and attach all eleven files to an empty draft before
-publication. Each archive includes the two CLIs, license, completion scripts,
+commit before tagging. The read-only build uploads five CLI ZIP/JSON pairs and
+four desktop ZIPs. The attestation job signs all fourteen archives/metadata files
+and `SHA256SUMS` (fifteen release files total). Download the `release-assets`
+artifact, verify it, and attach all fifteen files to an empty draft before
+publication. Each CLI archive includes the two CLIs, license, completion scripts,
 manpage, schemas, a CycloneDX lockfile inventory and internal SHA256SUMS.

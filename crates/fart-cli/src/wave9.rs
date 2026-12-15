@@ -8,6 +8,7 @@ use fart_services::lab10::{
     DepthView, RiemannFlux, field_3d_json, field_abi_contract_json, field_benchmark_json,
     field_mpi_json, generate_config_asset, quadrature_certificate_json, render_depth_view,
     run_doctor_json, surrogate_card_json, surrogate_predict_json, verify_tuf_update_bundle,
+    verify_tuf_update_bundle_reader,
 };
 
 use crate::{diagnostic, help, output};
@@ -272,11 +273,16 @@ pub(super) fn run_doctor_cmd(
             "usage: fart doctor [--view explorer|lab|research]\n",
         );
     }
-    output(
-        format!("{}\n", run_doctor_json()).as_bytes(),
-        stdout,
-        stderr,
-    )
+    let doc = run_doctor_json();
+    let code = output(format!("{doc}\n").as_bytes(), stdout, stderr);
+    if code != 0 {
+        return code;
+    }
+    if doc.contains("\"healthy\":true") {
+        0
+    } else {
+        1
+    }
 }
 
 pub(super) fn run_config_cmd(
@@ -305,36 +311,44 @@ pub(super) fn run_config_cmd(
 }
 
 // Release sequence is independent of the pre-release spelling. Increment with
-// each distribution and use the same value in the release manifest.
-const RELEASE_SEQUENCE: u64 = 7;
+// each distribution and match [workspace.metadata.release].sequence in Cargo.toml.
+const RELEASE_SEQUENCE: u64 = 8;
+// Minimum plausible UTC epoch (2025-12-01T00:00:00Z) to reject severe clock rollback.
+const BUILD_EPOCH_FLOOR: u64 = 1_764_547_200;
+
+fn open_bounded_regular_file(path: &OsString, limit: u64) -> Result<std::fs::File, String> {
+    let file = crate::open_regular_nonblock(path.as_os_str())
+        .map_err(|_| "cannot open regular update file".to_owned())?;
+    let meta = file
+        .metadata()
+        .map_err(|_| "cannot inspect update file metadata".to_owned())?;
+    if meta.len() == 0 || meta.len() > limit {
+        return Err("empty or oversized update file".to_owned());
+    }
+    Ok(file)
+}
 
 fn verify_download(meta: &OsString, archive: &OsString) -> Result<String, String> {
     use std::io::Read as _;
-    let read = |path: &OsString, limit: u64| {
-        let file = std::fs::File::open(path).map_err(|_| "cannot open update file")?;
-        if !file
-            .metadata()
-            .is_ok_and(|m| m.is_file() && m.len() <= limit)
-        {
-            return Err("expected a bounded regular update file");
-        }
-        let mut bytes = Vec::new();
-        file.take(limit + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| "cannot read update file")?;
-        if bytes.is_empty() || bytes.len() as u64 > limit {
-            return Err("empty or oversized update file");
-        }
-        Ok(bytes)
-    };
-    let metadata = read(meta, 65_536)?;
+    let mut meta_file = open_bounded_regular_file(meta, 65_536)?;
+    let mut metadata = Vec::new();
+    (&mut meta_file)
+        .take(65_537)
+        .read_to_end(&mut metadata)
+        .map_err(|_| "cannot read update metadata file".to_owned())?;
+    if metadata.is_empty() || metadata.len() > 65_536 {
+        return Err("empty or oversized update metadata file".to_owned());
+    }
     let text = std::str::from_utf8(&metadata).map_err(|_| "invalid metadata encoding")?;
-    let bytes = read(archive, 128 * 1024 * 1024)?;
+    let archive_file = open_bounded_regular_file(archive, 128 * 1024 * 1024)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| "invalid system clock")?
         .as_secs();
-    verify_tuf_update_bundle(text, &bytes, RELEASE_SEQUENCE, now)
+    if now < BUILD_EPOCH_FLOOR {
+        return Err("system clock predates build epoch floor".to_owned());
+    }
+    verify_tuf_update_bundle_reader(text, archive_file, 128 * 1024 * 1024, RELEASE_SEQUENCE, now)
 }
 
 pub(super) fn run_update_cmd(
@@ -359,48 +373,77 @@ pub(super) fn run_update_cmd(
         Some("verify") => {
             // Self-contained TUF structural verification probe with inline JSON, file path, or built-in self-check.
             let payload = b"fart-release-self-check";
-            // Exact SHA-256 of b"fart-release-self-check".
-            let meta = r#"{"root":{"version":1},"timestamp":{"expires_tick":100},"snapshot":{"version":1},"targets":{"version":1,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa"}}"#;
-            let res = if args.len() == 5 && args[1] == "--meta" && args[3] == "--artifact" {
-                verify_download(&args[2], &args[4])
-            } else if args.len() == 1 {
-                verify_tuf_update_bundle(meta, payload, 1, 50)
-            } else if args.len() == 3 && args[1] == "--meta" {
-                let raw = args[2].to_str().unwrap_or("");
-                if raw.trim_start().starts_with('{') {
-                    verify_tuf_update_bundle(raw, payload, 1, 50)
-                } else {
-                    match std::fs::File::open(&args[2]) {
-                        Ok(f) => {
-                            use std::io::Read as _;
-                            let mut buf = Vec::new();
-                            if f.take(65_537).read_to_end(&mut buf).is_err() {
-                                Err("could not read TUF metadata file".to_owned())
-                            } else if buf.len() > 65_536 {
-                                Err("TUF metadata exceeds 64 KiB limit".to_owned())
-                            } else {
-                                match std::str::from_utf8(&buf) {
-                                    Ok(text) => verify_tuf_update_bundle(text, payload, 1, 50),
-                                    Err(_) => {
-                                        Err("TUF metadata file must be valid UTF-8".to_owned())
+            // Exact SHA-256 chain for b"fart-release-self-check":
+            // targets = {"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}
+            // snapshot = {"targets_sha256":sha256(targets),"version":1}
+            let targets_canon = r#"{"expires_tick":100,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}"#;
+            let targets_sha = fart_services::agent_play::sha256_hex(targets_canon.as_bytes());
+            let snapshot_canon =
+                format!(r#"{{"expires_tick":100,"targets_sha256":"{targets_sha}","version":1}}"#);
+            let snapshot_sha = fart_services::agent_play::sha256_hex(snapshot_canon.as_bytes());
+            let meta = format!(
+                r#"{{"root":{{"expires_tick":100,"version":1}},"timestamp":{{"expires_tick":100,"snapshot_sha256":"{snapshot_sha}","version":1}},"snapshot":{snapshot_canon},"targets":{targets_canon}}}"#
+            );
+            let mut meta_arg: Option<&OsString> = None;
+            let mut artifact_arg: Option<&OsString> = None;
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].to_str() {
+                    Some("--meta") if i + 1 < args.len() && meta_arg.is_none() => {
+                        meta_arg = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    Some("--artifact") if i + 1 < args.len() && artifact_arg.is_none() => {
+                        artifact_arg = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "usage: fart update verify [--meta <tuf.json|json>] [--artifact <archive>]\n",
+                        );
+                    }
+                }
+            }
+            let res = match (meta_arg, artifact_arg) {
+                (None, None) => verify_tuf_update_bundle(&meta, payload, 1, 50),
+                (Some(m), Some(a)) => verify_download(m, a),
+                (Some(m), None) => {
+                    let raw = m.to_str().unwrap_or("");
+                    if raw.trim_start().starts_with('{') {
+                        verify_tuf_update_bundle(raw, payload, 1, 50)
+                    } else {
+                        use std::io::Read as _;
+                        match open_bounded_regular_file(m, 65_536) {
+                            Ok(mut f) => {
+                                let mut buf = Vec::new();
+                                if (&mut f).take(65_537).read_to_end(&mut buf).is_err() {
+                                    Err("could not read TUF metadata file".to_owned())
+                                } else if buf.len() > 65_536 {
+                                    Err("TUF metadata exceeds 64 KiB limit".to_owned())
+                                } else {
+                                    match std::str::from_utf8(&buf) {
+                                        Ok(text) => verify_tuf_update_bundle(text, payload, 1, 50),
+                                        Err(_) => {
+                                            Err("TUF metadata file must be valid UTF-8".to_owned())
+                                        }
                                     }
                                 }
                             }
+                            Err(e) => Err(e),
                         }
-                        Err(_) => verify_tuf_update_bundle(raw, payload, 1, 50),
                     }
                 }
-            } else {
-                return diagnostic(
-                    stderr,
-                    "usage: fart update verify [--meta <tuf.json|json>]\n",
-                );
+                (None, Some(_)) => Err("--artifact requires --meta <tuf.json>".to_owned()),
             };
             match res {
                 Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
                 Err(e) => diagnostic(stderr, &format!("update verify failed: {e}\n")),
             }
         }
-        _ => diagnostic(stderr, "usage: fart update <check|verify [--meta json]>\n"),
+        _ => diagnostic(
+            stderr,
+            "usage: fart update <check|verify [--meta <tuf.json|json>] [--artifact <archive>]>\n",
+        ),
     }
 }

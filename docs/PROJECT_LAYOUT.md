@@ -13,18 +13,18 @@ Neither ecosystem prescribes a maximum number of root files.
 | `internal/cli/` | Go command routing, options, presentation, and CLI tests |
 | `internal/` | Private Go domains, numerical oracles, document adapters, evidence, and repository checks |
 | `crates/fart-domain/` | Validated Rust quantities, blowdown/restriction configs, and inputs |
-| `crates/fart-core/` | Pure Rust numerical solvers, acoustics, FV field solvers, surrogate, and PRNG |
-| `crates/fart-services/` | Bounded services, `.fart` archives, worlds, artifacts, MCP/A2A, and play sessions |
-| `crates/fart-tui/` | 2.0 `htop`-style Terminal Lab cell renderer, layouts, and screen-reader output |
+| `crates/fart-core/` | Pure Rust numerical solvers, moving-boundary bellows, RK4 acoustics, Parseval/4× true-peak spectrum, four-clock identifiability, FV field solvers, surrogate, and PRNG |
+| `crates/fart-services/` | Bounded services, bench/solve/bellows/spectrum/fit/worksheet DAGs, `.fart` archives, worlds, artifacts, MCP/A2A, and play sessions |
+| `crates/fart-tui/` | 2.0 `htop`-style Terminal Lab cell renderer, live off-grid bench, layouts, and screen-reader output |
 | `crates/fart-gdext/` | 3.0 Native Reference Enclosure bridge and automation frames for Godot 4 |
-| `crates/fart-cli/` | 31 native Rust CLI commands, bounded streams, and Go/Rust parity tests |
+| `crates/fart-cli/` | 31 native Rust CLI commands (including expanded `bench` analysis subcommands), bounded streams, and Go/Rust parity tests |
 | `include/` and `native/` | Clean-room C11 C-ABI field solver reference (`fart_field_cabi_ref.c`) and Godot 4 scene assets |
 | `testdata/` | Shared authored cases, conformance corpora, and fixed expected outputs |
 | `docs/` | Contracts, decisions, scientific references, walkthroughs, and release evidence |
 | `brand/` and `docs/media/` | Reviewed assets and provenance manifests |
 | `skills/` | Portable agent instructions and executable recipes |
 | `tools/` | Thin development commands |
-| `scripts/` | Optional PowerShell argument-forwarding wrappers |
+| `scripts/` | Installers, release/desktop packaging and audit scripts, plus optional PowerShell forwarding wrappers |
 | `.github/` | CI, dependency updates, and repository templates |
 | `.cargo/` | Rust dependency review configuration |
 | `artifacts/` | Ignored local build, coverage, and experimental outputs |

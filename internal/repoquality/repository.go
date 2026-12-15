@@ -46,6 +46,7 @@ func CheckRepository(root string) (CheckResult, error) {
 		{"media", CheckMedia},
 		{"plugin", CheckPlugin},
 		{"assurance", CheckAssurance},
+		{"workflows", CheckWorkflows},
 	}
 	for _, check := range checks {
 		result, err := check.run(root)

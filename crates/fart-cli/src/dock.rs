@@ -12,9 +12,11 @@ pub(super) fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
+    if crate::has_help_flag(args) {
+        return output(help::DOCK.as_bytes(), out, err);
+    }
     let flags: Vec<_> = args.iter().map(|a| a.to_str()).collect();
     let (role, json) = match flags.as_slice() {
-        [Some("--help" | "-h")] => return output(help::DOCK.as_bytes(), out, err),
         [] => (PlayRole::Operator, false),
         [Some("--jsonl")] => (PlayRole::Challenger, true),
         [Some("--spectator")] => (PlayRole::Spectator, true),
@@ -34,12 +36,16 @@ fn session(
 ) -> io::Result<()> {
     let mut dock = Dock::new(role).map_err(io::Error::other)?;
     let mut reader = io::BufReader::new(input);
+    let mut notice: Option<String> = None;
     for _ in 0..32 {
         let obs = dock.observe();
         if json {
             writeln!(out, "{}", obs.json())?;
         } else {
             write!(out, "{}", fart_tui::dock::frame(&obs))?;
+            if let Some(msg) = notice.take() {
+                write!(out, "({msg}) > ")?;
+            }
         }
         out.flush()?;
         if obs.choices.is_empty() {
@@ -50,14 +56,21 @@ fn session(
         if n > 64 {
             return Err(io::Error::other("action exceeds 64 bytes"));
         }
-        if n == 0 || line.trim_ascii() == b"q" {
+        let trimmed = line.trim_ascii();
+        if n == 0 || (!json && trimmed.eq_ignore_ascii_case(b"q")) || (json && trimmed == b"q") {
             return Ok(());
         }
-        if let Err(reason) = dock.choose(std::str::from_utf8(line.trim_ascii()).unwrap_or("")) {
+        let choice_raw = std::str::from_utf8(trimmed).unwrap_or("");
+        let choice = if json {
+            choice_raw.to_owned()
+        } else {
+            choice_raw.to_ascii_lowercase()
+        };
+        if let Err(reason) = dock.choose(&choice) {
             if json {
                 return Err(io::Error::other(reason));
             }
-            writeln!(out, "{reason}")?;
+            notice = Some(reason.to_owned());
         }
     }
     Err(io::Error::other("attempt budget exhausted"))

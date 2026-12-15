@@ -175,7 +175,7 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert!(o_vh.contains("fart version"));
     let (c_v, o_v, _) = run_cli(&["-V"]);
     assert_eq!(c_v, 0);
-    assert!(o_v.contains("0.9.0-rc.7"));
+    assert!(o_v.contains("0.9.0-rc.8"));
 
     // a2a card rejects bogus args and handles --help
     assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
@@ -228,20 +228,53 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     };
     let data = b"local release smoke test";
     let write = |version: u64, expiry: u64| {
+        let targets = serde_json::json!({
+            "expires_tick": expiry,
+            "sha256": "440c00f441aa407ce4f16f6af40a133c62881dc02495ee36a1cbed3c0d44a3b3",
+            "version": version
+        });
+        let targets_canon = serde_json_canonicalizer::to_string(&targets).unwrap();
+        let targets_sha = fart_services::agent_play::sha256_hex(targets_canon.as_bytes());
+        let snapshot = serde_json::json!({
+            "expires_tick": expiry,
+            "targets_sha256": targets_sha,
+            "version": version
+        });
+        let snapshot_canon = serde_json_canonicalizer::to_string(&snapshot).unwrap();
+        let snapshot_sha = fart_services::agent_play::sha256_hex(snapshot_canon.as_bytes());
         let document = serde_json::json!({
-            "root":{"version":1},"timestamp":{"expires_tick":expiry},
-            "snapshot":{"version":version},"targets":{"version":version,"sha256":"440c00f441aa407ce4f16f6af40a133c62881dc02495ee36a1cbed3c0d44a3b3"}
+            "root": {"version": 1, "expires_tick": expiry},
+            "timestamp": {"version": version, "expires_tick": expiry, "snapshot_sha256": snapshot_sha},
+            "snapshot": snapshot,
+            "targets": targets
         });
         std::fs::write(&meta, document.to_string()).unwrap();
     };
     assert_ne!(verify(), 0);
     std::fs::write(&archive, data).unwrap();
-    write(6, 4102444800);
-    assert_ne!(verify(), 0);
-    write(7, 1);
-    assert_ne!(verify(), 0);
     write(7, 4102444800);
+    assert_ne!(verify(), 0);
+    write(8, 1);
+    assert_ne!(verify(), 0);
+    write(8, 4102444800);
     assert_eq!(verify(), 0);
+    // Reversed flag order (--artifact before --meta) also succeeds.
+    assert_eq!(
+        run_cli(&[
+            "update",
+            "verify",
+            "--artifact",
+            archive.to_str().unwrap(),
+            "--meta",
+            meta.to_str().unwrap(),
+        ])
+        .0,
+        0
+    );
+    // Missing metadata file produces open error (not inline JSON fallback).
+    let (cm, _, em) = run_cli(&["update", "verify", "--meta", "nonexistent_tuf_meta.json"]);
+    assert_ne!(cm, 0);
+    assert!(em.contains("cannot open regular update file"));
     std::fs::write(&archive, b"changed").unwrap();
     assert_ne!(verify(), 0);
     std::fs::remove_dir_all(root).unwrap();

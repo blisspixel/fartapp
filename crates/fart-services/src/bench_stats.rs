@@ -6,12 +6,20 @@ use std::io::{BufRead, BufReader, Read};
 const MAX_ROW: u64 = 65536;
 const MAX_BYTES: u64 = 1 << 30;
 
+fn has_unsafe_text_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c as u32,
+            0x200E | 0x200F | 0x061C | 0x202A..=0x202E | 0x2066..=0x2069
+        )
+}
+
 fn field(s: &str) -> Result<&str, &'static str> {
     let raw = s
         .strip_prefix('"')
         .and_then(|x| x.strip_suffix('"'))
         .unwrap_or(s);
-    if raw.contains('"') || raw.chars().any(char::is_control) {
+    if raw.contains('"') || raw.chars().any(has_unsafe_text_char) {
         return Err("expected flat CSV without embedded quotes, commas or control characters");
     }
     Ok(raw)
@@ -20,8 +28,8 @@ fn field(s: &str) -> Result<&str, &'static str> {
 /// Hash exact bytes while computing centered moments in a single pass.
 /// Reject missing and invalid observations rather than silently dropping rows.
 pub fn summarize(reader: &mut dyn Read, column: &str) -> Result<String, String> {
-    if column.trim().is_empty() || column.len() > 256 {
-        return Err("expected a column name of 1..256 bytes".into());
+    if column.trim().is_empty() || column.len() > 256 || column.chars().any(has_unsafe_text_char) {
+        return Err("expected a safe column name of 1..256 bytes".into());
     }
     let mut buf = BufReader::new(reader);
     let mut hash = Sha256::new();

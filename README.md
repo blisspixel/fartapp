@@ -7,19 +7,19 @@ Design a puff, hear it, then try to keep a seed courier in orbit around a very s
 
 ## Install
 
-The [rc.7 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.7) includes the desktop app, terminal lab and both command-line tools.
+The [rc.8 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.8) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.8/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.8/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).
@@ -41,11 +41,17 @@ Open **F.A.R.T. Lab** in your Mac user Applications folder, run `~/.local/bin/fa
 
 [See the orbital experiment](docs/LAB.md#send-a-parcel)
 
-Prefer the terminal? Run `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record and sound.
+Prefer the terminal? Run `fart tui --live` (presets `1`–`5` plus live off-grid `set V A Cd Pa`), `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record, RK4 valve energy ledger, aeroacoustic decomposition, and 4× BS.1770-5 intersample true-peak-checked WAV.
 
-Want to work backward? [Solve for the opening](docs/research/NUMERICAL_METHODS.md) with `fart bench solve 150mL auto 0.8 930Pa 79ms`.
-You can also [analyze a local CSV](docs/research/DATA.md) with `fart bench stats gauge_pa < vent.csv`.
+Want research-grade analysis?
 
-The desktop includes 784 bench settings and 972 valve designs. The sound is synthesized and the moon is fictional. There is no biological calibration.
+- **Inverse solve with uncertainty:** [Solve for the opening](docs/research/NUMERICAL_METHODS.md) with `fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms`.
+- **Moving-boundary thermodynamics:** Simulate `p dV` compression/expansion and compliant outlets with `fart bench bellows 200 100 0.08 1.0 0.8 930 --closure isothermal --trajectory cosine --verify`.
+- **Parseval-verified spectrum:** Run `fart bench spectrum 100 1 0.8 930` (or `--wav puff.wav`) for exact Bluestein/radix-2 PSD and 4× intersample true-peak metering.
+- **Identifiability & GUM uncertainty:** Run `fart bench fit < observations.json` for Cholesky whitening, Householder QR, Jacobi SVD null-space detection, and JCGM 100:2008 error propagation.
+- **Reproducible scientific worksheets:** Run `fart bench worksheet < notebook.json` (or MCP `bench_worksheet`) to evaluate declarative DAG notebooks with automated assertions and RFC 8785 SHA-256 receipts.
+- **Local CSV statistics:** [Analyze a local CSV](docs/research/DATA.md) with `fart bench stats gauge_pa < vent.csv`.
+
+The desktop includes 784 bench settings, 972 valve designs, and a **Settings** menu for theme, humor captions, perceptually uniform colormaps (Cividis, Viridis, Magma), and reduced motion. The sound is synthesized and the moon is fictional. There is no biological calibration.
 
 [Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Agent tools](docs/AGENT_INTEGRATION.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

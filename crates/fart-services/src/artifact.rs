@@ -679,6 +679,7 @@ pub fn privacy_lint(text: &str) -> bool {
         "/tmp/",
         "/var/",
         "/etc/",
+        "\\\\",
         "file://",
         "bearer ",
         "basic ",
@@ -686,6 +687,10 @@ pub fn privacy_lint(text: &str) -> bool {
         "@outlook.",
         "@proton.",
         "ghp_",
+        "gho_",
+        "ghs_",
+        "ghu_",
+        "ghr_",
         "github_pat_",
         "-----begin ",
     ];
@@ -703,8 +708,8 @@ pub fn privacy_lint(text: &str) -> bool {
             return false;
         }
     }
-    // Token-bounded checks for AWS `AKIA...` and `sk-...` API keys (won't match `task-1`).
-    for (pat, min_tail) in [("akia", 8usize), ("sk-", 12usize)] {
+    // Token-bounded checks for AWS `AKIA...`/`ASIA...` and `sk-...` API keys (won't match `task-1`).
+    for (pat, min_tail) in [("akia", 8usize), ("asia", 8usize), ("sk-", 12usize)] {
         let mut start = 0;
         while let Some(pos) = lower[start..].find(pat) {
             let abs = start + pos;
@@ -842,6 +847,33 @@ pub fn write_artifact_atomic(dest: &Path, bytes: &[u8], force: bool) -> Result<(
         f.sync_all().map_err(|e| e.to_string())?;
         drop(f);
         if force {
+            #[cfg(windows)]
+            {
+                let mut last_err = None;
+                for attempt in 0..16u64 {
+                    match fs::rename(&tmp, dest) {
+                        Ok(()) => {
+                            last_err = None;
+                            break;
+                        }
+                        Err(e)
+                            if (e.kind() == std::io::ErrorKind::PermissionDenied
+                                || matches!(e.raw_os_error(), Some(5 | 32 | 33)))
+                                && attempt < 15 =>
+                        {
+                            last_err = Some(e);
+                            std::thread::sleep(std::time::Duration::from_millis(
+                                15 * (attempt + 1),
+                            ));
+                        }
+                        Err(e) => return Err(e.to_string()),
+                    }
+                }
+                if let Some(e) = last_err {
+                    return Err(e.to_string());
+                }
+            }
+            #[cfg(not(windows))]
             fs::rename(&tmp, dest).map_err(|e| e.to_string())?;
             created = false;
         } else {

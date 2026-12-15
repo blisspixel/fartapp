@@ -8,19 +8,20 @@ matched-baseline evaluation methodology for F.A.R.T. Lab.
 
 - **MCP (`2026-07-28` stdio JSON-RPC):** Exposed via `fart mcp describe` and
   `fart mcp stdio` (`crates/fart-services/src/agent_play.rs`). Supports
-  `initialize`, `tools/list`, and `tools/call` over bounded line-delimited
-  stdin/stdout with zero ambient network listening.
+  `initialize`, `ping`, `tools/list`, `tools/call` (including read-only
+  `valve_design` and `bench_worksheet`), `resources/list`, and `resources/read`
+  over bounded line-delimited stdin/stdout with zero ambient network listening.
 - **A2A (`1.0` Agent Card, Tasks, and Spectator):** Exposed via `fart a2a card`
   and `fart a2a task`. Implements `tasks/send`, `tasks/sendSubscribe`,
   `tasks/cancel`, and read-only `spectator` views.
-- **Wire schema:** Ratified in `testdata/schemas/agent-mcp-a2a.v1.schema.json`
-  and indexed as RFC-008 in [RFC_INDEX.md](RFC_INDEX.md).
+- **Wire schema:** Ratified in [play-session.v1.schema.json](../testdata/schemas/play-session.v1.schema.json)
+  and indexed as RFC-003 in [RFC_INDEX.md](RFC_INDEX.md).
 
 ## 2. Security threat model
 
 | Threat | Mitigation | Verification |
 | --- | --- | --- |
-| Ground-truth leakage to challenger or spectator | `ChallengeSpec::hidden_target_overpressure_pa` is private; `get_masked_delta` whitelists public fields only and strips unknown field masks | `crates/fart-services/tests/wave7_audio_agents.rs`, `wave13_assurance.rs` |
+| Ground-truth leakage to challenger or spectator | `ChallengeSpec::hidden_target_overpressure_pa` is private; `get_masked_delta` whitelists public fields only and strips unknown field masks | `crates/fart-services/tests/wave7_services.rs`, `wave13_assurance.rs` |
 | Unauthorized mutation by spectator or expired agent | Role-bound `PlayHandle` tokens check logical `expires_at_tick` and reject `PlayRole::Spectator` on every write or evaluation call | `GeneralizedPlayService::verify_handle` |
 | Replay / double-spend of challenge attempts | Strict `idempotency_key` deduplication returns cached receipts without duplicating state transitions | `GeneralizedPlayService::commit_overpressure` |
 | Unbounded payload or archive exhaustion | Fixed byte ceilings (64 KiB per command/MCP line, 1 MiB session/MCP stream, 8 MiB play transcript, 16 MiB `.fart` archive) enforced before parsing; hostile archive fuzz tests | `crates/fart-services/tests/wave13_assurance.rs` |

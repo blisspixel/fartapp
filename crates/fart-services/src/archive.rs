@@ -345,10 +345,20 @@ impl FartArchive {
                 .and_then(Value::as_str)
                 .ok_or(ArchiveError::InvalidSchema("missing_recording_policy"))?,
         )?;
+        let valid_lineage_text = |s: &str| {
+            s.len() <= 128
+                && !s.chars().any(|c| {
+                    c.is_control()
+                        || matches!(
+                            c as u32,
+                            0x200E | 0x200F | 0x061C | 0x202A..=0x202E | 0x2066..=0x2069
+                        )
+                })
+        };
         let actor_role = root
             .get("actor_role")
             .and_then(Value::as_str)
-            .filter(|s| !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control))
+            .filter(|s| !s.is_empty() && s.len() <= 64 && valid_lineage_text(s))
             .ok_or(ArchiveError::InvalidSchema("missing_actor_role"))?
             .to_owned();
         let privacy_safe = root
@@ -372,16 +382,6 @@ impl FartArchive {
                 return Err(ArchiveError::InvalidSchema("unknown_lineage_field"));
             }
         }
-        let valid_lineage_text = |s: &str| {
-            s.len() <= 128
-                && !s.chars().any(|c| {
-                    c.is_control()
-                        || matches!(
-                            c as u32,
-                            0x200E | 0x200F | 0x061C | 0x202A..=0x202E | 0x2066..=0x2069
-                        )
-                })
-        };
         let opt_str = |k: &str| match lin_obj.get(k) {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) if valid_lineage_text(s) => Ok(Some(s.clone())),
@@ -621,6 +621,36 @@ impl FartArchive {
                 return Err(ArchiveError::Cancelled);
             }
             if force {
+                #[cfg(windows)]
+                {
+                    let mut last_err = None;
+                    for attempt in 0..16u64 {
+                        match fs::rename(&temp_path, destination) {
+                            Ok(()) => {
+                                last_err = None;
+                                break;
+                            }
+                            Err(e)
+                                if (e.kind() == std::io::ErrorKind::PermissionDenied
+                                    || matches!(e.raw_os_error(), Some(5 | 32 | 33)))
+                                    && attempt < 15 =>
+                            {
+                                last_err = Some(e);
+                                std::thread::sleep(std::time::Duration::from_millis(
+                                    15 * (attempt + 1),
+                                ));
+                            }
+                            Err(e) => {
+                                last_err = Some(e);
+                                break;
+                            }
+                        }
+                    }
+                    if let Some(e) = last_err {
+                        return Err(ArchiveError::Io(e.to_string()));
+                    }
+                }
+                #[cfg(not(windows))]
                 fs::rename(&temp_path, destination).map_err(|e| ArchiveError::Io(e.to_string()))?;
                 created = false;
             } else {
@@ -736,9 +766,112 @@ pub fn capture_walk_report_archive(
     )
 }
 
+fn decode_strict_base64(input: &str) -> Result<Vec<u8>, ArchiveError> {
+    if !input.len().is_multiple_of(4) || input.is_empty() {
+        return Err(ArchiveError::InvalidSchema("invalid_legacy_base64"));
+    }
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity((bytes.len() / 4) * 3);
+    for (idx, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
+        let is_last = idx + 1 == bytes.len() / 4;
+        let a = val(chunk[0]).ok_or(ArchiveError::InvalidSchema("invalid_legacy_base64"))?;
+        let b = val(chunk[1]).ok_or(ArchiveError::InvalidSchema("invalid_legacy_base64"))?;
+        match (chunk[2], chunk[3]) {
+            (b'=', b'=') if is_last => {
+                if (b & 0x0f) != 0 {
+                    return Err(ArchiveError::InvalidSchema("noncanonical_legacy_base64"));
+                }
+                out.push((a << 2) | (b >> 4));
+            }
+            (c_byte, b'=') if is_last => {
+                let c = val(c_byte).ok_or(ArchiveError::InvalidSchema("invalid_legacy_base64"))?;
+                if (c & 0x03) != 0 {
+                    return Err(ArchiveError::InvalidSchema("noncanonical_legacy_base64"));
+                }
+                out.push((a << 2) | (b >> 4));
+                out.push((b << 4) | (c >> 2));
+            }
+            (c_byte, d_byte) => {
+                let c = val(c_byte).ok_or(ArchiveError::InvalidSchema("invalid_legacy_base64"))?;
+                let d = val(d_byte).ok_or(ArchiveError::InvalidSchema("invalid_legacy_base64"))?;
+                out.push((a << 2) | (b >> 4));
+                out.push((b << 4) | (c >> 2));
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn verify_legacy_envelope_member(
+    member: &Value,
+    max_decoded_bytes: usize,
+    limits: Limits,
+) -> Result<(Value, String), ArchiveError> {
+    let obj = member
+        .as_object()
+        .ok_or(ArchiveError::InvalidSchema("invalid_legacy_member"))?;
+    for k in obj.keys() {
+        if !matches!(k.as_str(), "byte_length" | "sha256" | "base64") {
+            return Err(ArchiveError::InvalidSchema("unknown_legacy_member_field"));
+        }
+    }
+    let byte_len =
+        obj.get("byte_length")
+            .and_then(Value::as_u64)
+            .filter(|&n| n >= 2 && (n as usize) <= max_decoded_bytes)
+            .ok_or(ArchiveError::InvalidSchema("invalid_legacy_byte_length"))? as usize;
+    let expected_sha = obj
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|s| {
+            s.len() == 64
+                && s.bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+        .ok_or(ArchiveError::InvalidSchema("invalid_legacy_sha256"))?;
+    let encoded = obj
+        .get("base64")
+        .and_then(Value::as_str)
+        .filter(|s| s.len() <= max_decoded_bytes.div_ceil(3) * 4)
+        .ok_or(ArchiveError::InvalidSchema("missing_legacy_base64"))?;
+    let decoded = decode_strict_base64(encoded)?;
+    if decoded.len() != byte_len {
+        return Err(ArchiveError::InvalidSchema("legacy_byte_length_mismatch"));
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(&decoded);
+    let actual_sha: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if actual_sha != expected_sha {
+        return Err(ArchiveError::HashMismatch("legacy_member".to_owned()));
+    }
+    let parsed =
+        document(&decoded, limits).map_err(|d| ArchiveError::InvalidSyntax(d.reason_code))?;
+    if !parsed.is_object() {
+        return Err(ArchiveError::InvalidSchema("legacy_member_not_object"));
+    }
+    Ok((parsed, actual_sha))
+}
+
 /// Migrate a legacy experimental Go `.fartevidence` (`fart.walk-evidence/v0alpha1`)
 /// JSON carrier into a certified `fart.archive/v1` archive without upgrading its
 /// empirical or solution-verification claims.
+/// Strictly verifies envelope fields, canonical RFC 4648 base64, exact byte
+/// lengths, SHA-256 digests, and embedded JSON validity.
 pub fn migrate_legacy_evidence(bytes: &[u8]) -> Result<FartArchive, ArchiveError> {
     if bytes.len() > MAX_ARCHIVE_BYTES {
         return Err(ArchiveError::TooLarge);
@@ -753,34 +886,33 @@ pub fn migrate_legacy_evidence(bytes: &[u8]) -> Result<FartArchive, ArchiveError
         .as_object()
         .ok_or(ArchiveError::InvalidSchema("root_not_object"))?;
     for k in root.keys() {
-        if !matches!(
-            k.as_str(),
-            "schema" | "request" | "report" | "notes" | "witness" | "case" | "evidence_limits"
-        ) {
+        if !matches!(k.as_str(), "schema" | "request" | "report") {
             return Err(ArchiveError::InvalidSchema("unknown_legacy_evidence_field"));
         }
     }
     if root.get("schema").and_then(Value::as_str) != Some(LEGACY_EVIDENCE_SCHEMA) {
         return Err(ArchiveError::InvalidSchema("not_legacy_walk_evidence"));
     }
-    let request = root
+    let request_env = root
         .get("request")
-        .filter(|v| v.is_object())
-        .cloned()
         .ok_or(ArchiveError::InvalidSchema("missing_legacy_request"))?;
-    let report = root
+    let report_env = root
         .get("report")
-        .filter(|v| v.is_object())
-        .cloned()
         .ok_or(ArchiveError::InvalidSchema("missing_legacy_report"))?;
+    let (decoded_request, req_sha) = verify_legacy_envelope_member(request_env, 65_536, limits)?;
+    let (decoded_report, rep_sha) =
+        verify_legacy_envelope_member(report_env, MAX_ARCHIVE_BYTES, limits)?;
     let mut members = BTreeMap::new();
-    members.insert("legacy_request".to_owned(), request);
-    members.insert("legacy_report".to_owned(), report);
+    members.insert("legacy_request".to_owned(), decoded_request);
+    members.insert("legacy_report".to_owned(), decoded_report);
     members.insert(
         "migration_note".to_owned(),
         json!({
             "source_schema": LEGACY_EVIDENCE_SCHEMA,
             "target_schema": ARCHIVE_SCHEMA,
+            "request_sha256": req_sha,
+            "report_sha256": rep_sha,
+            "envelope_verified": true,
             "claims_upgraded": false
         }),
     );

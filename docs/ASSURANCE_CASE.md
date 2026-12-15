@@ -11,7 +11,7 @@ Rust workspace).
 | Contract / Requirement | Canonical Specification | Executable Enforcement |
 | --- | --- | --- |
 | Core simulation equations and conservation ledgers | [SIMULATION.md](SIMULATION.md), [BLOWDOWN_REFERENCE.md](BLOWDOWN_REFERENCE.md) | `internal/idealmixturereservoir`, `internal/restrictionflow`, `internal/coupledblowdown`, `crates/fart-core` |
-| Ratified wire contracts (RFC-001 through RFC-009) | [RFC_INDEX.md](RFC_INDEX.md) | `testdata/schemas/*.schema.json`, `internal/scenarioprobe/ratification_test.go`, `crates/fart-services/tests/wave12_ratification.rs` |
+| Ratified wire contracts (RFC-001 through RFC-010) | [RFC_INDEX.md](RFC_INDEX.md) | `testdata/schemas/*.schema.json`, `internal/scenarioprobe/ratification_test.go`, `crates/fart-services/tests/wave12_ratification.rs`, `crates/fart-cli/tests/wave4_science.rs` |
 | Bounded universality and negative-space refusal | [UNIVERSALITY.md](UNIVERSALITY.md) | `testdata/scenarios/*.json`, `fart capability inspect`, `crates/fart-services/tests/wave13_assurance.rs` |
 | Record identity vs context-occurrence separation | [RECORD_IDENTITY.md](RECORD_IDENTITY.md) | `crates/fart-services/src/archive.rs`, `crates/fart-services/src/worlds.rs` |
 | Cross-language Go/Rust parity (8-ULP randomized + corpora) | [RUST_CORE.md](RUST_CORE.md), [VERIFICATION.md](VERIFICATION.md) | `crates/fart-cli/tests/parity.rs` (`FARTAPP_GO_ORACLE` on Linux, macOS, Windows) |
@@ -21,24 +21,27 @@ Rust workspace).
 
 ## 2. Invariant registry binding
 
-Every machine-verifiable invariant in `internal/assurance/` and `crates/fart-core`
-is bound to an executable gate:
+Every machine-verifiable invariant in `internal/assurance/registry.json`
+([INVARIANTS.md](INVARIANTS.md)) and `crates/fart-core` is bound to an executable gate:
 
-1. **Mass and energy conservation (`INV-CONS-01`):** Closed thermodynamic and
-   finite-volume ledgers across reservoir, restriction, blowdown, 1D/axisymmetric
-   Euler, and 3D reflective-enclosure Euler solvers.
-2. **Positivity and admissibility (`INV-POS-01`):** Positive density, temperature,
-   and pressure enforced on all continuum states; non-positive or non-finite inputs
-   yield typed refusals without silent clamping.
-3. **No implicit cross-law bridging (`INV-UNIV-01`):** `ContinuousPressureWave`,
-   `DiscreteFieldState`, and `conformance.no-occurrence` refuse fabricated Earth
-   anatomy, air composition, acoustic rooms, or social fields.
-4. **Presentation/physics isolation (`INV-ISO-01`):** `HumorCue`, locale
-   transcreation, TUI color/ASCII/screen-reader modes, and Godot staging never
-   mutate authoritative physics or audio digests.
-5. **Memory safety (`INV-SAFE-01`):** `#![forbid(unsafe_code)]` across all six
-   Rust workspace crates (`fart-domain`, `fart-core`, `fart-services`, `fart-tui`,
-   `fart-gdext`, `fart-cli`); dependency-free Go standard-library oracle.
+1. **Mass, energy, and impulse conservation (`PHY-001`, `PHY-003`, `PHY-004`, `PHY-005`):**
+   Closed thermodynamic, mechanical valve RK4, moving-boundary `p dV` bellows,
+   and finite-volume ledgers across reservoir, restriction, coupled blowdown,
+   1D/axisymmetric Euler, and 3D reflective-enclosure Euler solvers.
+2. **Positivity, admissibility, and strict input validation (`PHY-002`, `JSON-001`, `CLI-001`–`CLI-005`):**
+   Positive density, temperature, and pressure enforced on all continuum states;
+   non-positive, non-finite, duplicate-key, or unknown inputs yield typed refusals
+   without silent clamping.
+3. **No implicit cross-law bridging (`ONT-001`, `CAP-001`–`CAP-008`, `SCN-001`–`SCN-004`):**
+   `ContinuousPressureWave`, `DiscreteFieldState`, and `conformance.no-occurrence`
+   refuse fabricated Earth anatomy, air composition, acoustic rooms, or social fields.
+4. **Presentation, accessibility, and identity isolation (`OBS-001`, `ACC-001`, `ID-001`–`ID-002`, `DET-001`, `LOC-001`):**
+   `HumorCue`, locale transcreation, TUI color/ASCII/screen-reader modes, and
+   Godot Settings/staging never mutate authoritative physics or audio digests.
+5. **Memory safety and narrow boundaries (`SURF-001`, `ART-001`, `CMP-001`–`CMP-002`):**
+   `#![forbid(unsafe_code)]` across all six Rust workspace crates (`fart-domain`,
+   `fart-core`, `fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`);
+   dependency-free Go standard-library oracle.
 
 ## 3. Dependency inventory and supply-chain discipline
 
@@ -54,9 +57,12 @@ is bound to an executable gate:
 
 ## 4. Hazard, safety, and threat summary
 
-- **Acoustic safety:** Procedural WAV synthesis enforces ITU-T H.872 peak and
-  short-term loudness bounds (`crates/fart-core/src/acoustics.rs`) and writes
-  deterministically offline without requiring audio hardware.
+- **Acoustic digital caps:** Procedural WAV synthesis enforces local digital
+  ceilings (discrete sample peak and 4× polyphase BS.1770-5 Annex 2 intersample
+  true peak `<= -1.0 dBFS`, whole-clip RMS `<= -18.0 dBFS` in
+  `crates/fart-core/src/acoustics.rs`) and writes deterministically offline
+  without requiring audio hardware. Local digital caps do not establish listener
+  SPL, headphone exposure, or ITU-T H.872 personal audio compliance.
 - **File safety:** All CLI export paths use atomic no-clobber creation unless
   explicitly overridden with `--force`, and archive readers enforce size,
   duplicate-key, and path-traversal limits (`crates/fart-services/tests/wave13_assurance.rs`).

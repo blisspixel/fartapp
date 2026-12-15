@@ -53,11 +53,15 @@ fn run_capture(
             return output(help::ARCHIVE.as_bytes(), stdout, stderr);
         } else if a == "--output" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
                 return diagnostic(stderr, "--output requires a file path\n");
             };
-            if p.to_str().is_some_and(|s| s.starts_with('-')) {
-                return diagnostic(stderr, "--output requires a file path\n");
+            if dest.is_some() {
+                return diagnostic(stderr, "duplicate --output option\n");
             }
             dest = Some(p);
         } else if a == "--policy" {
@@ -119,15 +123,14 @@ fn run_read_op(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.len() != 1 || matches!(args[0].to_str(), Some("-h" | "--help")) {
-        return if args.len() == 1 {
-            output(help::ARCHIVE.as_bytes(), stdout, stderr)
-        } else {
-            diagnostic(
-                stderr,
-                "usage: fart archive <inspect|verify|replay> <file.fart|->\n",
-            )
-        };
+    if crate::has_help_flag(args) {
+        return output(help::ARCHIVE.as_bytes(), stdout, stderr);
+    }
+    if args.len() != 1 {
+        return diagnostic(
+            stderr,
+            "usage: fart archive <inspect|verify|replay> <file.fart|->\n",
+        );
     }
     let bytes = match read_bounded_bytes(args[0].as_os_str(), stdin, MAX_ARCHIVE_BYTES) {
         Ok(b) => b,
@@ -147,6 +150,40 @@ fn run_read_op(
     )
 }
 
+fn parse_io_flags<'a>(
+    args: &'a [OsString],
+) -> Result<(&'a OsString, &'a OsString, bool), &'static str> {
+    let mut input: Option<&'a OsString> = None;
+    let mut out: Option<&'a OsString> = None;
+    let mut force = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].to_str() {
+            Some("--output") => {
+                i += 1;
+                let Some(path) = args
+                    .get(i)
+                    .filter(|p| crate::is_valid_output_path(p.as_os_str()))
+                else {
+                    return Err("invalid_output");
+                };
+                if out.is_some() {
+                    return Err("duplicate_output");
+                }
+                out = Some(path);
+            }
+            Some("--force") => force = true,
+            _ if input.is_none() => input = Some(&args[i]),
+            _ => return Err("unexpected_arg"),
+        }
+        i += 1;
+    }
+    match (input, out) {
+        (Some(inp), Some(dest)) => Ok((inp, dest, force)),
+        _ => Err("missing_args"),
+    }
+}
+
 fn run_migrate(
     args: &[OsString],
     stdin: &mut dyn Read,
@@ -156,14 +193,13 @@ fn run_migrate(
     if crate::has_help_flag(args) {
         return output(help::ARCHIVE.as_bytes(), stdout, stderr);
     }
-    if args.len() != 3 || args[1] != "--output" || !crate::is_valid_output_path(args[2].as_os_str())
-    {
+    let Ok((src, dest, force)) = parse_io_flags(args) else {
         return diagnostic(
             stderr,
-            "usage: fart archive migrate <legacy.fartevidence|-> --output <out.fart>\n",
+            "usage: fart archive migrate <legacy.fartevidence|-> --output <out.fart> [--force]\n",
         );
-    }
-    let bytes = match read_bounded_bytes(args[0].as_os_str(), stdin, MAX_ARCHIVE_BYTES) {
+    };
+    let bytes = match read_bounded_bytes(src.as_os_str(), stdin, MAX_ARCHIVE_BYTES) {
         Ok(b) => b,
         Err(_) => return diagnostic(stderr, "archive migrate could not read source\n"),
     };
@@ -171,7 +207,7 @@ fn run_migrate(
         Ok(a) => a,
         Err(e) => return diagnostic(stderr, &format!("archive migrate failed: {e}\n")),
     };
-    if let Err(e) = migrated.write_atomic(Path::new(&args[2]), false, || false) {
+    if let Err(e) = migrated.write_atomic(Path::new(dest), force, || false) {
         return diagnostic(stderr, &format!("archive migrate write failed: {e}\n"));
     }
     output(
@@ -190,14 +226,13 @@ fn run_export(
     if crate::has_help_flag(args) {
         return output(help::ARCHIVE.as_bytes(), stdout, stderr);
     }
-    if args.len() != 3 || args[1] != "--output" || !crate::is_valid_output_path(args[2].as_os_str())
-    {
+    let Ok((src, dest, force)) = parse_io_flags(args) else {
         return diagnostic(
             stderr,
-            "usage: fart archive export <in.fart|-> --output <privacy-safe.fart>\n",
+            "usage: fart archive export <in.fart|-> --output <privacy-safe.fart> [--force]\n",
         );
-    }
-    let bytes = match read_bounded_bytes(args[0].as_os_str(), stdin, MAX_ARCHIVE_BYTES) {
+    };
+    let bytes = match read_bounded_bytes(src.as_os_str(), stdin, MAX_ARCHIVE_BYTES) {
         Ok(b) => b,
         Err(_) => return diagnostic(stderr, "archive export could not read source\n"),
     };
@@ -209,7 +244,7 @@ fn run_export(
         Ok(a) => a,
         Err(e) => return diagnostic(stderr, &format!("archive export failed: {e}\n")),
     };
-    if let Err(e) = safe.write_atomic(Path::new(&args[2]), false, || false) {
+    if let Err(e) = safe.write_atomic(Path::new(dest), force, || false) {
         return diagnostic(stderr, &format!("archive export write failed: {e}\n"));
     }
     output(

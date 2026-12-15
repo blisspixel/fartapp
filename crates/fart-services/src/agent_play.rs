@@ -78,6 +78,8 @@ pub enum TaskState {
     Completed,
     /// Cooperatively cancelled before completion.
     Cancelled,
+    /// Evaluation failed before completion.
+    Failed,
 }
 
 impl TaskState {
@@ -88,6 +90,7 @@ impl TaskState {
             Self::Working => "working",
             Self::Completed => "completed",
             Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
         }
     }
 }
@@ -205,13 +208,27 @@ pub struct GeneralizedPlayService {
 impl GeneralizedPlayService {
     /// Start a new generalized play session on challenge `challenge_id`.
     pub fn new(session_id: &str, challenge_id: &str) -> Result<Self, String> {
+        if session_id.is_empty()
+            || session_id.len() > 128
+            || !session_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err("invalid session_id: expected 1..=128 ASCII [A-Za-z0-9._-]".to_owned());
+        }
         if !campaign_challenges().iter().any(|c| c.id == challenge_id) {
             return Err(format!(
                 "unknown challenge: {:?}",
                 challenge_id.chars().take(64).collect::<String>()
             ));
         }
-        let session_salt = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let seq = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mix = sha256_hex(format!("{session_id}:{challenge_id}:{seq}:{nanos}").as_bytes());
+        let session_salt = u64::from_str_radix(&mix[..16], 16).unwrap_or(seq);
         Ok(Self {
             session_id: session_id.to_owned(),
             session_salt,
@@ -228,37 +245,70 @@ impl GeneralizedPlayService {
         })
     }
 
-    /// Issue an expiring role-bound `PlayHandle` valid for `ttl_ticks` ticks.
-    pub fn issue_handle(&mut self, role: PlayRole, ttl_ticks: u64) -> PlayHandle {
+    /// Issue an expiring role-bound `PlayHandle` valid for `ttl_ticks` ticks,
+    /// returning `Err("handle_budget_exceeded")` if all 256 active slots are occupied.
+    pub fn try_issue_handle(
+        &mut self,
+        role: PlayRole,
+        ttl_ticks: u64,
+    ) -> Result<PlayHandle, &'static str> {
         self.tick = self.tick.saturating_add(1);
+        self.handles.retain(|_, h| self.tick <= h.expires_at_tick);
+        if self.handles.len() >= MAX_SESSION_ITEMS {
+            return Err("handle_budget_exceeded");
+        }
         let salt = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         let token = format!(
             "ph:{}:{}:{}",
             self.session_id,
             role.as_str(),
             &sha256_hex(
                 format!(
-                    "{}:{}:{}:{}:{}",
+                    "{}:{}:{}:{}:{}:{}",
                     self.session_id,
                     self.session_salt,
                     salt,
+                    nanos,
                     role.as_str(),
                     self.tick
                 )
                 .as_bytes()
-            )[..16]
+            )[..24]
         );
+        let ttl = ttl_ticks.clamp(1, 1_000_000_000);
+        if self.tick == u64::MAX {
+            return Err("session_clock_exhausted");
+        }
         let handle = PlayHandle {
             token: token.clone(),
             role,
-            expires_at_tick: self.tick.saturating_add(ttl_ticks.max(1)),
+            expires_at_tick: self.tick.saturating_add(ttl).min(u64::MAX - 1),
         };
-        // Prune expired handles before enforcing the bounded map cap.
-        self.handles.retain(|_, h| self.tick <= h.expires_at_tick);
-        if self.handles.len() < MAX_SESSION_ITEMS {
-            self.handles.insert(token, handle.clone());
+        self.handles.insert(token, handle.clone());
+        Ok(handle)
+    }
+
+    /// Issue an expiring role-bound `PlayHandle` valid for `ttl_ticks` ticks.
+    /// If the active handle table is full, evicts the soonest-expiring handle
+    /// so the returned token is always registered and valid.
+    pub fn issue_handle(&mut self, role: PlayRole, ttl_ticks: u64) -> PlayHandle {
+        if let Ok(h) = self.try_issue_handle(role, ttl_ticks) {
+            return h;
         }
-        handle
+        if let Some(evict_key) = self
+            .handles
+            .iter()
+            .min_by_key(|(_, h)| h.expires_at_tick)
+            .map(|(k, _)| k.clone())
+        {
+            self.handles.remove(&evict_key);
+        }
+        self.try_issue_handle(role, ttl_ticks)
+            .expect("evicted one handle slot")
     }
 
     /// Advance the deterministic session clock (saturating to prevent expiry wrap-around).
@@ -359,13 +409,35 @@ impl GeneralizedPlayService {
         new_session_id: &str,
     ) -> Result<Self, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if new_session_id.is_empty()
+            || new_session_id.len() > 128
+            || !new_session_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err("invalid_session_id");
+        }
         let cp = self
             .checkpoints
             .get(checkpoint_id)
             .ok_or("unknown_checkpoint")?;
+        let seq = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut h = Sha256::new();
+        h.update(self.session_salt.to_le_bytes());
+        h.update(seq.to_le_bytes());
+        h.update(nanos.to_le_bytes());
+        h.update(new_session_id.as_bytes());
+        let digest = h.finalize();
+        let salt = u64::from_le_bytes([
+            digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+        ]);
         Ok(Self {
             session_id: new_session_id.to_owned(),
-            session_salt: SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed),
+            session_salt: salt,
             tick: self.tick,
             revision: cp.revision,
             eval_attempts: self.eval_attempts,
@@ -474,13 +546,22 @@ impl GeneralizedPlayService {
             .into_iter()
             .find(|c| c.id == self.active_challenge)
             .ok_or("unknown_challenge")?;
-
         let mut morph = SourceMorphology::reference_pfft();
         morph.overpressure_pa = self.overpressure_pa;
-        let cfg = morph
-            .to_blowdown_config()
-            .map_err(|_| "blowdown_config_failed")?;
-        let res = simulate_legacy(&cfg).map_err(|_| "blowdown_failed")?;
+        let cfg = match morph.to_blowdown_config() {
+            Ok(c) => c,
+            Err(_) => {
+                self.tasks.insert(task_id.to_owned(), TaskState::Failed);
+                return Err("blowdown_config_failed");
+            }
+        };
+        let res = match simulate_legacy(&cfg) {
+            Ok(r) => r,
+            Err(_) => {
+                self.tasks.insert(task_id.to_owned(), TaskState::Failed);
+                return Err("blowdown_failed");
+            }
+        };
 
         let rel_err = ((self.overpressure_pa - challenge.hidden_target_overpressure_pa)
             / challenge.hidden_target_overpressure_pa)
@@ -520,6 +601,26 @@ impl GeneralizedPlayService {
         self.verify_handle(handle_token, false)?;
         self.tasks.get(task_id).copied().ok_or("unknown_task")
     }
+}
+
+/// Return true iff a parsed JSON-RPC 2.0 MCP request invokes an audio-synthesizing
+/// tool (`valve_design` with `include_audio: true`), immune to JSON Unicode escapes.
+pub fn mcp_requests_audio(raw_line: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<Value>(raw_line) else {
+        return false;
+    };
+    val.get("method").and_then(Value::as_str) == Some("tools/call")
+        && val
+            .get("params")
+            .and_then(|p| p.get("name"))
+            .and_then(Value::as_str)
+            == Some("valve_design")
+        && val
+            .get("params")
+            .and_then(|p| p.get("arguments"))
+            .and_then(|a| a.get("include_audio"))
+            .and_then(Value::as_bool)
+            == Some(true)
 }
 
 /// Handle a single MCP `2026-07-28` JSON-RPC 2.0 request over stdio cleanly
@@ -610,10 +711,11 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
         }
     };
 
-    if method == "notifications/initialized" && !obj.contains_key("id") {
+    // Per JSON-RPC 2.0 §4.1, notifications (messages without "id") must not receive a response.
+    if !obj.contains_key("id") {
         return String::new();
     }
-    let result: Result<Value, (i32, &str)> = match method {
+    let result: Result<Value, (i32, String)> = match method {
         "ping" => Ok(json!({})),
         "initialize" => Ok(json!({
             "protocolVersion": MCP_PROTOCOL_VERSION,
@@ -632,7 +734,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "reference_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
                 {"name": "model_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List versioned physics models without universal score"},
                 {"name": "capability_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"law_context":{"type":"string"}}}, "description": "Inspect capabilities for a declared law context"},
-                {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"}
+                {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"},
+                {"name": "bench_worksheet", "inputSchema":{"type":"object","additionalProperties":false,"required":["worksheet"],"properties":{"worksheet":{"type":"object"}}}, "description": "Evaluate a bounded read-only fart.worksheet/v1 declarative scientific DAG"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -641,6 +744,36 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"uri": "fart://models/registry", "name": "Model Registry", "mimeType": "application/json"}
             ]
         })),
+        "resources/read" => {
+            if params
+                .keys()
+                .any(|k| !matches!(k.as_str(), "uri" | "_meta"))
+            {
+                Err((-32602, "invalid params: unknown field".to_owned()))
+            } else {
+                match params.get("uri").and_then(Value::as_str) {
+                    Some("fart://reference/rp1") => match inspect_reference_pfft_json() {
+                        Ok(v) => Ok(json!({
+                            "contents": [{
+                                "uri": "fart://reference/rp1",
+                                "mimeType": "application/json",
+                                "text": v.to_string()
+                            }]
+                        })),
+                        Err(_) => Err((-32603, "reference inspect failed".to_owned())),
+                    },
+                    Some("fart://models/registry") => Ok(json!({
+                        "contents": [{
+                            "uri": "fart://models/registry",
+                            "mimeType": "application/json",
+                            "text": model_registry_json().to_string()
+                        }]
+                    })),
+                    Some(_) => Err((-32002, "resource not found".to_owned())),
+                    None => Err((-32602, "invalid params: missing string uri".to_owned())),
+                }
+            }
+        }
         "tools/call" => {
             if params
                 .keys()
@@ -674,23 +807,46 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 }
             };
             match name {
-                "valve_design" => crate::designer::inspect(&args)
-                    .map_err(|_| (-32602, "invalid valve design, see tool limits")),
+                "valve_design" => crate::designer::inspect(&args).map_err(|e| {
+                    let bounded: String = e.chars().filter(|c| !c.is_control()).take(128).collect();
+                    (-32602, format!("invalid valve design: {bounded}"))
+                }),
+                "bench_worksheet" => {
+                    if args.keys().any(|k| k != "worksheet") {
+                        Err((-32602, "unknown argument for bench_worksheet".to_owned()))
+                    } else if let Some(sheet) = args.get("worksheet").filter(|v| v.is_object()) {
+                        match crate::worksheet::evaluate_worksheet(&sheet.to_string()) {
+                            Ok(report) => Ok(json!({
+                                "content": [{"type": "text", "text": report}]
+                            })),
+                            Err(e) => {
+                                let bounded: String =
+                                    e.chars().filter(|c| !c.is_control()).take(128).collect();
+                                Err((-32602, format!("invalid worksheet: {bounded}")))
+                            }
+                        }
+                    } else {
+                        Err((
+                            -32602,
+                            "bench_worksheet requires an object 'worksheet' argument".to_owned(),
+                        ))
+                    }
+                }
                 "reference_inspect" => {
                     if !args.is_empty() {
-                        Err((-32602, "unknown tool argument"))
+                        Err((-32602, "unknown tool argument".to_owned()))
                     } else {
                         match inspect_reference_pfft_json() {
                             Ok(v) => Ok(json!({
                                 "content": [{"type": "text", "text": v.to_string()}]
                             })),
-                            Err(_) => Err((-32603, "reference inspect failed")),
+                            Err(_) => Err((-32603, "reference inspect failed".to_owned())),
                         }
                     }
                 }
                 "model_list" => {
                     if !args.is_empty() {
-                        Err((-32602, "unknown tool argument"))
+                        Err((-32602, "unknown tool argument".to_owned()))
                     } else {
                         Ok(json!({
                             "content": [{"type": "text", "text": model_registry_json().to_string()}]
@@ -730,12 +886,12 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         Ok(r) => Ok(json!({
                             "content": [{"type": "text", "text": inspect_capabilities(&r).to_string()}]
                         })),
-                        Err(_) => Err((-32602, "invalid law_context")),
+                        Err(_) => Err((-32602, "invalid law_context".to_owned())),
                     }
                 }
                 "challenge_list" => {
                     if !args.is_empty() {
-                        Err((-32602, "unknown tool argument"))
+                        Err((-32602, "unknown tool argument".to_owned()))
                     } else {
                         let public_list: Vec<Value> = campaign_challenges()
                             .into_iter()
@@ -748,10 +904,10 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         }))
                     }
                 }
-                _ => Err((-32601, "unknown tool")),
+                _ => Err((-32601, "unknown tool".to_owned())),
             }
         }
-        _ => Err((-32601, "method not found")),
+        _ => Err((-32601, "method not found".to_owned())),
     };
 
     match result {
@@ -862,7 +1018,8 @@ pub fn run_a2a_task_json(
     }
 }
 
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+/// Lowercase hex-encoded SHA-256 digest of `bytes`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

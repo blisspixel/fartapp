@@ -20,13 +20,13 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.7`)
+## Current delivery status (`v0.9.0-rc.8`)
 
-The [Designer](docs/DESIGNER.md) adds 972 Rust valve runs, a summit challenge and optional agent-generated sound and movies.
-The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units and checks it against a forward run.
-[CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
-The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets.
-The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, flight, inference, a silent relay and the original five replays. The terminal has Pier 9 and preset comparison. Full interactive bench controls remain a terminal goal.
+The [Designer](docs/DESIGNER.md) adds 972 Rust valve runs, RK4 mechanical energy ledgers, damped coupled modes, aeroacoustic decomposition, a summit challenge and optional agent-generated sound and movies.
+The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units, optional `--uncertainty` feasible intervals, and forward verification.
+Moving-boundary `p dV` bellows (`fart bench bellows`), Parseval-verified Bluestein/radix-2 spectral + 4× BS.1770-5 intersample true-peak analysis (`fart bench spectrum`), four-clock Cholesky/QR/SVD identifiability and GUM uncertainty propagation (`fart bench fit`), declarative reproducible scientific DAG worksheets (`fart bench worksheet`, MCP `bench_worksheet`), and [CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
+The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets plus live off-grid `set V A Cd Pa` evaluations via a cancellable `BenchRequest` contract.
+The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, perceptually uniform Cividis/Viridis/Magma colormaps, Settings drawer (Theme, Humor, Colormap, Reduced Motion), flight, inference, a silent relay, and analytically scaled starting-jet replays.
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
 The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
 
@@ -48,8 +48,8 @@ numerical tooling and scale tests.
 | --- | --- | --- |
 | 1 · Shipped foundations | Rust clock, replay, inverse problem, local CSV statistics and Pier 9 | Reproduce the controlled tie, dataset summary and known ambiguous solution offline. |
 | 2 · rc.7 | [Designer](docs/DESIGNER.md), altitude, anatomy comparisons, MCP audio and film replay | Reproduce the same run in CLI and MCP, verify displacement timing, check a summit solution and retain measured versus simulated labels. |
-| 3 · Moving boundary | Start with the [bellows mass balance](docs/research/ANATOMY.md), then prescribed volume histories, pressure work and a compliant outlet | Recover the rigid limit, verify mass and energy ledgers, refine timesteps and compare independent reference cases before coupling the sound back to flow. |
-| 4 · Rust analysis | Typed worksheet operations, correlated errors, four-clock fit, rank diagnostics and local file interchange | Replay the analysis in the CLI and terminal. Flag unresolved parameters and stale dependencies. |
+| 3 · Moving boundary & aeroacoustics (shipped in rc.8) | [Bellows solver](docs/research/ANATOMY.md) (`fart bench bellows`), prescribed `V(t)` histories, `p dV` work, compliant outlet, RK4 valve energy ledger, coupled damped modes, Curle dipole + Lighthill scaling, 4× BS.1770-5 true-peak limiter, and Parseval-checked `fart bench spectrum` | Rigid limit recovery, closed mass and first-law energy ledgers, coarse-vs-fine refinement, Parseval `< 1e-11`, and 4× intersample peak enforcement verified in `wave3_physics_acoustics.rs`. |
+| 4 · Rust analysis & worksheets (shipped in rc.8) | Four-clock Cholesky/QR/SVD identifiability & GUM fit (`fart bench fit`), inverse solve `--uncertainty` intervals, declarative DAG notebooks (`fart bench worksheet`, MCP `bench_worksheet`), cancellable `BenchRequest`, and live TUI `set V A Cd Pa` | Verified end-to-end in `wave4_science.rs`: flat `Cd * A` manifold detection, topological DAG execution with assertions and RFC 8785 receipts, cancellation, and off-grid terminal bench. |
 | 5 · Native instruments | Rust research interface, live cancellation, saved characters and world profiles | Exercise Explorer, Lab and Research on the same evidence. [Missions](docs/research/MISSIONS.md) and Freestyle exchange runs without changing the original. Test desktop options below. |
 | 6 · Field use | Offline recovery exercise with measured Mars and lunar data | Retain source provenance, restore an interrupted job, export results and publish reproducible limitations. |
 | 7 · Scale | Laptop, beyond RAM, server, cluster and multi-site trials | Check partition failures and numerical error against the CPU reference before advertising each capacity. |
@@ -90,9 +90,10 @@ Godot is a candidate for optional interactive scenes. Keep quantities, numerical
 decisions, downsampling rules and mission scoring in shared Rust services.
 Profile real workloads before adding another language or compute backend.
 
-- [ ] Give the Rust bench a cancellable request and result contract with run identity,
-  units, input errors and provenance. Exercise intermediate settings through the
-  CLI and terminal. Retain the 784 solved settings as regression cases.
+- [x] Give the Rust bench a cancellable request and result contract with run identity,
+  units, input errors and provenance (`BenchRequest`, `capture_cancellable`,
+  `summarize_cancellable`). Exercise intermediate settings through the
+  CLI and terminal (`set V A Cd Pa`). Retain the 784 solved settings as regression cases.
 - [ ] Prototype one off-grid edit through Godot and Rust via GDExtension. Compare
   it with an isolated local Rust worker on the same hardware and inputs. Use the
   current offline grid as a latency and replay baseline. Test rapid edits, invalid
@@ -312,7 +313,7 @@ planned.
   `crates/fart-services/src/capability.rs`).
 - [x] Ratify the singular capability-report wire contract with exact law-context
   binding, deterministic ordering, Draft 2020-12 machine schema, and Go/Rust
-  conformance fixtures (`testdata/schemas/capability-report.v0alpha1.schema.json`,
+  conformance fixtures (`testdata/schemas/capability-report.v1.schema.json`,
   `internal/scenarioprobe/ratification_test.go`).
 - [x] Add a dependency-free, read-only `scenario validate` probe for one exact
   law revision, one opaque scope, and explicit capability requests. Bound and

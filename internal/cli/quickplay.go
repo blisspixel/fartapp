@@ -142,7 +142,7 @@ func quickplayToyFilename(level int) string {
 
 func quoteQuickplayPath(path string) string {
 	if len(path) > maximumQuickplayPathBytes {
-		path = path[:maximumQuickplayPathBytes] + "..."
+		path = truncateUTF8Bytes(path, maximumQuickplayPathBytes) + "..."
 	}
 	return strconv.QuoteToASCII(path)
 }

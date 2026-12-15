@@ -17,5 +17,8 @@ for target, files in {
     if not files:
         copyfile(root / "Lab.zip", path)
     with ZipFile(path, "w" if files else "a", compression=ZIP_DEFLATED) as archive:
+        existing = set(archive.namelist())
         for file in [*files, "LICENSE", "NOTICES.txt"]:
-            archive.write(root / file, file)
+            if file not in existing:
+                archive.write(root / file, file)
+                existing.add(file)

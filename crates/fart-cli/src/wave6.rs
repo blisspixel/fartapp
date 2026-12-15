@@ -89,7 +89,7 @@ pub(super) fn run_broadcast_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart broadcast [--seed <hex|u64>] [--enactment n] [--locale en|fr|es|ja|ar|pseudo-expand|pseudo-bidi] [--output ep.fartshow] [--force] [--format text|json]\n",
+                "usage: fart broadcast [--seed <hex|u64>] [--enactment n] [--locale en|fr|ar|ja|ko|pseudo-expand|pseudo-bidi] [--output ep.fartshow] [--force] [--format text|json]\n",
             );
         }
         i += 1;
@@ -192,13 +192,23 @@ pub(super) fn run_freestyle_cmd(
         let a = args[i].to_str().unwrap_or("");
         if a == "-h" || a == "--help" {
             return output(help::FREESTYLE.as_bytes(), stdout, stderr);
-        } else if a == "--sweep" || a == "--challenge" {
+        } else if a == "--sweep" {
             i += 1;
-            mode = args
-                .get(i)
-                .and_then(|v| v.to_str())
-                .unwrap_or("")
-                .to_owned();
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some(v @ ("overpressure" | "area" | "cd")) => mode = v.to_owned(),
+                _ => return diagnostic(stderr, "invalid --sweep; use overpressure, area, or cd\n"),
+            }
+        } else if a == "--challenge" {
+            i += 1;
+            match args.get(i).and_then(|v| v.to_str()) {
+                Some(v @ ("everyday" | "wind-tunnel")) => mode = v.to_owned(),
+                _ => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --challenge; use everyday or wind-tunnel\n",
+                    );
+                }
+            }
         } else if a == "--steps" {
             i += 1;
             match args

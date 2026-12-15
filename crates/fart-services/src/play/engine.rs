@@ -29,6 +29,9 @@ pub(super) struct Session {
 
 impl PlayService {
     pub(super) fn process(&mut self, command: Command) -> Result<PlayReply, Rejection> {
+        // Per docs/PLAY_SESSION.md, accepted retries and idempotency conflicts
+        // for the single-operator local reservoir session precede revision and
+        // terminal checks so exact retries never spend a second attempt.
         if let Some(session) = &self.session
             && let Some(key) = command.key()
             && let Some((accepted, reply)) = session.receipts.get(key)

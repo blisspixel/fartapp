@@ -147,11 +147,41 @@ fn recording_policies_privacy_export_migration_and_atomic_publication() {
     assert_eq!(loaded.archive_digest, safe.archive_digest);
     let _ = fs::remove_dir_all(&dir);
 
-    // Migration from legacy .fartevidence preserves non-upgraded claims
+    // Migration from legacy .fartevidence verifies envelope digests and preserves non-upgraded claims.
+    let req_bytes = br#"{"schema":"fart.walk-case/v0alpha1"}"#;
+    let rep_bytes = br#"{"status":"predicted"}"#;
+    let b64 = |raw: &[u8]| -> String {
+        let digits = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for group in raw.chunks(3) {
+            let bits = u32::from_be_bytes([
+                0,
+                group[0],
+                *group.get(1).unwrap_or(&0),
+                *group.get(2).unwrap_or(&0),
+            ]);
+            for i in 0..4 {
+                out.push(if i > group.len() {
+                    '='
+                } else {
+                    digits[((bits >> (18 - 6 * i)) & 63) as usize] as char
+                });
+            }
+        }
+        out
+    };
     let legacy = json!({
         "schema": LEGACY_EVIDENCE_SCHEMA,
-        "request": {"sha256": "abc"},
-        "report": {"status": "predicted"}
+        "request": {
+            "byte_length": req_bytes.len(),
+            "sha256": fart_services::agent_play::sha256_hex(req_bytes),
+            "base64": b64(req_bytes)
+        },
+        "report": {
+            "byte_length": rep_bytes.len(),
+            "sha256": fart_services::agent_play::sha256_hex(rep_bytes),
+            "base64": b64(rep_bytes)
+        }
     })
     .to_string();
     let migrated = migrate_legacy_evidence(legacy.as_bytes()).unwrap();
@@ -159,6 +189,30 @@ fn recording_policies_privacy_export_migration_and_atomic_publication() {
     assert!(!migrated.claims.solution_verified);
     assert!(!migrated.claims.replayable);
     assert!(FartArchive::from_bytes(&migrated.to_canonical_bytes().unwrap()).is_ok());
+
+    // Tampered or forged legacy .fartevidence envelopes must be rejected.
+    let forged = json!({
+        "schema": LEGACY_EVIDENCE_SCHEMA,
+        "request": {"sha256": "abc"},
+        "report": {"status": "predicted"}
+    })
+    .to_string();
+    assert!(migrate_legacy_evidence(forged.as_bytes()).is_err());
+    let wrong_digest = json!({
+        "schema": LEGACY_EVIDENCE_SCHEMA,
+        "request": {
+            "byte_length": req_bytes.len(),
+            "sha256": "0".repeat(64),
+            "base64": b64(req_bytes)
+        },
+        "report": {
+            "byte_length": rep_bytes.len(),
+            "sha256": fart_services::agent_play::sha256_hex(rep_bytes),
+            "base64": b64(rep_bytes)
+        }
+    })
+    .to_string();
+    assert!(migrate_legacy_evidence(wrong_digest.as_bytes()).is_err());
 }
 
 #[test]

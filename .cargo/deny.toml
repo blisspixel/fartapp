@@ -4,6 +4,7 @@ all-features = true
 [advisories]
 unmaintained = "all"
 unsound = "all"
+yanked = "deny"
 ignore = []
 
 [licenses]
@@ -106,7 +107,7 @@ allow = []
 exact = true
 
 [bans.build]
-allow-build-scripts = ["serde", "serde_core", "serde_json", "zmij", "libc"]
+allow-build-scripts = ["serde", "serde_core", "serde_json", "zmij", "libc", "cpufeatures"]
 
 [sources]
 unknown-registry = "deny"

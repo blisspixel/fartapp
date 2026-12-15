@@ -10,3 +10,10 @@ Cargo.lock text eol=lf
 *.json text eol=lf
 *.jsonl text eol=lf
 *.svg text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.tsv text eol=lf
+*.gd text eol=lf
+*.tscn text eol=lf
+*.cfg text eol=lf
+
