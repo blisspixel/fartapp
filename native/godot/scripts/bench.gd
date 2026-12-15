@@ -8,7 +8,7 @@ var EDGE = Color("253338")
 var TEXT = Color("f2eee6")
 var MUTED = Color("9aadb2")
 var TRACE = Color("e4e4e4")
-var GOLD = Color("999999")
+var GOLD = Color("ffb473")
 const NAMES = ["Whisper", "Murmur", "Braaap", "Aftershock", "Thunderhead"]
 const MODES = ["Experiment", "Compare", "Evidence"]
 var KEEP = Color("192629")
@@ -42,10 +42,12 @@ func _ready() -> void:
 		push_error("Generate the retained quick records with scripts/prepare_desktop.py before launch.")
 		get_tree().quit(2)
 		return
-	records = JSON.parse_string(FileAccess.get_file_as_string("res://records.json"))
-	if records.size() != 5:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://records.json"))
+	if not (parsed is Array) or parsed.size() != 5:
+		push_error("Corrupt res://records.json; rebuild with scripts/prepare_desktop.py.")
 		get_tree().quit(3)
 		return
+	records = parsed
 	add_child(speaker)
 	speaker.volume_db = -14
 	add_child(chamber)
@@ -83,19 +85,28 @@ func _button(id: String, label: String, box: Rect2, action: Callable) -> void:
 	buttons[id] = b
 	add_child(b)
 
-func _style(bg: Color, line: Color, radius := 8) -> StyleBoxFlat:
+func _style(bg: Color, line: Color, radius := 8, border_w := 1) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg
 	style.border_color = line
-	style.set_border_width_all(1)
+	style.set_border_width_all(border_w)
 	style.set_corner_radius_all(radius)
 	return style
 
 func _sync() -> void:
 	chamber.visible = mode == 0
-	chamber.envelope = records[selected].peaks
+	var rec: Dictionary = records[selected]
+	var rep: Dictionary = rec.report
+	chamber.envelope = rec.peaks
 	chamber.phase = cursor
 	chamber.strength = selected + 1
+	if rep.has("exterior") and rep.exterior is Dictionary:
+		chamber.exit_diameter_mm = float(rep.exterior.get("exit_diameter_m", 0.00113)) * 1000.0
+		chamber.stroke_ratio_l_d = float(rep.exterior.get("stroke_ratio_l_d", 12.0))
+		chamber.ring_fraction = float(rep.exterior.get("ring_fraction", 0.33))
+	if rep.has("flow_regime") and rep.flow_regime is Dictionary:
+		chamber.reynolds_d = float(rep.flow_regime.get("reynolds_d", 2500.0))
+		chamber.initial_mach = float(rep.flow_regime.get("initial_mach", 0.12))
 	chamber.queue_redraw()
 	buttons.audio.text = "Audio on" if sound_on else "Audio off"
 	buttons.motion.text = "Replay speed   " + str(speed) + "×"
@@ -114,7 +125,7 @@ func _sync() -> void:
 		b.add_theme_stylebox_override("normal", _style(TRACE if primary else fill, TRACE if primary else outline))
 		b.add_theme_stylebox_override("hover", _style(MUTED if primary else KEEP, TRACE))
 		b.add_theme_stylebox_override("pressed", _style(GOLD if primary else KEEP, GOLD))
-		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD))
+		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, GOLD, 8, 2))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(state, INK if primary else (TRACE if active else TEXT))
 	queue_redraw()
@@ -194,26 +205,71 @@ func _export() -> void:
 	save_dialog.current_file = "fart-lab-run-0%d.png" % (selected + 1)
 	save_dialog.popup_centered_ratio(0.75)
 
-static func export_allowed(path: String, extension: String) -> bool:
-	if not path.is_absolute_path() or path.contains("://") or path.get_extension().to_lower() != extension:
+static func _has_unsafe_segments(path: String) -> bool:
+	if path.is_empty() or path.contains("://") or path.begins_with("\\\\") or path.begins_with("//"):
+		return true
+	var normalized := path.replace("\\", "/")
+	for part in normalized.split("/"):
+		if part == "..":
+			return true
+	return false
+
+static func _ancestors_have_symlink(path: String) -> bool:
+	var cur := path.simplify_path()
+	for _depth in 64:
+		var parent_path := cur.get_base_dir()
+		var leaf := cur.get_file()
+		# Allow OS-standard root symlinks like macOS /var -> /private/var and /tmp -> /private/tmp.
+		if parent_path.is_empty() or parent_path == cur or parent_path == "/" or leaf.is_empty():
+			break
+		var dir := DirAccess.open(parent_path)
+		if dir != null and dir.is_link(leaf):
+			return true
+		cur = parent_path
+	return false
+
+static func export_dir_allowed(dir_path: String) -> bool:
+	if _has_unsafe_segments(dir_path) or not dir_path.is_absolute_path():
 		return false
-	var parent := DirAccess.open(path.get_base_dir())
-	return parent != null and not parent.is_link(path.get_file())
+	if not DirAccess.dir_exists_absolute(dir_path):
+		return false
+	return not _ancestors_have_symlink(dir_path)
+
+static func export_allowed(path: String, extension: String) -> bool:
+	if _has_unsafe_segments(path) or not path.is_absolute_path():
+		return false
+	if path.get_extension().to_lower() != extension.to_lower():
+		return false
+	if DirAccess.dir_exists_absolute(path):
+		return false
+	var parent_path := path.get_base_dir()
+	var parent := DirAccess.open(parent_path)
+	if parent == null or parent.is_link(path.get_file()):
+		return false
+	return not _ancestors_have_symlink(parent_path)
 
 func _save(path: String) -> void:
 	await RenderingServer.frame_post_draw
-	if not export_allowed(path,"png"):
+	if not export_allowed(path, "png"):
 		_message("Choose a local .png file without a symbolic link.")
 		return
-	var result := get_viewport().get_texture().get_image().save_png(path)
+	var tex := get_viewport().get_texture()
+	var img: Image = tex.get_image() if tex != null else null
+	if img == null:
+		_message("Image could not be captured.")
+		return
+	var result := img.save_png(path)
 	_message("Image saved" if result == OK else "Image could not be saved")
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or save_dialog.visible:
 		return
-	if save_dialog.visible:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if event.keycode == KEY_SPACE and focus is BaseButton:
 		return
 	match event.keycode:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5: _select(event.keycode - KEY_1)
@@ -282,21 +338,23 @@ func _draw() -> void:
 func _experiment(r: Dictionary) -> void:
 	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
 	_label(358, 179, NAMES[selected], 34, TEXT, true)
-	_label(953, 139, "Illustrative projection   ·   Drag to rotate", 13, MUTED)
+	_label(910, 139, "Analytical starting-jet projection   ·   Drag to tilt", 13, MUTED)
 	_label(973, 166, "Visual replay  %.2f×   /   Audio  1×" % speed, 14, GOLD)
 	for i in range(22):
 		for j in range(7):
 			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, EDGE)
 	for x in range(360, 1216, 10):
 		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), EDGE)
-	_label(360, 495, "Pulse origin", 13, MUTED)
-	_label(1055, 495, "Relative scale   /   no CFD", 13, MUTED)
+	_label(360, 495, "Nozzle exit (x = 0)", 13, MUTED)
+	_label(995, 495, "Reduced jet/ring projection   /   not 3D CFD", 13, MUTED)
 	_rule(337, 514, 1235)
+	var tp_label := "4× true peak" if r.listening.has("intersample_true_peak_dbfs") else "Sample peak"
+	var tp_val: float = r.listening.get("intersample_true_peak_dbfs", r.listening.true_peak_dbfs)
 	var metrics := [
 		["Discharge", "%.2f" % (r.accurate_elapsed_s * 1000), "ms"],
 		["99% excess mass", "%.2f" % (r.milestones.t_99_s * 1000), "ms"],
 		["Spring scale", "%.1f" % r.oscillator.fundamental_flutter_hz, "Hz"],
-		["Sample peak", "%.1f" % r.listening.true_peak_dbfs, "dBFS"]]
+		[tp_label, "%.1f" % tp_val, "dBFS"]]
 	for i in 4:
 		var x := 359 + i * 223
 		if i:
@@ -307,10 +365,11 @@ func _experiment(r: Dictionary) -> void:
 		_label(x + bold.get_string_size(m[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 29).x + 9, 582, m[2], 15, TRACE)
 
 func _trace(peaks: Array, box: Rect2, progress: float) -> void:
+	draw_line(Vector2(box.position.x, box.get_center().y), Vector2(box.end.x, box.get_center().y), EDGE, 1.0)
 	for i in peaks.size():
-		var t := float(i) / (peaks.size() - 1)
+		var t := float(i) / maxf(float(peaks.size() - 1), 1.0)
 		var point := Vector2(box.position.x + t * box.size.x, box.get_center().y)
-		var height := Vector2(0, maxf(1.1, peaks[i] * 0.52 * box.size.y))
+		var height := Vector2(0, maxf(1.1, float(peaks[i]) * 0.52 * box.size.y))
 		draw_line(point - height, point + height, TRACE if t <= progress else MUTED, 1.7)
 	var head := box.position + Vector2(progress * box.size.x, 3)
 	draw_line(head, head + Vector2(0, box.size.y - 6), GOLD, 1.5)
@@ -345,8 +404,8 @@ func _evidence(r: Dictionary) -> void:
 		["Account", r.preset_patch.preset_id + "    /    " + r.schema],
 		["Clock", "Isothermal air surrogate, fixed opening. Time to pressure equilibrium."],
 		["Mass-flow cross-check", "Relative error " + String.num_scientific(r.physics_audit.textbook_mass_flow_rel_err)],
-		["Spring frequency", "Uncoupled first spring scale, not a measured spectral peak."],
-		["Audio", "Synthesized PCM, 48 kHz mono. Playback level is independent of SPL."],
+		["Spring frequency", "Coupled RK4 valve & aeroacoustic decomposition; see JSON for modes."],
+		["Audio", "Synthesized PCM, 48 kHz mono, 4× BS.1770-5 intersample true-peak checked."],
 		["Scope", "An illustrative model. No empirical biological or listening safety claim."]]
 	for i in rows.size():
 		var y := 241 + 42 * i
@@ -361,15 +420,18 @@ func _smoke() -> void:
 	for i in 5:
 		_select(i)
 		if not (records[i].peaks.size() == 256):
+			push_error("SMOKE FAIL: records[%d] peaks size != 256" % i)
 			get_tree().quit(4)
 			return
 		if not (records[i].report.physics_audio_digest.length() == 64):
+			push_error("SMOKE FAIL: records[%d] digest length != 64" % i)
 			get_tree().quit(5)
 			return
 		_pin()
 		_change_mode(1)
 		_select((i + 1) % 5)
 		if not (selected != base):
+			push_error("SMOKE FAIL: selected == base after switch")
 			get_tree().quit(6)
 			return
 		_change_mode(2)
@@ -377,12 +439,14 @@ func _smoke() -> void:
 		_play()
 		_process(3.0)
 		if not (not playing and cursor == 1.0):
+			push_error("SMOKE FAIL: playback did not finish at cursor 1.0")
 			get_tree().quit(7)
 			return
 		await get_tree().process_frame
 	sound_on = true
 	_play()
 	if speaker.stream == null or speaker.stream.get_length() <= 0:
+		push_error("SMOKE FAIL: library speaker stream empty")
 		get_tree().quit(8)
 		return
 	sound_on = false
@@ -393,9 +457,13 @@ func _smoke() -> void:
 		_change_mode(i)
 		await get_tree().process_frame
 		if DisplayServer.get_name() != "headless" and OS.has_environment("LAB_SCREEN_DIR"):
-			await RenderingServer.frame_post_draw
-			var path := OS.get_environment("LAB_SCREEN_DIR").path_join(MODES[i] + ".png")
-			get_viewport().get_texture().get_image().save_png(path)
+			var screen_dir := OS.get_environment("LAB_SCREEN_DIR")
+			if export_dir_allowed(screen_dir):
+				await RenderingServer.frame_post_draw
+				var tex := get_viewport().get_texture()
+				var img: Image = tex.get_image() if tex != null else null
+				if img != null:
+					img.save_png(screen_dir.path_join(MODES[i] + ".png"))
 	return
 
 func apply_palette(bg: Color, card: Color, line: Color, ink: Color, muted: Color, soft: Color, accent: Color) -> void:
@@ -406,7 +474,8 @@ func apply_palette(bg: Color, card: Color, line: Color, ink: Color, muted: Color
 	MUTED = muted
 	KEEP = soft
 	TRACE = ink
-	GOLD = ink
+	GOLD = accent
 	chamber.trace_color = ink
 	chamber.highlight = accent
+	chamber.muted_color = muted
 	_sync()
