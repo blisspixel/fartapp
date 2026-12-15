@@ -20,6 +20,7 @@ pub mod field_data;
 pub mod go_compat;
 mod json;
 pub mod lab10;
+pub mod multiverse;
 mod parse;
 pub mod play;
 pub mod presentation;

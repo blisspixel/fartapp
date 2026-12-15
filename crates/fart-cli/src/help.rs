@@ -27,6 +27,7 @@ Play, worlds, sound & artifacts:
   dock         Investigate the missing docking signal.
   bench        Solve a custom puff with traces, spectrum and recoil.
   calc         Exact rational units, GUM propagation, roots, intervals & fit.
+  universe     Multiverse fundamental constants (c, k_B, h, G, N_A) & soundboard.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -316,7 +317,8 @@ pub(super) const QUICK: &str = "\
 Quick Reference Pfft and procedural acoustics (ref:rp1:v1)
 
 Usage:
-  fart quick [--preset reference|big-butt|small-butt|1..5]
+  fart quick [--preset reference|big-butt|small-butt|squeaker|whoopee|
+                       trombone|bubble-tuba|rocket-pfft|stealth-poot|1..5]
              [--mode physical|diagnostic] [--sample-rate hz]
              [--distance m] [--wav out.wav] [--force]
              [--no-joke] [--vacuum] [--format text|json]
@@ -540,6 +542,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("profile")] | [Some("profile"), _] => Some(PROFILE),
         [Some("data")] | [Some("data"), _] => Some(DATA),
         [Some("calc")] | [Some("calc"), _] => Some(CALC),
+        [Some("universe")] | [Some("universe"), _] => Some(UNIVERSE),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
         [Some("scenario")] | [Some("scenario"), _] => Some(SCENARIO),
@@ -732,4 +735,22 @@ Print a shell completion script for fart
 
 Usage:
   fart completion <bash|zsh|fish|powershell>
+";
+
+pub(super) const UNIVERSE: &str = "\
+Multiverse fundamental constants lab (Earth CODATA SI default) and physics soundboard
+
+Usage:
+  fart universe list
+  fart universe eval [preset] [--c M_S] [--kb J_K] [--h J_S] [--g M3_KG_S2] [--na PER_MOL]
+                              [--ambient-pa PA] [--ambient-k K] [--molar-mass KG_MOL]
+                              [--gamma G] [--gravity M_S2] [--diameter M]
+                              [--volume-ml ML] [--area-mm2 MM2] [--cd CD] [--overpressure-pa PA]
+  fart universe compare <universe-a> <universe-b>
+  fart universe soundboard
+
+Defaults to earth-standard (exact CODATA 2018/2022 SI). Computes Planck scales,
+Knudsen rarefaction regime, thermal de Broglie quantum degeneracy, Chapman-Enskog
+viscosity, Reynolds/Froude/Strouhal/Mach numbers, relativistic beta = v/c & c/sqrt(3)
+causality bounds, and adaptive continuum blowdown when valid.
 ";

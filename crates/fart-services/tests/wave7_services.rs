@@ -189,7 +189,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 11);
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")
@@ -209,6 +209,10 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         ("equation_lookup", r#"{"query":"parseval"}"#),
         ("calc_convert", r#"{"value":"1","from":"atm","to":"Pa"}"#),
         ("calc_roots", r#"{"area_ratio":2.0,"gamma":1.4}"#),
+        (
+            "universe_eval",
+            r#"{"universe":"gamow-low-c","volume_ml":100,"area_mm2":1.0}"#,
+        ),
         (
             "world_profile_eval",
             r#"{"world":"mars-jezero","volume_ml":100,"area_mm2":1.0,"cd":0.8,"overpressure_pa":930}"#,

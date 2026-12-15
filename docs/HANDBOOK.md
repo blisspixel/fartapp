@@ -160,6 +160,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | profile | no | yes | Saved world/character profiles, three-depth workbench, mystery/duet handoff, offline equation reference |
 | data | no | yes | Uneven-time harmonic WLS, planetary radiometer channels, hidden-trace puzzle, parallel streaming scale, worker latency bench |
 | calc | no | yes | Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, LM trace fitting |
+| universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, and real-physics soundboard |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |

@@ -29,6 +29,7 @@ var settings_panel := Panel.new()
 var settings_title := Label.new()
 var settings_sub := Label.new()
 var settings_controls := {}
+var gear_icon: ImageTexture
 var sample_table := ItemList.new()
 var page := 0
 var mission := 0
@@ -117,15 +118,16 @@ func _ready() -> void:
 	_btn("scale", "Scale", Rect2(610, 20, 58, 38), _page.bind(6))
 	_btn("library", "Replays", Rect2(672, 20, 76, 38), _page.bind(5))
 	_btn("designer", "Designer", Rect2(752, 20, 82, 38), _page.bind(7))
-	_btn("enclosure", "Enclosure", Rect2(838, 20, 92, 38), _page.bind(8))
-	controls.enclosure.accessibility_name = "Open 3.0 Native Enclosure and World Profiles stage"
-	controls.enclosure.tooltip_text = "Reference Enclosure, Tiled Chamber, No-Occurrence conformance, Chill Mode, Worlds, and off-grid validation."
-	_btn("depth", "Depth: Lab", Rect2(942, 20, 148, 38), _depth_next)
+	_btn("enclosure", "Worlds", Rect2(838, 20, 86, 38), _page.bind(8))
+	controls.enclosure.accessibility_name = "Open Multiverse Constants, Playable Soundboard, and 3.0 Native Enclosure"
+	controls.enclosure.tooltip_text = "Multiverse fundamental constants (Earth SI default), playable real-physics soundboard, and 3.0 Native Enclosure."
+	_btn("depth", "Depth: Lab", Rect2(936, 20, 148, 38), _depth_next)
 	controls.depth.accessibility_name = "Cycle workbench depth between Explorer, Lab, and Research"
 	controls.depth.tooltip_text = "Switch between Explorer, Lab, and Research on the same pinned run (D)."
-	_btn("settings", "Settings", Rect2(1098, 20, 142, 38), _toggle_settings)
-	controls.settings.accessibility_name = "Open lab settings"
-	controls.settings.tooltip_text = "Theme, humor captions, scientific colormap, and reduced motion."
+	_btn("settings", "", Rect2(1194, 20, 44, 38), _toggle_settings)
+	controls.settings.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls.settings.accessibility_name = "Settings"
+	controls.settings.tooltip_text = "Lab Settings: Theme, Humor & Fun Mode, Scientific Colormap, Reduced Motion, Depth."
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
 	_btn("back", "Back to lab", Rect2(913, 21, 151, 38), _page.bind(0))
 	for i in 4:
@@ -198,8 +200,9 @@ func _ready() -> void:
 
 func _setup_settings_panel() -> void:
 	# Added last so the floating Settings drawer renders above all underlying buttons.
+	# Humor & Fun Mode lives exclusively inside this Gear Settings panel (never on the top menu row).
 	settings_panel.position = Vector2(886, 68)
-	settings_panel.size = Vector2(354, 340)
+	settings_panel.size = Vector2(354, 390)
 	settings_panel.visible = false
 	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_title.text = "Lab Settings"
@@ -208,18 +211,42 @@ func _setup_settings_panel() -> void:
 	settings_title.add_theme_font_size_override("font_size", 17)
 	settings_title.add_theme_font_override("font", bold)
 	settings_panel.add_child(settings_title)
-	settings_sub.text = "Presentation preferences only · Physics unchanged"
+	settings_sub.text = "Theme, humor & motion · Physics unchanged"
 	settings_sub.position = Vector2(20, 39)
 	settings_sub.size = Vector2(314, 20)
 	settings_sub.add_theme_font_size_override("font_size", 12)
 	settings_panel.add_child(settings_sub)
 	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle light, dark, or system theme")
-	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle playful captions without changing any physics or audio")
+	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle Humor & Kid Fun Mode (cartoon buddy & silly titles) without altering physics or audio")
 	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
 	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
 	_settings_btn("set_depth", "", Rect2(20, 252, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
-	_settings_btn("set_close", "Done", Rect2(246, 296, 88, 32), _close_settings, "Close settings drawer")
+	_settings_btn("set_worlds", "Multiverse & Soundboard  ->", Rect2(20, 298, 314, 38), _open_worlds_from_settings, "Open Multiverse Fundamental Constants (Earth SI default) and Playable Soundboard")
+	_settings_btn("set_close", "Done", Rect2(246, 346, 88, 32), _close_settings, "Close settings drawer")
 	add_child(settings_panel)
+
+func _open_worlds_from_settings() -> void:
+	_close_settings()
+	_page(8)
+
+func _gear_icon(col: Color) -> ImageTexture:
+	# Procedural anti-aliased 8-tooth vector gear icon (zero Unicode font dependency across OSes).
+	var sz: int = 24
+	var img := Image.create_empty(sz, sz, false, Image.FORMAT_RGBA8)
+	var center := Vector2(11.5, 11.5)
+	for y in sz:
+		for x in sz:
+			var p := Vector2(float(x), float(y)) - center
+			var r: float = p.length()
+			var ang: float = atan2(p.y, p.x)
+			var tooth: float = 0.5 + 0.5 * cos(ang * 8.0)
+			var outer_r: float = 7.4 + 2.4 * clampf((tooth - 0.35) * 2.8, 0.0, 1.0)
+			var outer_cov: float = clampf(outer_r - r + 0.6, 0.0, 1.0)
+			var hole_cov: float = clampf(r - 3.3 + 0.6, 0.0, 1.0)
+			var alpha: float = outer_cov * hole_cov
+			if alpha > 0.01:
+				img.set_pixel(x, y, Color(col.r, col.g, col.b, col.a * alpha))
+	return ImageTexture.create_from_image(img)
 
 func _settings_btn(id: String, title: String, box: Rect2, action: Callable, tip: String) -> void:
 	var b := Button.new()
@@ -261,6 +288,7 @@ func _palette() -> void:
 	ink = Color("f3f3f2" if dark else "1a1a19")
 	muted = Color("ababaa" if dark else "61615f")
 	accent = Color("ffb473" if dark else "a33e0e")
+	gear_icon = _gear_icon(ink)
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
 	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
 	settings_title.add_theme_color_override("font_color", ink)
@@ -388,8 +416,9 @@ func _page(next: int) -> void:
 	library.speaker.stop()
 	library.playing = false
 	library._sync()
-	if page == 7:
+	if page == 7 or page == 8:
 		designer.active = false
+		enclosure.fun_anim_active = false
 		_render_audio()
 	page = next
 	library.visible = page == 5
@@ -407,12 +436,13 @@ func _sync() -> void:
 		slider.visible = page == 7
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
-	controls.settings.text = "Settings  ×" if settings_open else "Settings"
+	controls.settings.text = "×" if settings_open else ""
+	controls.settings.icon = null if settings_open else gear_icon
 	controls.depth.text = "Depth: " + DEPTHS[depth_mode]
 	settings_panel.visible = settings_open and page != 5
 	sample_table.visible = page == 0 and depth_mode == 2 and not map_mode
 	settings_controls.set_theme.text = "Theme:   " + THEMES[scheme]
-	settings_controls.set_humor.text = "Humor & captions:   " + ("On" if humor else "Off")
+	settings_controls.set_humor.text = "Humor & Fun Mode:   " + ("On" if humor else "Off")
 	settings_controls.set_cmap.text = "Scientific colormap:   " + ResponseMap.CMAP_NAMES[cmap_index]
 	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
@@ -449,7 +479,7 @@ func _sync() -> void:
 			(nav and page != 5)
 			or (page == 5 and id == "back")
 			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
-			or (page == 8 and id.begins_with("enc_"))
+			or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
 			or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
@@ -462,9 +492,8 @@ func _sync() -> void:
 		if not b.visible:
 			continue
 		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
-		var is_enc_mode: bool = id == "enc_mode" + str(enclosure.mode_index)
-		var is_enc_world: bool = id == "enc_world" + str(enclosure.world_index)
-		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "enclosure" and page == 8) or (id == "settings" and settings_open) or is_preset or is_enc_mode or is_enc_world
+		var is_enc_active: bool = page == 8 and id.begins_with("enc_") and enclosure.control_active(id)
+		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "enclosure" and page == 8) or (id == "settings" and settings_open) or is_preset or is_enc_active
 		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if nav else panel))
 		var text := paper if primary else ink
@@ -673,6 +702,9 @@ func _process(delta: float) -> void:
 	if page == 7:
 		designer.tick(delta)
 		return
+	if page == 8:
+		enclosure.tick(delta)
+		return
 	if status == "B   /   Current run" and not speaker.playing:
 		status = ""
 		queue_redraw()
@@ -736,6 +768,15 @@ func _input(event: InputEvent) -> void:
 			KEY_SPACE: designer.play()
 			KEY_M: _audio()
 			KEY_COMMA, KEY_PERIOD: designer.seek(designer.elapsed * 48000.0 / float(designer.row.samples) + (0.005 if event.keycode == KEY_PERIOD else -0.005))
+			_: return
+	elif page == 8:
+		match event.keycode:
+			KEY_M: _audio()
+			KEY_SPACE:
+				if enclosure.subtab == 1:
+					enclosure.play_active_sound()
+				else:
+					return
 			_: return
 	elif page == 0 and not map_mode and event.keycode in [KEY_COMMA, KEY_PERIOD]:
 		_seek(phase + (0.01 if event.keycode == KEY_PERIOD else -0.01))
@@ -878,7 +919,7 @@ func _draw() -> void:
 		return
 	if page == 8:
 		enclosure.draw(self)
-		_text(42, 779, status if status else "3.0 Native Enclosure & Worlds   /   F6 cycles views", 13, muted)
+		_text(42, 779, status if status else "Worlds & Multiverse Lab   /   M Sound   Space Play   F6 View", 13, muted)
 		return
 	if page < 2:
 		_sidebar()
@@ -1486,13 +1527,44 @@ func _smoke() -> void:
 	for i in 4:
 		designer.preset(i)
 		_expect(designer.motion.size() > 0, "designer preset %d motion non-empty" % i)
-	# Verify Page 8: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, Worlds, and Off-Grid validation.
+	# Verify Gear Settings icon & Page 8: Multiverse Constants (Earth SI default), Playable Soundboard (Humor ON/OFF), and 3.0 Native Enclosure.
+	_expect(controls.settings.icon != null and controls.settings.text == "", "settings uses gear icon without top-row humor button")
 	_page(8)
 	await get_tree().process_frame
-	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7, "enclosure bundle loaded 7 modes and 7 worlds")
+	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6, "enclosure bundle loaded modes, worlds, universes, and soundboard")
+	# Sub-tab 0: Multiverse Lab (defaults to Earth CODATA SI)
+	_expect(str(enclosure.active_universe().get("universe", {}).get("id", "")) == "earth-standard", "multiverse defaults to earth-standard CODATA SI")
+	_expect(bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", false)), "earth-standard universe continuum valid")
+	enclosure.select_universe(4) # CERN LHC Cryo-He UHV
+	await get_tree().process_frame
+	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "cern lhc uhv withholds continuum blowdown")
+	enclosure.select_universe(5) # Slow Light c (relativistic warning)
+	await get_tree().process_frame
+	_expect(str(enclosure.active_universe().get("dimensionless_groups", {}).get("relativistic_regime", "")) == "relativistic-correction-required", "gamow-low-c flags relativistic-correction-required")
+	enclosure.select_universe(8) # c=200 causality violation
+	await get_tree().process_frame
+	_expect(str(enclosure.active_universe().get("dimensionless_groups", {}).get("relativistic_regime", "")) == "causality-violation", "c=200 flags causality-violation")
+	enclosure.select_universe(11) # Quantum degenerate h
+	await get_tree().process_frame
+	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "quantum degeneracy withholds continuum blowdown")
+	enclosure.select_universe(0) # Reset to Earth SI
+	# Sub-tab 1: Playable Real-Physics Soundboard (Humor ON cartoon vs Humor OFF schematic + real audio stream)
+	enclosure.select_subtab(1)
+	await get_tree().process_frame
+	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows playful soundboard titles")
+	_audio() # Enable sound to verify real PCM16 soundboard stream synthesis
+	enclosure.play_soundboard(1) # Classic Whoopee
+	await get_tree().process_frame
+	_expect(speaker.stream != null and speaker.stream.get_length() > 0.0, "soundboard decodes and loads real 48 kHz PCM16 clip")
+	_audio() # Restore sound off
+	_jokes() # Flip Humor OFF via Settings toggle
+	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker") and not controls.enc_snd0.accessibility_name.contains("Squeaker"), "humor off switches soundboard titles and a11y labels to biology-neutral")
+	_jokes() # Restore Humor ON
+	# Sub-tab 2: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, and Off-Grid validation.
+	enclosure.select_subtab(2)
+	await get_tree().process_frame
 	_expect(enclosure.active_frame().get("captions", []).size() > 0, "reference enclosure has source-linked captions")
 	_expect(enclosure.active_frame().get("accessibility_tree", []).size() > 0, "reference enclosure exposes accessibility tree nodes")
-	_expect(str(enclosure.active_world().get("world", {}).get("display_name", "")).length() > 0, "world profile exposes display_name")
 	enclosure.select_mode(1) # Tiled Chamber
 	await get_tree().process_frame
 	_expect(bool(enclosure.active_frame().get("spatial_room_active", false)), "tiled chamber room active")
@@ -1508,14 +1580,11 @@ func _smoke() -> void:
 	await get_tree().process_frame
 	var b_stg: Variant = enclosure.active_frame().get("staging", null)
 	_expect(b_stg is Dictionary and not bool(b_stg.get("native_only_narrative_truth", true)), "broadcast staging preserves provenance without native-only truth")
-	enclosure.select_world(2) # Mars Jezero
-	_expect(bool(enclosure.active_world().get("physics", {}).get("initially_choked", false)), "mars jezero choked")
-	enclosure.select_world(5) # Moon vacuum
-	_expect(bool(enclosure.active_world().get("physics", {}).get("vacuum_silence", false)), "moon vacuum enforces silence")
 	enclosure.run_offgrid_valid()
 	_expect(not enclosure.worker_is_error, "valid off-grid request accepted")
 	enclosure.run_offgrid_invalid()
 	_expect(enclosure.worker_is_error and enclosure.worker_detail.contains("volume_ml"), "invalid off-grid request produces field explanation")
+	enclosure.select_subtab(0)
 	await _capture("Enclosure")
 	_page(5)
 	await library._smoke()

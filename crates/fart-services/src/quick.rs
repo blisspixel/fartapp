@@ -528,6 +528,28 @@ fn build_humor_cue(
             "small-butt" => {
                 format!("High-tension soprano vent (~{flutter_hz:.0} Hz); dignity unverified.")
             }
+            "squeaker" => {
+                format!("Tiny tight micro-aperture squeak (~{flutter_hz:.0} Hz); physics chirped!")
+            }
+            "whoopee" => {
+                format!("Wide floppy low-stiffness membrane (~{flutter_hz:.0} Hz); classic rumble.")
+            }
+            "trombone" => {
+                format!("High-overpressure brassy sweep (~{flutter_hz:.0} Hz); fast pressure drop.")
+            }
+            "bubble-tuba" => {
+                format!(
+                    "Heavy damped oscillator wobble (~{flutter_hz:.0} Hz); underwater tuba vibes."
+                )
+            }
+            "rocket-pfft" => {
+                format!("3800 Pa turbo recoil puff (~{flutter_hz:.0} Hz); hold onto your hat!")
+            }
+            "stealth-poot" => {
+                format!(
+                    "Gentle 380 Pa subsonic whisper (~{flutter_hz:.0} Hz); ninja-grade subtlety."
+                )
+            }
             "intensity-1" => {
                 format!("Level 1 whisper-puff (~{flutter_hz:.0} Hz); polite laminar restraint.")
             }

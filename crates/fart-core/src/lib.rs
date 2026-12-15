@@ -21,6 +21,7 @@ pub mod field;
 pub mod field3d;
 pub mod fit;
 pub mod identifiability;
+pub mod multiverse;
 pub mod prng;
 pub mod quantities;
 pub mod restriction;

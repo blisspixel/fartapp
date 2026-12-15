@@ -424,6 +424,11 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, and LM trace fitting.",
         ),
         (
+            "universe",
+            "list eval compare soundboard",
+            "Multiverse fundamental constants lab (Earth CODATA SI default) and real-physics soundboard.",
+        ),
+        (
             "worker",
             "",
             "Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients.",

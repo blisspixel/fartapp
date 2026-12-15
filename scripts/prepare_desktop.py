@@ -92,7 +92,7 @@ def designer(binary, folder):
 
 
 def enclosure_bundle(binary):
-    """Freeze synchronized 3.0 Native Enclosure frames, 7 world profiles, and Mach-area branches."""
+    """Freeze synchronized 3.0 Native Enclosure frames, worlds, multiverse constants, and physics soundboard."""
     mode_names = [
         "reference",
         "tiled-chamber",
@@ -135,7 +135,53 @@ def enclosure_bundle(binary):
     )
     if mach_area.get("branch_count") != 2:
         raise ValueError("expected dual Mach-area branches")
-    return {"modes": modes, "worlds": worlds, "mach_area": mach_area}
+
+    # 8 curated universes (Earth CODATA SI default first) + 4 custom constant boundary probes
+    universe_cmds = [
+        ("earth-standard", "Earth SI", ["universe", "eval", "earth-standard"]),
+        ("mars-jezero", "Mars Jezero", ["universe", "eval", "mars-jezero"]),
+        ("moon-vacuum", "Moon Vac", ["universe", "eval", "moon-vacuum"]),
+        ("titan-cryo", "Titan Cryo", ["universe", "eval", "titan-cryo"]),
+        ("cern-lhc-beamline", "CERN LHC", ["universe", "eval", "cern-lhc-beamline"]),
+        ("gamow-low-c", "Slow Light c", ["universe", "eval", "gamow-low-c", "--overpressure-pa", "50000"]),
+        ("heavy-gravity-super-earth", "High-G 10x", ["universe", "eval", "heavy-gravity-super-earth"]),
+        ("hot-boltzmann-2x", "Hot kB 2x", ["universe", "eval", "hot-boltzmann-2x"]),
+        ("custom-causal-c200", "c=200 Causal!", ["universe", "eval", "earth-standard", "--c", "200"]),
+        ("custom-kb-4x", "4x kB Hyper", ["universe", "eval", "earth-standard", "--kb", "5.522596e-23"]),
+        ("custom-g-100x", "100x G (50g)", ["universe", "eval", "earth-standard", "--g", "6.6743e-9", "--gravity", "490"]),
+        ("custom-quantum-h", "Quantum h!", ["universe", "eval", "earth-standard", "--h", "1e-30", "--ambient-k", "1.0", "--ambient-pa", "500000", "--overpressure-pa", "100000"]),
+    ]
+    universes = []
+    for key, short_label, args in universe_cmds:
+        uev = json.loads(subprocess.check_output([binary, *args], timeout=60))
+        uev["short_label"] = short_label
+        uev["cli_example"] = "fart " + " ".join(args)
+        universes.append(uev)
+    if not universes[0].get("validity", {}).get("continuum_solver_valid"):
+        raise ValueError("earth-standard universe must be continuum valid")
+    if universes[4].get("validity", {}).get("continuum_solver_valid"):
+        raise ValueError("cern-lhc-beamline must withhold continuum solver")
+    if universes[5].get("dimensionless_groups", {}).get("relativistic_regime") != "relativistic-correction-required":
+        raise ValueError("gamow-low-c must flag relativistic-correction-required")
+    if universes[8].get("dimensionless_groups", {}).get("relativistic_regime") != "causality-violation":
+        raise ValueError("c=200 custom universe must flag causality-violation")
+    if universes[11].get("validity", {}).get("continuum_solver_valid"):
+        raise ValueError("quantum-degenerate custom universe must withhold continuum solver")
+
+    soundboard = json.loads(subprocess.check_output([binary, "universe", "soundboard"], timeout=120))
+    if soundboard.get("count") != 6 or len(soundboard.get("presets", [])) != 6:
+        raise ValueError("expected 6 real-physics soundboard presets")
+    for p in soundboard["presets"]:
+        if not p.get("pcm_base64"):
+            raise ValueError(f"soundboard preset {p.get('id')} missing pcm_base64")
+
+    return {
+        "modes": modes,
+        "worlds": worlds,
+        "mach_area": mach_area,
+        "universes": universes,
+        "soundboard": soundboard,
+    }
 
 
 if __name__ == "__main__":
