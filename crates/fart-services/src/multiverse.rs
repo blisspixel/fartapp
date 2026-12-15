@@ -27,6 +27,8 @@ pub const UNIVERSE_EVAL_SCHEMA: &str = "fart.universe-eval/v1";
 pub const UNIVERSE_COMPARE_SCHEMA: &str = "fart.universe-compare/v1";
 /// Schema identifier for the real-physics soundboard bundle.
 pub const SOUNDBOARD_BUNDLE_SCHEMA: &str = "fart.soundboard-bundle/v1";
+/// Schema identifier for the 5-world planetary acoustic voice comparison bundle.
+pub const WORLD_VOICES_SCHEMA: &str = "fart.world-voices/v1";
 
 /// Optional fundamental constant and environment overrides on top of a base universe preset.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -120,6 +122,35 @@ impl UniverseOverrides {
         }
         spec
     }
+}
+
+/// Number of curated built-in universes.
+pub fn builtin_universe_count() -> usize {
+    builtin_universes().len()
+}
+
+/// Format a concise one-line TUI summary for built-in universe `index`.
+pub fn universe_overlay_line(index: usize, area_mm2: f64, overpressure_pa: f64) -> Option<String> {
+    let list = builtin_universes();
+    let u = list.get(index)?;
+    let ev = evaluate_universe(
+        u,
+        100.0,
+        area_mm2.clamp(0.05, 100.0),
+        0.80,
+        overpressure_pa.clamp(10.0, 500_000.0),
+    )
+    .ok()?;
+    Some(format!(
+        "{} [{} | {} | continuum={}] a={:.1} m/s  l_P={:.2e} m  beta={:.2e}",
+        u.id,
+        ev.knudsen_regime.as_str(),
+        ev.relativistic_regime.as_str(),
+        ev.continuum_solver_valid,
+        ev.classical_sound_speed_m_s,
+        ev.planck.planck_length_m,
+        ev.relativistic_beta
+    ))
 }
 
 fn constants_json(c: &UniverseConstants) -> Value {
@@ -321,6 +352,32 @@ pub fn universe_compare_json(id_a: &str, id_b: &str, bench: [f64; 4]) -> Result<
     .to_string())
 }
 
+/// Compute `bins` normalized peak-amplitude envelope bars in `[0.0, 1.0]` directly from PCM16 bytes.
+fn pcm16_waveform_peaks(pcm_bytes: &[u8], bins: usize) -> Vec<f64> {
+    let total_samples = pcm_bytes.len() / 2;
+    if total_samples == 0 || bins == 0 {
+        return vec![0.0; bins];
+    }
+    let mut out = Vec::with_capacity(bins);
+    for b in 0..bins {
+        let lo = b * total_samples / bins;
+        let hi = ((b + 1) * total_samples / bins)
+            .max(lo + 1)
+            .min(total_samples);
+        let mut peak = 0.0_f64;
+        for s in lo..hi {
+            let idx = s * 2;
+            let raw = i16::from_le_bytes([pcm_bytes[idx], pcm_bytes[idx + 1]]);
+            let mag = (raw as f64 / 32_768.0).abs();
+            if mag > peak {
+                peak = mag;
+            }
+        }
+        out.push((peak * 10_000.0).round() / 10_000.0);
+    }
+    out
+}
+
 /// Synthesize all 6 playful, all-ages, 100% real-physics soundboard presets (`48 kHz` PCM16)
 /// with both kid-friendly comedy labels (for Humor ON) and biology-neutral scientific labels
 /// (for Humor OFF), ready for desktop packaging or CLI inspection.
@@ -427,6 +484,7 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
             "intersample_true_peak_dbfs": rep.listening.intersample_true_peak_dbfs,
             "sample_rate_hz": rep.listening.sample_rate_hz,
             "samples": sample_count,
+            "waveform_peaks": pcm16_waveform_peaks(pcm_bytes, 64),
             "pcm_base64": base64_encode(pcm_bytes),
             "parameter_overrides": rep.preset_patch.parameter_overrides,
             "record_sha256": rep.physics_audio_digest
@@ -438,6 +496,131 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
         "count": out_presets.len(),
         "physics_note": "Every soundboard clip is synthesized offline by the coupled Rust two-mass valve oscillator and monopole radiator with safety peak/RMS limiting — zero pre-recorded audio.",
         "presets": out_presets
+    })
+    .to_string())
+}
+
+/// Synthesize the same reference 100 mL / 930 Pa chamber across 5 planetary ambient conditions
+/// (Earth sea level, Mt. Everest 8849 m, Mars Jezero 610 Pa, Titan dense 94 K, and Moon vacuum =
+/// exact digital silence) through the coupled Rust two-mass oscillator and monopole radiator.
+pub fn world_voices_bundle_json() -> Result<String, String> {
+    use fart_core::acoustics::{SourceMorphology, synthesize_procedural_audio};
+
+    struct WorldVoiceSpec {
+        id: &'static str,
+        fun_title: &'static str,
+        science_title: &'static str,
+        ambient_pa: f64,
+        ambient_k: f64,
+        ambient_rho: f64,
+        overpressure_pa: f64,
+        fun_caption: &'static str,
+        science_caption: &'static str,
+    }
+
+    let specs = [
+        WorldVoiceSpec {
+            id: "earth-sea-level",
+            fun_title: "Earth Sea Level",
+            science_title: "Earth ISA (101.3 kPa, 293 K)",
+            ambient_pa: 101_325.0,
+            ambient_k: 293.15,
+            ambient_rho: 1.204,
+            overpressure_pa: 930.0,
+            fun_caption: "Home sweet Earth! Classic warm sea-level room acoustics.",
+            science_caption: "101.3 kPa, 293.15 K, rho = 1.204 kg/m^3; baseline subsonic monopole radiator.",
+        },
+        WorldVoiceSpec {
+            id: "everest-8849m",
+            fun_title: "Mt. Everest Top!",
+            science_title: "Everest 8849 m (31.4 kPa, 231 K)",
+            ambient_pa: 31_400.0,
+            ambient_k: 230.6,
+            ambient_rho: 0.475,
+            overpressure_pa: 930.0,
+            fun_caption: "Thin mountain air! Faster discharge and lighter acoustic punch.",
+            science_caption: "31.4 kPa, 230.6 K, rho = 0.475 kg/m^3; lower acoustic radiation impedance.",
+        },
+        WorldVoiceSpec {
+            id: "mars-jezero",
+            fun_title: "Mars Rover Puff",
+            science_title: "Mars Ambient Proxy (610 Pa, 210 K)",
+            ambient_pa: 610.0,
+            ambient_k: 210.0,
+            ambient_rho: 0.015,
+            overpressure_pa: 930.0,
+            fun_caption: "WHOA on Mars it goes SUPERSONIC CHOKED in whisper-thin air!",
+            science_caption: "610 Pa choked pressure ratio, rho = 0.015 kg/m^3 (air-closure ambient P/T/rho proxy).",
+        },
+        WorldVoiceSpec {
+            id: "titan-surface",
+            fun_title: "Titan Cold Soup!",
+            science_title: "Titan Ambient Proxy (146.7 kPa, 94 K)",
+            ambient_pa: 146_700.0,
+            ambient_k: 94.0,
+            ambient_rho: 5.27,
+            overpressure_pa: 930.0,
+            fun_caption: "Thick freezing 94 K atmosphere (4.4x denser than Earth!) — heavy deep thump!",
+            science_caption: "146.7 kPa, 94 K, rho = 5.27 kg/m^3; elevated ambient density (air-closure proxy).",
+        },
+        WorldVoiceSpec {
+            id: "moon-vacuum",
+            fun_title: "Moon Silence (0 dB)",
+            science_title: "Lunar Vacuum (0 Pa — Exact Silence)",
+            ambient_pa: 0.0,
+            ambient_k: 250.0,
+            ambient_rho: 0.0,
+            overpressure_pa: 930.0,
+            fun_caption: "In space NOBODY can hear you toot! Pure exact digital silence (0.0 RMS).",
+            science_caption: "0 Pa, rho = 0 kg/m^3; vacuum_silence = true, -144.0 dBFS exact zero radiation.",
+        },
+    ];
+
+    let mut voices = Vec::with_capacity(specs.len());
+    for sp in &specs {
+        let mut morph = SourceMorphology::reference_pfft();
+        morph.ambient_pressure_pa = sp.ambient_pa;
+        morph.ambient_temperature_k = sp.ambient_k;
+        morph.ambient_density_kg_m3 = sp.ambient_rho;
+        morph.overpressure_pa = sp.overpressure_pa;
+        let synth = synthesize_procedural_audio(
+            &morph,
+            AudioRenderMode::PhysicalAcoustics,
+            DEFAULT_SAMPLE_RATE_HZ,
+        )?;
+        let pcm_bytes = if synth.wav_bytes.len() > 44 {
+            &synth.wav_bytes[44..]
+        } else {
+            &[][..]
+        };
+        let wav_sha = sha256_hex(&synth.wav_bytes);
+        voices.push(json!({
+            "id": sp.id,
+            "fun_title": sp.fun_title,
+            "science_title": sp.science_title,
+            "fun_caption": sp.fun_caption,
+            "science_caption": sp.science_caption,
+            "ambient_pressure_pa": sp.ambient_pa,
+            "ambient_temperature_k": sp.ambient_k,
+            "ambient_density_kg_m3": sp.ambient_rho,
+            "vacuum_silence": synth.oscillator.vacuum_silence,
+            "fundamental_hz": synth.oscillator.fundamental_flutter_hz,
+            "sound_speed_m_s": synth.aeroacoustics.sound_speed_m_s,
+            "radiated_rms_pa": synth.oscillator.radiated_rms_pa,
+            "intersample_true_peak_dbfs": synth.listening.intersample_true_peak_dbfs,
+            "sample_rate_hz": synth.listening.sample_rate_hz,
+            "samples": pcm_bytes.len() / 2,
+            "waveform_peaks": pcm16_waveform_peaks(pcm_bytes, 64),
+            "pcm_base64": base64_encode(pcm_bytes),
+            "wav_sha256": wav_sha
+        }));
+    }
+
+    Ok(json!({
+        "schema": WORLD_VOICES_SCHEMA,
+        "count": voices.len(),
+        "physics_note": "Same 100 mL / 930 Pa chamber synthesized across 5 planetary ambient conditions; Moon vacuum enforces exact zero radiated pressure.",
+        "voices": voices
     })
     .to_string())
 }

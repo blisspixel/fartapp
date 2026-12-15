@@ -447,6 +447,54 @@ impl NativeEnclosureBridge {
             json_quote(&frame.projection_label)
         )
     }
+
+    /// Evaluate a continuous off-grid bench point directly across the GDExtension
+    /// boundary using the exact same `BenchRequest` solver as `fart worker`,
+    /// enabling apples-to-apples GDExtension vs local worker latency comparison.
+    pub fn eval_offgrid_bench_json(
+        run_id: u64,
+        volume_ml: f64,
+        area_mm2: f64,
+        cd: f64,
+        overpressure_pa: f64,
+    ) -> Result<String, String> {
+        let issues =
+            fart_services::worker::validate_bench_inputs(volume_ml, area_mm2, cd, overpressure_pa);
+        if !issues.is_empty() {
+            let joined = issues
+                .into_iter()
+                .map(|i| format!("{}: {}", i.field, i.reason))
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(format!("out_of_domain: {joined}"));
+        }
+        let req = fart_services::bench::BenchRequest {
+            run_id,
+            volume_ml,
+            area_mm2,
+            cd,
+            overpressure_pa,
+        };
+        let cap = fart_services::bench::capture_cancellable(&req, None)?;
+        Ok(cap.report)
+    }
+
+    /// Evaluate a curated or custom-constant universe directly through the GDExtension boundary.
+    pub fn eval_universe_json(
+        preset_id: &str,
+        overrides: &fart_services::multiverse::UniverseOverrides,
+        bench: [f64; 4],
+    ) -> Result<String, String> {
+        fart_services::multiverse::universe_eval_json(preset_id, overrides, bench)
+    }
+
+    /// Evaluate a De Laval converging-diverging nozzle directly through the GDExtension boundary.
+    pub fn eval_nozzle_json(
+        scenario_id: &str,
+        overrides: &fart_services::propulsion::NozzleOverrides,
+    ) -> Result<String, String> {
+        fart_services::propulsion::propulsion_nozzle_json(scenario_id, overrides)
+    }
 }
 
 fn json_quote(s: &str) -> String {

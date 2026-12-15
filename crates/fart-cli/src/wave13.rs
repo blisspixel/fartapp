@@ -20,9 +20,13 @@ use fart_services::go_compat::{
 use fart_services::lab10::generate_config_asset;
 use fart_services::multiverse::{
     UniverseOverrides, soundboard_bundle_json, universe_compare_json, universe_eval_json,
-    universe_list_json,
+    universe_list_json, world_voices_bundle_json,
 };
 use fart_services::profiles::sanitize_token;
+use fart_services::propulsion::{
+    NozzleOverrides, propulsion_list_json, propulsion_mission_for_body_json,
+    propulsion_nozzle_json, propulsion_realgas_json,
+};
 use fart_services::worker::{MAX_WORKER_LINE_BYTES, WorkerSession};
 
 use crate::{diagnostic, help, is_valid_output_path, output};
@@ -1277,11 +1281,26 @@ pub(super) fn run_universe_cmd(
                 ),
             }
         }
+        "voices" => {
+            if rest.len() == 1 && matches!(rest[0].to_str(), Some("-h" | "--help")) {
+                return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+            }
+            if !rest.is_empty() {
+                return diagnostic(stderr, "usage: fart universe voices\n");
+            }
+            match world_voices_bundle_json() {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(
+                    stderr,
+                    &format!("universe voices failed: {}\n", sanitize_token(&e)),
+                ),
+            }
+        }
         "eval" => run_universe_eval(rest, stdout, stderr),
         "compare" => run_universe_compare(rest, stdout, stderr),
         _ => diagnostic(
             stderr,
-            "unknown universe subcommand; use list, eval, compare, or soundboard\n",
+            "unknown universe subcommand; use list, eval, compare, soundboard, or voices\n",
         ),
     }
 }
@@ -1477,6 +1496,364 @@ fn run_universe_compare(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
         Err(e) => diagnostic(
             stderr,
             &format!("universe compare failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+/// Dispatch `fart propulsion <list|nozzle|mission|realgas>` for De Laval nozzles,
+/// normal shocks, Redlich-Kwong real-gas Z, and Tsiolkovsky/Hohmann orbital transfers.
+pub(super) fn run_propulsion_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty()
+        || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help" | "help")))
+    {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let Some(sub) = args[0].to_str() else {
+        return diagnostic(stderr, "propulsion: invalid UTF-8 subcommand\n");
+    };
+    let rest = &args[1..];
+    match sub {
+        "list" => {
+            if rest.len() == 1 && matches!(rest[0].to_str(), Some("-h" | "--help")) {
+                return output(help::PROPULSION.as_bytes(), stdout, stderr);
+            }
+            if !rest.is_empty() {
+                return diagnostic(stderr, "usage: fart propulsion list\n");
+            }
+            output(
+                format!("{}\n", propulsion_list_json()).as_bytes(),
+                stdout,
+                stderr,
+            )
+        }
+        "nozzle" => run_propulsion_nozzle(rest, stdout, stderr),
+        "mission" => run_propulsion_mission(rest, stdout, stderr),
+        "realgas" => run_propulsion_realgas(rest, stdout, stderr),
+        _ => diagnostic(
+            stderr,
+            "unknown propulsion subcommand; use list, nozzle, mission, or realgas\n",
+        ),
+    }
+}
+
+fn run_propulsion_nozzle(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut scenario = "earth-bench-de-laval".to_owned();
+    let mut saw_scenario = false;
+    let mut ov = NozzleOverrides::default();
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion nozzle: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if saw_scenario {
+                return diagnostic(
+                    stderr,
+                    "propulsion nozzle: unexpected extra positional argument\n",
+                );
+            }
+            scenario = tok.to_owned();
+            saw_scenario = true;
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        let dup_err = |f: &str, err: &mut dyn Write| -> u8 {
+            diagnostic(err, &format!("propulsion nozzle: duplicate {f}\n"))
+        };
+        match flag {
+            "--gas" => {
+                if ov.gas_id.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                match next_flag_val(args, &mut i, inline, flag) {
+                    Ok(v) => ov.gas_id = Some(v.to_owned()),
+                    Err(e) => return diagnostic(stderr, &format!("propulsion nozzle: {e}\n")),
+                }
+            }
+            "--chamber-pa" | "--chamber-k" | "--ambient-pa" | "--throat-m2" | "--area-ratio"
+            | "--molar-mass" | "--gamma" => {
+                let val = match next_flag_val(args, &mut i, inline, flag)
+                    .and_then(|s| parse_f64_arg(s, flag))
+                {
+                    Ok(v) => v,
+                    Err(e) => return diagnostic(stderr, &format!("propulsion nozzle: {e}\n")),
+                };
+                match flag {
+                    "--chamber-pa" => {
+                        if ov.chamber_pressure_pa.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.chamber_pressure_pa = Some(val);
+                    }
+                    "--chamber-k" => {
+                        if ov.chamber_temperature_k.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.chamber_temperature_k = Some(val);
+                    }
+                    "--ambient-pa" => {
+                        if ov.ambient_pressure_pa.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.ambient_pressure_pa = Some(val);
+                    }
+                    "--throat-m2" => {
+                        if ov.throat_area_m2.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.throat_area_m2 = Some(val);
+                    }
+                    "--area-ratio" => {
+                        if ov.area_ratio.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.area_ratio = Some(val);
+                    }
+                    "--molar-mass" => {
+                        if ov.molar_mass_kg_mol.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.molar_mass_kg_mol = Some(val);
+                    }
+                    "--gamma" => {
+                        if ov.gamma.is_some() {
+                            return dup_err(flag, stderr);
+                        }
+                        ov.gamma = Some(val);
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            _ => {
+                return diagnostic(
+                    stderr,
+                    &format!(
+                        "propulsion nozzle: unknown option '{}'\n",
+                        sanitize_token(flag)
+                    ),
+                );
+            }
+        }
+        i += 1;
+    }
+    match propulsion_nozzle_json(&scenario, &ov) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion nozzle failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_propulsion_mission(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut body_id = "earth".to_owned();
+    let mut saw_body = false;
+    let mut dry_kg: Option<f64> = None;
+    let mut prop_kg: Option<f64> = None;
+    let mut isp_s: Option<f64> = None;
+    let mut thrust_n: Option<f64> = None;
+    let mut start_alt_m: Option<f64> = None;
+    let mut target_alt_m: Option<f64> = None;
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion mission: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if saw_body {
+                return diagnostic(
+                    stderr,
+                    "propulsion mission: unexpected extra positional argument\n",
+                );
+            }
+            body_id = tok.to_owned();
+            saw_body = true;
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        let is_known = matches!(
+            flag,
+            "--dry-kg" | "--prop-kg" | "--isp" | "--thrust-n" | "--start-alt-m" | "--target-alt-m"
+        );
+        if !is_known {
+            return diagnostic(
+                stderr,
+                &format!(
+                    "propulsion mission: unknown option '{}'\n",
+                    sanitize_token(flag)
+                ),
+            );
+        }
+        let val =
+            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
+                Ok(v) => v,
+                Err(e) => return diagnostic(stderr, &format!("propulsion mission: {e}\n")),
+            };
+        let dup_err = |f: &str, err: &mut dyn Write| -> u8 {
+            diagnostic(err, &format!("propulsion mission: duplicate {f}\n"))
+        };
+        match flag {
+            "--dry-kg" => {
+                if dry_kg.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                dry_kg = Some(val);
+            }
+            "--prop-kg" => {
+                if prop_kg.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                prop_kg = Some(val);
+            }
+            "--isp" => {
+                if isp_s.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                isp_s = Some(val);
+            }
+            "--thrust-n" => {
+                if thrust_n.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                thrust_n = Some(val);
+            }
+            "--start-alt-m" => {
+                if start_alt_m.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                start_alt_m = Some(val);
+            }
+            "--target-alt-m" => {
+                if target_alt_m.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                target_alt_m = Some(val);
+            }
+            _ => unreachable!(),
+        }
+        i += 1;
+    }
+    let (Some(dry_mass_kg), Some(propellant_mass_kg), Some(specific_impulse_s)) =
+        (dry_kg, prop_kg, isp_s)
+    else {
+        return diagnostic(
+            stderr,
+            "usage: fart propulsion mission [body] --dry-kg M --prop-kg M --isp S [--thrust-n N] [--start-alt-m M] [--target-alt-m M]\n",
+        );
+    };
+    match propulsion_mission_for_body_json(
+        &body_id,
+        dry_mass_kg,
+        propellant_mass_kg,
+        specific_impulse_s,
+        thrust_n,
+        start_alt_m,
+        target_alt_m,
+    ) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion mission failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_propulsion_realgas(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut gas_id: Option<String> = None;
+    let mut temp_k: Option<f64> = None;
+    let mut pressure_pa: Option<f64> = None;
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion realgas: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if gas_id.is_some() {
+                return diagnostic(
+                    stderr,
+                    "propulsion realgas: unexpected extra positional argument\n",
+                );
+            }
+            gas_id = Some(tok.to_owned());
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        if !matches!(flag, "--temp-k" | "--pressure-pa") {
+            return diagnostic(
+                stderr,
+                &format!(
+                    "propulsion realgas: unknown option '{}'\n",
+                    sanitize_token(flag)
+                ),
+            );
+        }
+        let val =
+            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
+                Ok(v) => v,
+                Err(e) => return diagnostic(stderr, &format!("propulsion realgas: {e}\n")),
+            };
+        match flag {
+            "--temp-k" => {
+                if temp_k.is_some() {
+                    return diagnostic(stderr, "propulsion realgas: duplicate --temp-k\n");
+                }
+                temp_k = Some(val);
+            }
+            "--pressure-pa" => {
+                if pressure_pa.is_some() {
+                    return diagnostic(stderr, "propulsion realgas: duplicate --pressure-pa\n");
+                }
+                pressure_pa = Some(val);
+            }
+            _ => unreachable!(),
+        }
+        i += 1;
+    }
+    let (Some(gid), Some(tk), Some(pa)) = (gas_id, temp_k, pressure_pa) else {
+        return diagnostic(
+            stderr,
+            "usage: fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA\n",
+        );
+    };
+    match propulsion_realgas_json(&gid, tk, pa) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion realgas failed: {}\n", sanitize_token(&e)),
         ),
     }
 }

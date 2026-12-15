@@ -25,6 +25,7 @@ mod parse;
 pub mod play;
 pub mod presentation;
 pub mod profiles;
+pub mod propulsion;
 pub mod quick;
 mod report;
 pub mod restriction;

@@ -1,7 +1,9 @@
 //! Interactive comparison of retained quick runs and live off-grid bench settings.
 //! No terminal mode changes.
 use crate::render_sparkline;
+use fart_services::multiverse::{builtin_universe_count, universe_overlay_line};
 use fart_services::profiles::{ViewDepth, builtin_world_profiles};
+use fart_services::propulsion::{builtin_nozzle_count, nozzle_overlay_line};
 use fart_services::quick::{AcousticPreset, QuickRunReport, QuickRunRequest, run_quick};
 use std::io::{self, BufRead, Read, Write};
 
@@ -30,6 +32,10 @@ pub fn session(
     let mut depth = ViewDepth::Lab;
     let worlds = builtin_world_profiles();
     let mut world_idx = 0usize;
+    let universe_count = builtin_universe_count();
+    let mut universe_idx: Option<usize> = None;
+    let nozzle_count = builtin_nozzle_count();
+    let mut nozzle_idx: Option<usize> = None;
     let mut notice = "";
     let mut turns = 0usize;
     const MAX_SESSION_TURNS: usize = 512;
@@ -200,9 +206,19 @@ pub fn session(
                 writeln!(out, "{}", record.to_text())?;
             }
         }
+        if let Some(ui) = universe_idx
+            && let Some(line) = universe_overlay_line(ui, area_mm2, overpressure_pa)
+        {
+            writeln!(out, "Universe      {line}")?;
+        }
+        if let Some(ni) = nozzle_idx
+            && let Some(line) = nozzle_overlay_line(ni)
+        {
+            writeln!(out, "De Laval      {line}")?;
+        }
         writeln!(
             out,
-            "1-5 select   set V A Cd Pa   d depth   w world   p pin   c clear   i inspect   ? help   q quit"
+            "1-5 select   set V A Cd Pa   d depth   w world   u universe   n nozzle   p pin   c clear   i inspect   ? help   q quit"
         )?;
         write!(out, "{notice}> ")?;
         out.flush()?;
@@ -273,6 +289,30 @@ pub fn session(
                 world_idx = (world_idx + 1) % worlds.len();
                 notice = "Switched world reference profile. ";
             }
+            ["u"] | ["universe"] => {
+                universe_idx = match universe_idx {
+                    None => Some(0),
+                    Some(k) if k + 1 < universe_count => Some(k + 1),
+                    Some(_) => None,
+                };
+                notice = if universe_idx.is_some() {
+                    "Cycled multiverse constants overlay. "
+                } else {
+                    "Hid multiverse overlay. "
+                };
+            }
+            ["n"] | ["nozzle"] => {
+                nozzle_idx = match nozzle_idx {
+                    None => Some(0),
+                    Some(k) if k + 1 < nozzle_count => Some(k + 1),
+                    Some(_) => None,
+                };
+                notice = if nozzle_idx.is_some() {
+                    "Cycled De Laval nozzle overlay. "
+                } else {
+                    "Hid De Laval nozzle overlay. "
+                };
+            }
             ["p"] | ["pin"] => {
                 let kind = match custom {
                     Some(ref summary) => BaselineKind::Custom(summary.run_id),
@@ -296,7 +336,7 @@ pub fn session(
                 };
             }
             ["?"] | ["help"] => {
-                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, w world, p pin, c clear, i inspect, q quit. ";
+                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, w world, u universe, n nozzle, p pin, c clear, i inspect, q quit. ";
             }
             _ => notice = "Choose a listed command. ",
         }
