@@ -233,7 +233,7 @@ impl WorkerSession {
                             "protocol": WORKER_REQUEST_SCHEMA,
                             "max_line_bytes": MAX_WORKER_LINE_BYTES,
                             "max_requests": MAX_WORKER_REQUESTS,
-                            "operations": ["ping", "eval_bench", "eval_world", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
+                            "operations": ["ping", "eval_bench", "eval_world", "eval_universe", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
                         }
                     })
                     .to_string(),
@@ -285,7 +285,8 @@ impl WorkerSession {
                     .to_string(),
                 ))
             }
-            "eval_bench" | "eval_world" | "calc_mach_area" | "enclosure_frame" => {
+            "eval_bench" | "eval_world" | "eval_universe" | "calc_mach_area"
+            | "enclosure_frame" => {
                 if self.cancelled_ids.remove(&seq) {
                     return Ok(Some(
                         json!({
@@ -301,6 +302,7 @@ impl WorkerSession {
                 let resp = match op {
                     "eval_bench" => self.handle_eval_bench(seq, obj, started),
                     "eval_world" => self.handle_eval_world(seq, obj, started),
+                    "eval_universe" => self.handle_eval_universe(seq, obj, started),
                     "calc_mach_area" => self.handle_calc_mach_area(seq, obj, started),
                     _ => self.handle_enclosure_frame(seq, obj, started, render_enclosure),
                 };
@@ -604,6 +606,105 @@ impl WorkerSession {
                     "schema": WORKER_RESPONSE_SCHEMA,
                     "seq": seq,
                     "op": "enclosure_frame",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": parsed
+                })
+                .to_string(),
+                Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
+            },
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
+        }
+    }
+
+    fn handle_eval_universe(
+        &self,
+        seq: u64,
+        obj: &serde_json::Map<String, Value>,
+        started: Instant,
+    ) -> String {
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "universe",
+                "speed_of_light_m_s",
+                "boltzmann_j_k",
+                "planck_j_s",
+                "gravitational_const_m3_kg_s2",
+                "avogadro_per_mol",
+                "ambient_pressure_pa",
+                "ambient_temperature_k",
+                "molar_mass_kg_mol",
+                "gamma",
+                "gravity_m_s2",
+                "volume_ml",
+                "area_mm2",
+                "cd",
+                "overpressure_pa",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_universe", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
+        let uid = match obj.get("universe") {
+            None => "earth-standard",
+            Some(v) => match v.as_str() {
+                Some(s) if s.len() <= 64 && !s.chars().any(has_unsafe_text_char) => s,
+                _ => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'universe' must be a safe string",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
+        let opt_f64 = |key: &str| -> Result<Option<f64>, String> {
+            match obj.get(key) {
+                None => Ok(None),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|x| x.is_finite())
+                    .map(Some)
+                    .ok_or_else(|| format!("'{key}' must be a finite number")),
+            }
+        };
+        let res = (|| -> Result<String, String> {
+            let ov = crate::multiverse::UniverseOverrides {
+                speed_of_light_m_s: opt_f64("speed_of_light_m_s")?,
+                boltzmann_j_k: opt_f64("boltzmann_j_k")?,
+                planck_j_s: opt_f64("planck_j_s")?,
+                gravitational_const_m3_kg_s2: opt_f64("gravitational_const_m3_kg_s2")?,
+                avogadro_per_mol: opt_f64("avogadro_per_mol")?,
+                ambient_pressure_pa: opt_f64("ambient_pressure_pa")?,
+                ambient_temperature_k: opt_f64("ambient_temperature_k")?,
+                molar_mass_kg_mol: opt_f64("molar_mass_kg_mol")?,
+                gamma: opt_f64("gamma")?,
+                gravity_m_s2: opt_f64("gravity_m_s2")?,
+                molecular_diameter_m: None,
+            };
+            let bench = [
+                opt_f64("volume_ml")?.unwrap_or(100.0),
+                opt_f64("area_mm2")?.unwrap_or(1.0),
+                opt_f64("cd")?.unwrap_or(0.8),
+                opt_f64("overpressure_pa")?.unwrap_or(930.0),
+            ];
+            crate::multiverse::universe_eval_json(uid, &ov, bench)
+        })();
+        match res {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "eval_universe",
                     "status": "ok",
                     "elapsed_us": started.elapsed().as_micros() as u64,
                     "result": parsed

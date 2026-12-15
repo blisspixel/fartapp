@@ -18,6 +18,10 @@ use fart_services::go_compat::{
     run_quickplay, scenario_input_failure, validate_scenario_probe,
 };
 use fart_services::lab10::generate_config_asset;
+use fart_services::multiverse::{
+    UniverseOverrides, soundboard_bundle_json, universe_compare_json, universe_eval_json,
+    universe_list_json,
+};
 use fart_services::profiles::sanitize_token;
 use fart_services::worker::{MAX_WORKER_LINE_BYTES, WorkerSession};
 
@@ -1224,5 +1228,150 @@ pub(super) fn run_completion_cmd(
             output(script.as_bytes(), stdout, stderr)
         }
         Err(e) => diagnostic(stderr, &format!("completion failed: {e}\n")),
+    }
+}
+
+/// Dispatch `fart universe <list|eval|compare|soundboard>` for multiverse fundamental constants
+/// and real-physics soundboard presets.
+pub(super) fn run_universe_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty() || matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+    }
+    let Some(sub) = args[0].to_str() else {
+        return diagnostic(stderr, "universe: invalid UTF-8 subcommand\n");
+    };
+    let rest = &args[1..];
+    match sub {
+        "list" => {
+            if rest.len() == 1 && matches!(rest[0].to_str(), Some("-h" | "--help")) {
+                return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+            }
+            if !rest.is_empty() {
+                return diagnostic(stderr, "usage: fart universe list\n");
+            }
+            output(
+                format!("{}\n", universe_list_json()).as_bytes(),
+                stdout,
+                stderr,
+            )
+        }
+        "soundboard" => {
+            if rest.len() == 1 && matches!(rest[0].to_str(), Some("-h" | "--help")) {
+                return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+            }
+            if !rest.is_empty() {
+                return diagnostic(stderr, "usage: fart universe soundboard\n");
+            }
+            match soundboard_bundle_json() {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(
+                    stderr,
+                    &format!("universe soundboard failed: {}\n", sanitize_token(&e)),
+                ),
+            }
+        }
+        "eval" => run_universe_eval(rest, stdout, stderr),
+        "compare" => run_universe_compare(rest, stdout, stderr),
+        _ => diagnostic(
+            stderr,
+            "unknown universe subcommand; use list, eval, compare, or soundboard\n",
+        ),
+    }
+}
+
+fn run_universe_eval(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args
+        .iter()
+        .any(|a| matches!(a.to_str(), Some("-h" | "--help")))
+    {
+        return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+    }
+    let mut preset = "earth-standard".to_owned();
+    let mut saw_preset = false;
+    let mut ov = UniverseOverrides::default();
+    let mut bench = [100.0_f64, 1.0, 0.80, 930.0];
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "universe eval: invalid UTF-8 argument\n");
+        };
+        if !tok.starts_with('-') {
+            if saw_preset {
+                return diagnostic(
+                    stderr,
+                    "universe eval: unexpected extra positional argument\n",
+                );
+            }
+            preset = tok.to_owned();
+            saw_preset = true;
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        let val =
+            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
+                Ok(v) => v,
+                Err(e) => return diagnostic(stderr, &format!("universe eval: {e}\n")),
+            };
+        match flag {
+            "--c" => ov.speed_of_light_m_s = Some(val),
+            "--kb" => ov.boltzmann_j_k = Some(val),
+            "--h" => ov.planck_j_s = Some(val),
+            "--g" => ov.gravitational_const_m3_kg_s2 = Some(val),
+            "--na" => ov.avogadro_per_mol = Some(val),
+            "--ambient-pa" => ov.ambient_pressure_pa = Some(val),
+            "--ambient-k" => ov.ambient_temperature_k = Some(val),
+            "--molar-mass" => ov.molar_mass_kg_mol = Some(val),
+            "--gamma" => ov.gamma = Some(val),
+            "--gravity" => ov.gravity_m_s2 = Some(val),
+            "--diameter" => ov.molecular_diameter_m = Some(val),
+            "--volume-ml" => bench[0] = val,
+            "--area-mm2" => bench[1] = val,
+            "--cd" => bench[2] = val,
+            "--overpressure-pa" => bench[3] = val,
+            _ => {
+                return diagnostic(
+                    stderr,
+                    &format!("universe eval: unknown option '{}'\n", sanitize_token(flag)),
+                );
+            }
+        }
+        i += 1;
+    }
+    match universe_eval_json(&preset, &ov, bench) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("universe eval failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_universe_compare(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args
+        .iter()
+        .any(|a| matches!(a.to_str(), Some("-h" | "--help")))
+    {
+        return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+    }
+    if args.len() != 2 {
+        return diagnostic(
+            stderr,
+            "usage: fart universe compare <universe-a> <universe-b>\n",
+        );
+    }
+    let (Some(a), Some(b)) = (args[0].to_str(), args[1].to_str()) else {
+        return diagnostic(stderr, "universe compare: invalid UTF-8 argument\n");
+    };
+    match universe_compare_json(a, b, [100.0, 1.0, 0.80, 930.0]) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("universe compare failed: {}\n", sanitize_token(&e)),
+        ),
     }
 }

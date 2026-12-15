@@ -101,6 +101,18 @@ pub enum AcousticPreset {
     BigButt,
     /// Tighter aperture, stiffer lighter valve, higher fundamental flutter frequency.
     SmallButt,
+    /// Playful high-chirp tight-valve preset (40 mL, 0.45 mm^2, stiff light valve).
+    Squeaker,
+    /// Classic wide floppy membrane preset (260 mL, 2.2 mm^2, deep low rumble).
+    Whoopee,
+    /// Dramatic pitch-dropping brassy sweep (200 mL, 2600 Pa overpressure).
+    Trombone,
+    /// Heavy damped low-frequency wobble (220 mL, 1.8 mm^2, heavy valve mass).
+    BubbleTuba,
+    /// High-pressure sonic choked hiss + snappy recoil impulse (120 mL, 3800 Pa).
+    RocketPfft,
+    /// Gentle whispery subsonic puff (65 mL, 380 Pa soft overpressure).
+    StealthPoot,
     /// Intensity ladder level `1..=5` spaced logarithmically in jet kinetic energy.
     Intensity(u8),
 }
@@ -112,6 +124,12 @@ impl AcousticPreset {
             "reference" | "rp1" => Some(Self::ReferencePfft),
             "big-butt" | "big_butt" => Some(Self::BigButt),
             "small-butt" | "small_butt" => Some(Self::SmallButt),
+            "squeaker" => Some(Self::Squeaker),
+            "whoopee" => Some(Self::Whoopee),
+            "trombone" => Some(Self::Trombone),
+            "bubble-tuba" | "bubble_tuba" => Some(Self::BubbleTuba),
+            "rocket-pfft" | "rocket_pfft" => Some(Self::RocketPfft),
+            "stealth-poot" | "stealth_poot" => Some(Self::StealthPoot),
             "1" | "intensity-1" => Some(Self::Intensity(1)),
             "2" | "intensity-2" => Some(Self::Intensity(2)),
             "3" | "intensity-3" => Some(Self::Intensity(3)),
@@ -160,6 +178,108 @@ impl AcousticPreset {
                 overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
                 overrides.insert("damping_ratio".into(), m.damping_ratio);
                 "small-butt".to_owned()
+            }
+            Self::Squeaker => {
+                m.reservoir_volume_m3 = 4.0e-5;
+                m.overpressure_pa = 1_450.0;
+                m.aperture_area_m2 = 4.5e-7;
+                m.valve_mass_kg = 3.2e-5;
+                m.stiffness_k1_n_m = 168.0;
+                m.stiffness_k2_n_m = 152.0;
+                m.damping_ratio = 0.035;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "squeaker".to_owned()
+            }
+            Self::Whoopee => {
+                m.reservoir_volume_m3 = 2.6e-4;
+                m.overpressure_pa = 1_550.0;
+                m.aperture_area_m2 = 2.2e-6;
+                m.valve_mass_kg = 2.8e-4;
+                m.stiffness_k1_n_m = 34.0;
+                m.stiffness_k2_n_m = 29.0;
+                m.damping_ratio = 0.042;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "whoopee".to_owned()
+            }
+            Self::Trombone => {
+                m.reservoir_volume_m3 = 2.0e-4;
+                m.overpressure_pa = 2_600.0;
+                m.aperture_area_m2 = 1.35e-6;
+                m.valve_mass_kg = 1.9e-4;
+                m.stiffness_k1_n_m = 56.0;
+                m.stiffness_k2_n_m = 44.0;
+                m.damping_ratio = 0.038;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "trombone".to_owned()
+            }
+            Self::BubbleTuba => {
+                m.reservoir_volume_m3 = 2.2e-4;
+                m.overpressure_pa = 1_100.0;
+                m.aperture_area_m2 = 1.8e-6;
+                m.valve_mass_kg = 3.2e-4;
+                m.stiffness_k1_n_m = 30.0;
+                m.stiffness_k2_n_m = 25.0;
+                m.damping_ratio = 0.085;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "bubble-tuba".to_owned()
+            }
+            Self::RocketPfft => {
+                m.reservoir_volume_m3 = 1.2e-4;
+                m.overpressure_pa = 3_800.0;
+                m.aperture_area_m2 = 9.0e-7;
+                m.valve_mass_kg = 9.0e-5;
+                m.stiffness_k1_n_m = 92.0;
+                m.stiffness_k2_n_m = 80.0;
+                m.damping_ratio = 0.048;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "rocket-pfft".to_owned()
+            }
+            Self::StealthPoot => {
+                m.reservoir_volume_m3 = 6.5e-5;
+                m.overpressure_pa = 380.0;
+                m.aperture_area_m2 = 7.5e-7;
+                m.valve_mass_kg = 7.5e-5;
+                m.stiffness_k1_n_m = 88.0;
+                m.stiffness_k2_n_m = 76.0;
+                m.damping_ratio = 0.075;
+                overrides.insert("reservoir_volume_m3".into(), m.reservoir_volume_m3);
+                overrides.insert("overpressure_pa".into(), m.overpressure_pa);
+                overrides.insert("aperture_area_m2".into(), m.aperture_area_m2);
+                overrides.insert("valve_mass_kg".into(), m.valve_mass_kg);
+                overrides.insert("stiffness_k1_n_m".into(), m.stiffness_k1_n_m);
+                overrides.insert("stiffness_k2_n_m".into(), m.stiffness_k2_n_m);
+                overrides.insert("damping_ratio".into(), m.damping_ratio);
+                "stealth-poot".to_owned()
             }
             Self::Intensity(level) => {
                 // Five presets with increasing jet kinetic energy. Level 5

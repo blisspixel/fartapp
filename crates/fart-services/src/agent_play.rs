@@ -739,7 +739,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "equation_lookup", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"}}}, "description": "Search the offline governing equation reference with SI units and validity limits"},
                 {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"},
                 {"name": "calc_convert", "inputSchema":{"type":"object","additionalProperties":false,"required":["value","from","to"],"properties":{"value":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"sigma":{"type":"number"},"ambient_pa":{"type":"number"},"ambient_sigma_pa":{"type":"number"}}}, "description": "Exact rational SI/aerospace unit conversion with gauge/absolute and temperature-interval frame guards"},
-                {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"}
+                {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"},
+                {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1078,6 +1079,82 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         Ok(json!({
                             "content": [{"type": "text", "text": Value::Array(public_list).to_string()}]
                         }))
+                    }
+                }
+                "universe_eval" => {
+                    let allowed = [
+                        "universe",
+                        "speed_of_light_m_s",
+                        "boltzmann_j_k",
+                        "planck_j_s",
+                        "gravitational_const_m3_kg_s2",
+                        "avogadro_per_mol",
+                        "ambient_pressure_pa",
+                        "ambient_temperature_k",
+                        "molar_mass_kg_mol",
+                        "gamma",
+                        "gravity_m_s2",
+                        "volume_ml",
+                        "area_mm2",
+                        "cd",
+                        "overpressure_pa",
+                    ];
+                    if args.keys().any(|k| !allowed.contains(&k.as_str())) {
+                        Err((-32602, "unknown argument for universe_eval".to_owned()))
+                    } else {
+                        let uid = match args.get("universe") {
+                            None => "earth-standard",
+                            Some(Value::String(s))
+                                if s.len() <= 64
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                s.as_str()
+                            }
+                            _ => {
+                                return json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "error": {"code": -32602, "message": "universe must be a safe string <= 64 bytes"}
+                                })
+                                .to_string();
+                            }
+                        };
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("{key} must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let ov = crate::multiverse::UniverseOverrides {
+                                speed_of_light_m_s: opt_num("speed_of_light_m_s")?,
+                                boltzmann_j_k: opt_num("boltzmann_j_k")?,
+                                planck_j_s: opt_num("planck_j_s")?,
+                                gravitational_const_m3_kg_s2: opt_num(
+                                    "gravitational_const_m3_kg_s2",
+                                )?,
+                                avogadro_per_mol: opt_num("avogadro_per_mol")?,
+                                ambient_pressure_pa: opt_num("ambient_pressure_pa")?,
+                                ambient_temperature_k: opt_num("ambient_temperature_k")?,
+                                molar_mass_kg_mol: opt_num("molar_mass_kg_mol")?,
+                                gamma: opt_num("gamma")?,
+                                gravity_m_s2: opt_num("gravity_m_s2")?,
+                                molecular_diameter_m: None,
+                            };
+                            let bench = [
+                                opt_num("volume_ml")?.unwrap_or(100.0),
+                                opt_num("area_mm2")?.unwrap_or(1.0),
+                                opt_num("cd")?.unwrap_or(0.8),
+                                opt_num("overpressure_pa")?.unwrap_or(930.0),
+                            ];
+                            crate::multiverse::universe_eval_json(uid, &ov, bench)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
                     }
                 }
                 _ => Err((-32601, "unknown tool".to_owned())),
