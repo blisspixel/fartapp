@@ -1,0 +1,160 @@
+"""Measure cold start, off-grid median/p95 latency, invalid-input recovery,
+and cooperative cancellation on the isolated local Rust worker (`fart worker`)."""
+import json
+import os
+import platform
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def send_req(proc, payload):
+    line = json.dumps(payload, separators=(",", ":")) + "\n"
+    t0 = time.perf_counter()
+    proc.stdin.write(line)
+    proc.stdin.flush()
+    resp_line = proc.stdout.readline()
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if not resp_line:
+        raise RuntimeError("worker closed stdout unexpectedly")
+    return json.loads(resp_line), elapsed_ms
+
+
+def benchmark_worker(binary, iterations=20):
+    t_start = time.perf_counter()
+    proc = subprocess.Popen(
+        [str(binary), "worker"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+    )
+    try:
+        ping_resp, _ = send_req(proc, {"schema": "fart.worker-request/v1", "seq": 1, "op": "ping"})
+        cold_start_ms = (time.perf_counter() - t_start) * 1000.0
+        if ping_resp.get("status") != "ok":
+            raise RuntimeError(f"ping failed: {ping_resp}")
+
+        eval_latencies = []
+        for i in range(iterations):
+            v_ml = 75.0 + (i % 10) * 11.5
+            a_mm2 = 0.75 + (i % 5) * 0.22
+            cd = 0.72 + (i % 4) * 0.04
+            pa = 650.0 + (i % 7) * 380.0
+            resp, dt_ms = send_req(
+                proc,
+                {
+                    "schema": "fart.worker-request/v1",
+                    "seq": 10 + i,
+                    "op": "eval_bench",
+                    "volume_ml": v_ml,
+                    "area_mm2": a_mm2,
+                    "cd": cd,
+                    "overpressure_pa": pa,
+                },
+            )
+            if resp.get("status") != "ok" or not resp.get("result", {}).get("record_sha256"):
+                raise RuntimeError(f"off-grid eval {i} failed: {resp}")
+            eval_latencies.append(dt_ms)
+
+        # Invalid-input diagnostic & immediate recovery check
+        bad_resp, bad_ms = send_req(
+            proc,
+            {
+                "schema": "fart.worker-request/v1",
+                "seq": 100,
+                "op": "eval_bench",
+                "volume_ml": 999.0,
+                "area_mm2": 0.1,
+                "cd": 0.8,
+                "overpressure_pa": 930.0,
+            },
+        )
+        if bad_resp.get("status") != "error" or bad_resp.get("error", {}).get("code") != "out_of_domain":
+            raise RuntimeError(f"expected out_of_domain error: {bad_resp}")
+
+        rec_resp, rec_ms = send_req(
+            proc,
+            {
+                "schema": "fart.worker-request/v1",
+                "seq": 101,
+                "op": "eval_bench",
+                "volume_ml": 100.0,
+                "area_mm2": 1.0,
+                "cd": 0.8,
+                "overpressure_pa": 930.0,
+            },
+        )
+        if rec_resp.get("status") != "ok":
+            raise RuntimeError(f"recovery after invalid input failed: {rec_resp}")
+
+        # Cooperative cancellation check
+        cancel_resp, _ = send_req(
+            proc, {"schema": "fart.worker-request/v1", "seq": 102, "op": "cancel", "target_seq": 103}
+        )
+        skipped_resp, _ = send_req(
+            proc,
+            {
+                "schema": "fart.worker-request/v1",
+                "seq": 103,
+                "op": "eval_bench",
+                "volume_ml": 100.0,
+                "area_mm2": 1.0,
+                "cd": 0.8,
+                "overpressure_pa": 930.0,
+            },
+        )
+        if cancel_resp.get("status") != "cancelled" or skipped_resp.get("status") != "cancelled":
+            raise RuntimeError(f"cancellation contract failed: {cancel_resp} / {skipped_resp}")
+
+        # No-occurrence enclosure conformance & dual-branch Mach-area check
+        no_occ, _ = send_req(
+            proc, {"schema": "fart.worker-request/v1", "seq": 104, "op": "enclosure_frame", "mode": "no-occurrence"}
+        )
+        if no_occ.get("result", {}).get("spatial_room_active") or no_occ.get("result", {}).get("audio_active"):
+            raise RuntimeError(f"no-occurrence fabricated room/audio: {no_occ}")
+
+        roots, _ = send_req(
+            proc, {"schema": "fart.worker-request/v1", "seq": 105, "op": "calc_mach_area", "area_ratio": 2.0, "gamma": 1.4}
+        )
+        if roots.get("result", {}).get("branch_count") != 2:
+            raise RuntimeError(f"expected 2 Mach-area branches: {roots}")
+
+        proc.stdin.write(json.dumps({"schema": "fart.worker-request/v1", "seq": 999, "op": "shutdown"}) + "\n")
+        proc.stdin.flush()
+        proc.wait(timeout=10)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+
+    sorted_ms = sorted(eval_latencies)
+    p50 = statistics.median(sorted_ms)
+    p95_idx = min(len(sorted_ms) - 1, max(0, int(0.95 * len(sorted_ms)) - 1))
+    return {
+        "schema": "fart.worker-benchmark-report/v1",
+        "os": platform.platform(),
+        "machine": platform.machine(),
+        "cpu_count": os.cpu_count(),
+        "iterations": iterations,
+        "cold_start_ms": round(cold_start_ms, 3),
+        "median_eval_ms": round(p50, 3),
+        "p95_eval_ms": round(sorted_ms[p95_idx], 3),
+        "max_eval_ms": round(sorted_ms[-1], 3),
+        "invalid_reject_ms": round(bad_ms, 3),
+        "recovery_eval_ms": round(rec_ms, 3),
+        "invalid_recovery_verified": True,
+        "cancellation_verified": True,
+        "no_occurrence_conformance_verified": True,
+    }
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("usage: python scripts/benchmark_worker.py <path-to-fart-binary> [iterations]")
+    bin_path = Path(sys.argv[1]).resolve()
+    iters = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+    report = benchmark_worker(bin_path, iters)
+    print(json.dumps(report, indent=2))

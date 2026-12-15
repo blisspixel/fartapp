@@ -8,9 +8,9 @@ matched-baseline evaluation methodology for F.A.R.T. Lab.
 
 - **MCP (`2026-07-28` stdio JSON-RPC):** Exposed via `fart mcp describe` and
   `fart mcp stdio` (`crates/fart-services/src/agent_play.rs`). Supports
-  `initialize`, `ping`, `tools/list`, `tools/call` (including read-only
-  `valve_design`, `bench_worksheet`, `equation_lookup`, and
-  `world_profile_eval`), `resources/list`, and `resources/read`
+  `initialize`, `ping`, `tools/list`, `tools/call` (10 read-only tools including
+  `valve_design`, `bench_worksheet`, `equation_lookup`, `world_profile_eval`,
+  `calc_convert`, and `calc_roots`), `resources/list`, and `resources/read`
   over bounded line-delimited stdin/stdout with zero ambient network listening.
 - **A2A (`1.0` Agent Card, Tasks, and Spectator):** Exposed via `fart a2a card`
   and `fart a2a task`. Implements `tasks/send`, `tasks/sendSubscribe`,
