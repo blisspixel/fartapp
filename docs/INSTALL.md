@@ -27,6 +27,6 @@ Pick the suffix for your machine. The desktop and CLI are independently usable.
 | Intel Mac | macos-universal | x86_64-apple-darwin |
 | Windows x86-64 | windows-x86_64 | x86_64-pc-windows-msvc |
 
-[Authenticate the release](RELEASE_AND_COMPATIBILITY.md#verifying-the-rc5-bundles) before extracting each ZIP into a separate folder.
+[Authenticate the release](RELEASE_AND_COMPATIBILITY.md#verifying-the-rc7-bundles) before extracting each ZIP into a separate folder.
 Include the desktop ZIP in the attestation check. Only CLI archives have a companion JSON for offline verification.
 Launch the desktop executable or run `fart tui --live` from the CLI folder using `./fart` on Unix or `.\fart.exe` on Windows.

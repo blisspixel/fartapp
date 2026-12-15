@@ -45,16 +45,16 @@ the repository.
 
 | Component | Reviewed version | Role and source |
 | --- | --- | --- |
-| Go | 1.27.5 | Runtime and checker compiler, selected by [go.mod](../go.mod); November 2026 security release; [official release history](https://go.dev/doc/devel/release) |
-| Node.js | 26.13.1 | Current stable documentation toolchain, selected by [.node-version](../.node-version); [November security release](https://nodejs.org/en/blog/release/v26.13.1) |
-| npm | 12.2.2 | Documentation package manager, selected by [package.json](../package.json); [official release](https://github.com/npm/cli/releases/tag/v12.2.2) |
-| markdownlint | 0.42.0 | Documentation rules engine used by the repository runner |
+| Go | 1.27.5 | Runtime and checker compiler, selected by [go.mod](../go.mod); December 2026 security release; [official release history](https://go.dev/doc/devel/release) |
+| Node.js | 26.15.0 | Current stable documentation toolchain, selected by [.node-version](../.node-version); [December LTS release](https://nodejs.org/en/blog/release/v26.15.0) |
+| npm | 12.2.3 | Documentation package manager, selected by [package.json](../package.json); [official release](https://github.com/npm/cli/releases/tag/v12.2.3) |
+| markdownlint | 0.42.2 | Documentation rules engine used by the repository runner |
 | Staticcheck | 2026.2.2 (v0.8.2) | Stable analyzer with Go 1.27 export support |
-| Govulncheck | v1.7.0 | Pinned vulnerability analysis |
+| Govulncheck | v1.11.0 | Pinned vulnerability analysis |
 | Actionlint | v1.7.12 | Pinned workflow lint |
 | Rust | 1.100.1, edition 2024 | Native workspace; [toolchain pin](../rust-toolchain.toml) and [official release](https://blog.rust-lang.org/2026/11/27/Rust-1.100.1/) |
-| cargo-deny | 0.20.2 | Pinned Rust advisory, license, source, version, feature, and build-script policy |
-| cargo-llvm-cov | 0.9.0 | Pinned source-coverage collection with the matching compiler's LLVM tools |
+| cargo-deny | 0.22.3 | Pinned Rust advisory, license, source, version, feature, and build-script policy |
+| cargo-llvm-cov | 0.9.4 | Pinned source-coverage collection with the matching compiler's LLVM tools |
 
 The application and repository checker retain zero external Go dependencies.
 Node is used only for development documentation tooling. CI reads language and
@@ -77,13 +77,13 @@ listed `os.Root` symbols, but uses file creation and hard-link publication,
 not the advisory's directory-creation operation. No application escape was
 demonstrated. CI selects the patched compiler from `go.mod` on every platform.
 
-Go 1.27.5 includes the November compiler, toolchain and standard-library
+Go 1.27.5 includes the December compiler, toolchain and standard-library
 security fixes. Staticcheck 2026.2.2 supports the Go 1.27 export format and
 runs in CI from the published v0.8.2 module.
 [Go release history](https://go.dev/doc/devel/release#go1.27.5) ·
 [Staticcheck release](https://github.com/dominikh/go-tools/releases/tag/2026.2.2).
 
-The documentation check uses the markdownlint 0.42.0 library directly.
+The documentation check uses the markdownlint 0.42.2 library directly.
 The repository runner walks Markdown files, including hidden directories
 and linked directories, and applies the root patterns in `.markdownlintignore` with the
 ignore library. The root `.markdownlint.yaml` supplies the rules for developers and CI,
@@ -93,10 +93,9 @@ to exercise file selection, rule diagnostics and configuration failures.
 
 This removes the markdownlint-cli dependency on tinyglobby and picomatch
 covered by [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf).
-The existing KaTeX 0.18.2 and re2js 2.8.7 overrides retain the reviewed
-parser fixes. CI audits all severities and checks licenses, registry origins,
-integrity hashes, development-only scope, and install scripts for every locked
-package.
+The KaTeX 0.19.1 override retains the reviewed parser fixes. CI audits all
+severities and checks licenses, registry origins, integrity hashes,
+development-only scope, and install scripts for every locked package.
 
 ## Cross-platform repository automation
 
@@ -111,8 +110,10 @@ go run ./tools/repoquality rust-coverage --profile artifacts/coverage/rust.json 
 go run ./tools/repoquality fuzz --time 5s
 ```
 
-`repository` checks npm and Go dependency policy, local Markdown links,
-media manifests, and the portable agent package. `coverage` enforces the
+`repository` checks npm and Go dependency policy, local Markdown links and
+heading anchors, media manifests, the portable agent package, assurance
+metadata references, and SHA-pinned GitHub Actions across all workflows.
+`coverage` enforces the
 aggregate and per-package statement floors. `rust-coverage` recomputes line
 coverage from bounded LLVM summary JSON, requires every Rust `src/*.rs` file
 including nested modules, and enforces 90 percent aggregate and 80 percent in

@@ -13,7 +13,7 @@
       "sha256": "44fd295df74987d864f20b6fc1aab849e07852ca85bd465f4473b8cf8211aefd",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Lab)",
-      "sourceRevision": "60044cc41a39974c9b55501bb955608fbac6784d",
+      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -49,7 +49,7 @@
       "sha256": "a520fca87bf45333790e1433203b963d113b18e09079f50a9cf75942f4762e82",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Flight)",
-      "sourceRevision": "60044cc41a39974c9b55501bb955608fbac6784d",
+      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -85,7 +85,7 @@
       "sha256": "2a4af3bcd3935ef4b93628b9fddb61bad64003a5176fe9e6d20949b68a126bd9",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Map)",
-      "sourceRevision": "60044cc41a39974c9b55501bb955608fbac6784d",
+      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -117,7 +117,7 @@
       "sha256": "ccfa9df4fd819ddf3c1a2302340345f5a35beb50accff732825b2e17ed94b4bf",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Designer)",
-      "sourceRevision": "60044cc41a39974c9b55501bb955608fbac6784d",
+      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -141,7 +141,7 @@
       "sha256": "efcac4e1d49a50aa492f7077a1834ca25c451c438dc5b7232474508b12f05052",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Anatomy)",
-      "sourceRevision": "60044cc41a39974c9b55501bb955608fbac6784d",
+      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
@@ -318,7 +318,8 @@
       "clearanceStatus": "candidate-not-cleared",
       "referencedBy": [
         "docs/HANDBOOK.md",
-        "docs/BRAND.md"
+        "docs/BRAND.md",
+        "docs/BRAND_AND_COMMUNITY.md"
       ],
       "alt": "Open Isobar candidate mark with an ivory open contour and one cyan wavefront"
     }

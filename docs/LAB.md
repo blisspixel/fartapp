@@ -10,7 +10,7 @@ Open **Response map**. Pick a point along a line of constant time. The clock dep
 
 ![Volume and opening map of release time with selectable solutions and equal-time contours](../docs/media/readme/map.png)
 
-Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Between samples the cursor interpolates mass flow linearly and gauge pressure in square-root space, anchored at the 90% and 99% milestones. Comma and period move the cursor. CSV keeps the original samples. See the [display audit](research/INSTRUMENT_DESIGN.md). Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Choose System, Light or Dark and turn humor off independently.
+Use **Pin run** (P), **Restore pin** (R) and **Undo** (Z). Drag across the plots to compare instants. Dots mark solver samples. Between samples the cursor interpolates mass flow linearly and gauge pressure in square-root space, anchored at the 90% and 99% milestones. Comma and period move the cursor. CSV keeps the original samples. See the [display audit](research/INSTRUMENT_DESIGN.md). Space runs the display. M toggles sound. Lower device volume before enabling it. **Hear A / B** plays the pinned and current sounds. Open **Settings** in the top bar to switch Theme (System, Light, Dark), toggle Humor captions on or off (on by default), pick a perceptually uniform scientific colormap (Cividis [CVD-safe default], Viridis, Magma), or enable Reduced Motion — all persisted locally without changing any physics or audio.
 
 Explore the [valve designer](DESIGNER.md) for moving flaps, material settings and the summit challenge.
 
@@ -33,7 +33,7 @@ For the complete answer key, `fart bench missions` prints the grid and winning i
 
 ## Solve backward
 
-Run `fart bench solve 150mL auto 0.8 930Pa 79ms` to find the opening that gives a 79 ms release. Replace exactly one of volume, opening, coefficient, gauge pressure or time with `auto`. The [calculation guide](research/NUMERICAL_METHODS.md) shows the units, limits and independent check.
+Run `fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms` to find the opening that gives a 79 ms release along with its exact feasible interval. Replace exactly one of volume, opening, coefficient, gauge pressure or time with `auto`. For deeper offline analysis, use `fart bench bellows` (moving-boundary `p dV` thermodynamics), `fart bench spectrum` (Parseval-verified Bluestein/radix-2 PSD and 4× intersample true peak), `fart bench fit` (four-clock Cholesky/QR/SVD identifiability and GUM uncertainty propagation), and `fart bench worksheet` (declarative reproducible scientific DAG notebooks). The [calculation guide](research/NUMERICAL_METHODS.md) shows the units, limits and independent check.
 
 ## Audit your run
 

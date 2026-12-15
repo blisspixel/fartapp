@@ -113,7 +113,7 @@ func TestRepositoryPathsHaveOnePortableIdentity(t *testing.T) {
 
 func TestLinksSupportURLQueriesAndRejectPlatformSpecificPaths(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "docs", "a b.md"), "existing\n")
+	writeFile(t, filepath.Join(root, "docs", "a b.md"), "# Heading\n\nexisting\n")
 	writeFile(t, filepath.Join(root, "README.md"), "[query](docs/a%20b.md?raw=1#heading) [remote](HTTPS://example.com) [mail](MAILTO:a@example.com) [query-only](?raw=1)\n")
 	result, err := CheckLinks(root)
 	if err != nil || len(result.Failures) != 0 || !strings.Contains(result.Report, "1 links") {

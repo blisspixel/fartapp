@@ -7,8 +7,12 @@ description: "Use F.A.R.T. Lab to design valves, compare elevation, export audio
 
 For valve design or a summit experiment, use the matching Rust `fart` binary.
 See [the designer](../../docs/DESIGNER.md) for the seven numerical arguments.
-Start with `fart bench design` and change one parameter at a time.
-A configured MCP host can call `valve_design` with `include_audio` true.
+Start with `fart bench design` and change one parameter at a time, or use
+`fart bench solve --uncertainty`, `fart bench bellows`, `fart bench spectrum`,
+`fart bench fit`, and `fart bench worksheet` for moving-boundary thermodynamics,
+Parseval-verified spectral analysis, four-clock identifiability, and declarative
+reproducible scientific DAG notebooks. A configured MCP host can call
+`valve_design` (with optional `include_audio`) or `bench_worksheet` (read-only).
 Preserve the replay values, WAV digest, units, atmosphere, model limits and
 record digest. Do not turn body shape into fitted physiological parameters.
 Use only new output paths in the requested location. For a movie, check that

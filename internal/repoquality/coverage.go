@@ -125,16 +125,16 @@ func CheckCoverage(root string, options coverageOptions) (CheckResult, error) {
 	}
 	data, err := readFileLimited(profilePath, maxCoverageBytes)
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("cannot read coverage profile %s: %w", options.profile, err)
+		return CheckResult{}, fmt.Errorf("cannot read coverage profile %s: %w", quote(options.profile), err)
 	}
 
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	if !scanner.Scan() {
-		return CheckResult{}, fmt.Errorf("invalid Go coverage profile: %s", options.profile)
+		return CheckResult{}, fmt.Errorf("invalid Go coverage profile: %s", quote(options.profile))
 	}
 	mode := scanner.Text()
 	if mode != "mode: set" && mode != "mode: count" && mode != "mode: atomic" {
-		return CheckResult{}, fmt.Errorf("invalid Go coverage profile: %s", options.profile)
+		return CheckResult{}, fmt.Errorf("invalid Go coverage profile: %s", quote(options.profile))
 	}
 
 	type packageCounts struct {
@@ -151,27 +151,27 @@ func CheckCoverage(root string, options coverageOptions) (CheckResult, error) {
 		line := scanner.Text()
 		matches := coverageRecord.FindStringSubmatch(line)
 		if matches == nil {
-			return CheckResult{}, fmt.Errorf("invalid Go coverage record: %s", line)
+			return CheckResult{}, fmt.Errorf("invalid Go coverage record: %s", quote(line))
 		}
 		profileFile := matches[1]
 		var values [6]int64
 		for index := range values {
 			value, err := strconv.ParseInt(matches[index+2], 10, 64)
 			if err != nil {
-				return CheckResult{}, fmt.Errorf("coverage record contains an overflowing number: %s", line)
+				return CheckResult{}, fmt.Errorf("coverage record contains an overflowing number: %s", quote(line))
 			}
 			values[index] = value
 		}
 		if values[2] < values[0] || values[2] == values[0] && values[3] < values[1] {
-			return CheckResult{}, fmt.Errorf("coverage record has a reversed source range: %s", line)
+			return CheckResult{}, fmt.Errorf("coverage record has a reversed source range: %s", quote(line))
 		}
 		statements, count := values[4], values[5]
 		if mode == "mode: set" && count > 1 {
-			return CheckResult{}, fmt.Errorf("set-mode coverage count exceeds one: %s", line)
+			return CheckResult{}, fmt.Errorf("set-mode coverage count exceeds one: %s", quote(line))
 		}
 		prefix := modulePath + "/"
 		if !strings.HasPrefix(profileFile, prefix) {
-			return CheckResult{}, fmt.Errorf("coverage record is outside the module: %s", profileFile)
+			return CheckResult{}, fmt.Errorf("coverage record is outside the module: %s", quote(profileFile))
 		}
 		relativeFile := strings.TrimPrefix(profileFile, prefix)
 		localFile, err := repositoryPath(root, relativeFile)
@@ -179,14 +179,14 @@ func CheckCoverage(root string, options coverageOptions) (CheckResult, error) {
 			return CheckResult{}, err
 		}
 		if _, err := containedPath(root, localFile); err != nil {
-			return CheckResult{}, fmt.Errorf("covered source escapes the module: %s", relativeFile)
+			return CheckResult{}, fmt.Errorf("covered source escapes the module: %s", quote(relativeFile))
 		}
 		if info, err := os.Stat(localFile); err != nil || !info.Mode().IsRegular() || filepath.Ext(localFile) != ".go" {
-			return CheckResult{}, fmt.Errorf("covered source file not found: %s", relativeFile)
+			return CheckResult{}, fmt.Errorf("covered source file not found: %s", quote(relativeFile))
 		}
 		block := strings.Join(matches[1:6], ":")
 		if _, exists := blocks[block]; exists {
-			return CheckResult{}, fmt.Errorf("duplicate Go coverage block: %s", line)
+			return CheckResult{}, fmt.Errorf("duplicate Go coverage block: %s", quote(line))
 		}
 		blocks[block] = struct{}{}
 		isGenerated, known := generated[localFile]

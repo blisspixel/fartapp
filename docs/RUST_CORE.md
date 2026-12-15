@@ -54,11 +54,11 @@ their response strings retain the permanent legacy behavior.
 | Crate | Present responsibility | Dependencies |
 | --- | --- | --- |
 | [fart-domain](../crates/fart-domain/src/lib.rs) | Validated SI quantities, component IDs, immutable reservoir/restriction/blowdown configs, closures, area laws, withdrawal fractions, and toy intensity | Standard library |
-| [fart-core](../crates/fart-core/src/lib.rs) | Pure reservoir, restriction, coupled blowdown, RP-1, two-mass acoustics, 1D/axisymmetric/3D/MPI FV Euler, quadrature certificates, surrogate, PRNG, and expansions | Domain and standard library |
-| [fart-services](../crates/fart-services/src/lib.rs) | Bounded parsing, predictions, local & generalized play sessions, `.fart` archives, worlds, ensembles, artifacts, MCP/A2A adapters, doctor/config/TUF services | Domain, core, Serde, JSON, canonicalization, and SHA-256 |
-| [fart-tui](../crates/fart-tui/src/lib.rs) | Bounded ANSI/BiDi-sanitized 2.0 `htop`-style Terminal Lab renderer, layouts, sparklines, and screen-reader output | Domain, core, and services |
-| [fart-gdext](../crates/fart-gdext/src/lib.rs) | 3.0 Native Reference Enclosure bridge, deterministic frame JSON, and automation scenes for Godot 4 | Domain, core, and services |
-| [fart-cli](../crates/fart-cli/src/lib.rs) | 31 native CLI commands, bounded streams, files, output, and process-facing Go/Rust parity tests | Services, TUI, and gdext; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
+| [fart-core](../crates/fart-core/src/lib.rs) | Pure reservoir, restriction, coupled blowdown, moving-boundary bellows, RP-1, RK4 two-mass acoustics, Bluestein/radix-2 spectrum & 4× true-peak meter, four-clock Cholesky/QR/SVD identifiability, 1D/axisymmetric/3D/MPI FV Euler, quadrature certificates, surrogate, PRNG, and expansions | Domain and standard library |
+| [fart-services](../crates/fart-services/src/lib.rs) | Bounded parsing, predictions, local & generalized play sessions, `.fart` archives, bench/solve/bellows/spectrum/fit/worksheet services, worlds, ensembles, artifacts, MCP/A2A adapters, doctor/config/TUF services | Domain, core, Serde, JSON, canonicalization, and SHA-256 |
+| [fart-tui](../crates/fart-tui/src/lib.rs) | Bounded ANSI/BiDi-sanitized 2.0 `htop`-style Terminal Lab renderer, live off-grid bench session, layouts, sparklines, and screen-reader output | Services |
+| [fart-gdext](../crates/fart-gdext/src/lib.rs) | 3.0 Native Reference Enclosure bridge, deterministic frame JSON, and automation scenes for Godot 4 | Services |
+| [fart-cli](../crates/fart-cli/src/lib.rs) | 31 native CLI commands (plus expanded `bench` analysis subcommands), bounded streams, files, output, and process-facing Go/Rust parity tests | Services, TUI, and gdext; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
 
 All six crates inherit `publish = false` and `unsafe_code = "forbid"` from the workspace manifest.
 
@@ -176,7 +176,8 @@ can match with `numerical_verification: no-prediction-attempts`; baseline admiss
 is still checked and separately disclosed. No live writer is restored and the
 expected transcript is never modified. See the
 [local identity decision](RECORD_IDENTITY.md) for the exact comparison and trust
-boundaries. The certified `.fart` archive remains separate work.
+boundaries. Certified `.fart` case archives live separately in
+`crates/fart-services/src/archive.rs` (`fart archive`).
 
 ## Comparison and independent evidence
 
@@ -293,15 +294,17 @@ new implementation revisions without changing their request or report schemas.
 
 ## Dependency and build-script scope
 
-[Cargo.toml](../Cargo.toml) pins four direct registry dependencies exactly and
-disables their default features at the workspace declaration:
+[Cargo.toml](../Cargo.toml) declares four direct registry dependencies and
+disables their default features at the workspace declaration (exact pins for
+`serde`, `serde_json_canonicalizer`, and `sha2`; `serde_json` locked in
+`Cargo.lock`):
 
-| Direct dependency | Version | Explicit workspace features |
+| Direct dependency | Locked version | Explicit workspace features |
 | --- | --- | --- |
 | `serde` | 1.0.230 | `std` |
 | `serde_json` | 1.0.157 | `std`, `float_roundtrip` |
 | `serde_json_canonicalizer` | 0.4.1 | None |
-| `sha2` | 0.11.1 | None |
+| `sha2` | 0.11.3 | None |
 
 Canonicalization enables the transitive `default` feature of `serde` and
 `serde_json`; each of those defaults enables only `std` at the pinned version.
@@ -320,20 +323,20 @@ for the ARM64 Linux and Apple CPU-detection paths:
 | `serde` | 1.0.230 | Serialization and deserialization interfaces |
 | `serde_core` | 1.0.230 | Shared trait implementations, with `std` and `result` |
 | `serde_json` | 1.0.157 | JSON parsing and rendering, with binary64 round-trip parsing |
-| `itoa` | 1.0.18 | Integer formatting |
-| `memchr` | 2.8.3 | Byte searching |
+| `itoa` | 1.0.19 | Integer formatting |
+| `memchr` | 2.8.4 | Byte searching |
 | `zmij` | 1.0.23 | Floating-point formatting |
 | `serde_json_canonicalizer` | 0.4.1 | RFC 8785 serialization of strict, owned JSON values |
-| `ryu-js` | 1.0.3 | ECMAScript-compatible number serialization for canonicalization |
-| `sha2` | 0.11.1 | SHA-256 fingerprints |
-| `cfg-if` | 1.0.4 | Compile-time platform selection |
-| `cpufeatures` | 0.3.1 | Platform CPU-feature detection for SHA-256 |
+| `ryu-js` | 1.0.4 | ECMAScript-compatible number serialization for canonicalization |
+| `sha2` | 0.11.3 | SHA-256 fingerprints |
+| `cfg-if` | 1.0.5 | Compile-time platform selection |
+| `cpufeatures` | 0.3.2 | Platform CPU-feature detection for SHA-256 |
 | `digest` | 0.11.3 | Digest interfaces, with `default` and `block-api` |
-| `block-buffer` | 0.12.1 | Digest block buffering |
+| `block-buffer` | 0.12.2 | Digest block buffering |
 | `crypto-common` | 0.2.2 | Shared cryptographic traits |
-| `hybrid-array` | 0.4.14 | Fixed-size arrays for the digest implementation |
+| `hybrid-array` | 0.4.16 | Fixed-size arrays for the digest implementation |
 | `typenum` | 1.20.1 | Type-level integers, with `const-generics` |
-| `libc` | 0.2.189 | Target-conditioned CPU-detection FFI |
+| `libc` | 0.2.191 | Target-conditioned CPU-detection FFI |
 
 The lockfile also contains `serde_derive`, `proc-macro2`, `quote`, `syn`, and
 `unicode-ident`. Those five packages belong to inactive optional or
@@ -351,12 +354,12 @@ streaming helpers that lose duplicate members or unchecked UTF-8 string
 helpers. CPU detection chooses a SHA implementation; it does not supply
 scientific model inputs.
 
-All four workspace crates inherit `unsafe_code = "forbid"`. This policy covers
+All six workspace crates inherit `unsafe_code = "forbid"`. This policy covers
 the project's Rust sources; it does not prohibit unsafe implementations inside
 the standard library or external dependencies. Neither the dependency
 allowlist nor the source lint proves whole-program memory safety.
 
-There are no workspace build scripts. The five permitted dependency scripts
+There are no workspace build scripts. The six permitted dependency scripts
 were reviewed at the locked versions:
 
 | Package | Reviewed build-time behavior |
@@ -365,6 +368,7 @@ were reviewed at the locked versions:
 | `serde_core` | Writes its private Rust module under `OUT_DIR`; probes compiler version and reads the Cargo target |
 | `serde_json` | Selects arithmetic width from Cargo target architecture and pointer-width variables |
 | `zmij` | Probes compiler version and reads Cargo optimization settings |
+| `cpufeatures` | Queries `$RUSTC --print target-features` for target architecture feature cfg emission (no network or C/C++ build) |
 | `libc` | Reads compiler and target configuration, probes `rustc --version` through any configured wrapper, attempts `emcc -dumpversion`, and probes `freebsd-version` only when `LIBC_CI` is set |
 
 These script bodies contain no network client or native C/C++ build invocation.
@@ -377,9 +381,9 @@ version, or build-script change needs a corresponding policy review.
 
 ## Verification and promotion
 
-[The dependency policy](../.cargo/deny.toml), enforced by `cargo-deny` 0.20.2,
+[The dependency policy](../.cargo/deny.toml), enforced by `cargo-deny` 0.22.3,
 allows only the 17 reviewed external packages, their reviewed feature sets,
-five build scripts, and the crates.io registry. It rejects duplicate versions,
+six build scripts, and the crates.io registry. It rejects duplicate versions,
 unreviewed registry or Git sources, and unapproved licenses; the accepted
 license choices are Apache-2.0 and MIT. Advisory exceptions are empty. The
 policy examines the workspace with all features enabled.
@@ -387,10 +391,10 @@ policy examines the workspace with all features enabled.
 The implemented [Rust CI jobs](../.github/workflows/ci.yml) build and test on
 Linux, macOS, and Windows. The quality job checks formatting, Clippy and rustdoc
 with warnings denied, release builds, dependency policy, complete-report Go
-parity, and LLVM source-line coverage. `cargo-llvm-cov` 0.9.0 generates coverage;
+parity, and LLVM source-line coverage. `cargo-llvm-cov` 0.9.4 generates coverage;
 the repository's
 [coverage checker](../internal/repoquality/rust_coverage.go) requires at least
-90 percent aggregate and 80 percent in each of the four crates. It recomputes
+90 percent aggregate and 80 percent in each of the six crates. It recomputes
 counts from the actual `src` trees, rejects missing or duplicate evidence, and
 does not count dependency or integration-test lines toward production coverage.
 
@@ -404,6 +408,7 @@ Useful local checks are:
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
+cargo test --locked --workspace --no-default-features
 cargo deny --locked check
 cargo llvm-cov --locked --workspace --all-features --json --summary-only --output-path artifacts/coverage/rust.json
 go run ./tools/repoquality rust-coverage --profile artifacts/coverage/rust.json --aggregate 90 --package 80
@@ -413,7 +418,5 @@ Rustdoc also runs with `RUSTDOCFLAGS=-D warnings` in CI. Install the exact
 quality-tool versions declared in that workflow before running the two Cargo
 subcommands locally. Create `artifacts/coverage` before collecting coverage.
 Set `FARTAPP_GO_ORACLE` to the built Go CLI when collecting
-parity evidence. General `PlayService` admission, `CapabilityService`,
-cancellation, multiple-operator sessions, full Go command parity, certified
-archives, and external protocol contracts remain separate
-[roadmap work](../ROADMAP.md).
+parity evidence. Remaining post-preview milestones (live native desktop bridge
+and optional GPU Kokkos acceleration) are tracked in [ROADMAP.md](../ROADMAP.md).

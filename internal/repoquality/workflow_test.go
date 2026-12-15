@@ -97,3 +97,45 @@ func singlePinnedAction(t *testing.T, workflow, text, action string) string {
 	}
 	return pin
 }
+
+func TestCheckWorkflowsAndMarkdownAnchors(t *testing.T) {
+	root := t.TempDir()
+	// Missing .github/workflows directory is tolerated cleanly.
+	res, err := CheckWorkflows(root)
+	if err != nil || len(res.Failures) != 0 {
+		t.Fatalf("empty workflows = %#v, %v", res, err)
+	}
+	// Pinned, local, and docker uses pass; mutable tag fails.
+	writeFile(t, filepath.Join(root, ".github", "workflows", "ok.yml"), ""+
+		"jobs:\n  a:\n    steps:\n      - uses: ./local/action\n      - uses: docker://alpine:3.20\n"+
+		"      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567\n")
+	res, err = CheckWorkflows(root)
+	if err != nil || len(res.Failures) != 0 || !strings.Contains(res.Report, "1 pins") {
+		t.Fatalf("valid workflow = %#v, %v", res, err)
+	}
+	writeFile(t, filepath.Join(root, ".github", "workflows", "bad.yaml"), ""+
+		"jobs:\n  b:\n    steps:\n      - uses: actions/checkout@v4\n")
+	res, err = CheckWorkflows(root)
+	if err != nil || len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "unpinned workflow action") {
+		t.Fatalf("unpinned workflow = %#v, %v", res, err)
+	}
+
+	// Markdown heading anchor validation (same-file, duplicate suffix, cross-file, code fence ignored).
+	docsRoot := t.TempDir()
+	writeFile(t, filepath.Join(docsRoot, "README.md"), ""+
+		"# Top Title\n\n## Repeat\n\n## Repeat\n\n"+
+		"```md\n[ignored](missing.md#nope)\n# Fake Heading\n```\n\n"+
+		"`[inline](also-ignored.md#nope)`\n\n"+
+		"[ok1](#top-title) [ok2](#repeat-1) [ok3](other.md#sub-section)\n")
+	writeFile(t, filepath.Join(docsRoot, "other.md"), "# Other\n\n## Sub [Section](https://example.com)\n")
+	linkRes, err := CheckLinks(docsRoot)
+	if err != nil || len(linkRes.Failures) != 0 {
+		t.Fatalf("valid anchors failed: %#v, %v", linkRes, err)
+	}
+	writeFile(t, filepath.Join(docsRoot, "README.md"), ""+
+		"# Real\n\n[bad-local](#missing-anchor) [bad-cross](other.md#nope) [bad-esc](#%zz)\n")
+	linkRes, err = CheckLinks(docsRoot)
+	if err != nil || len(linkRes.Failures) != 3 {
+		t.Fatalf("expected 3 broken anchor failures, got %#v, %v", linkRes, err)
+	}
+}

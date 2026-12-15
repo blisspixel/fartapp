@@ -36,7 +36,7 @@ The 972 desktop combinations are generated offline by the Rust CLI. Intermediate
 
 ## Record a movie
 
-On Linux with a graphical session, use a new output path. On macOS or Windows replace the first token with the installed desktop executable. All seven values must be desktop choices. The renderer uses [Godot movie mode](https://docs.godotengine.org/en/4.4/tutorials/animation/creating_movies.html).
+On Linux with a graphical session, use a new output path. On macOS or Windows replace the first token with the installed desktop executable. All seven values must be desktop choices. The renderer uses [Godot movie mode](https://docs.godotengine.org/en/4.8/tutorials/animation/creating_movies.html).
 
 ```sh
 ~/.local/bin/fart-lab --write-movie summit.avi --fixed-fps 60 -- --film 200 2 930 150 144 0.025 8849
