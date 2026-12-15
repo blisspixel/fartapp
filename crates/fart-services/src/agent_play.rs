@@ -737,7 +737,9 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"},
                 {"name": "bench_worksheet", "inputSchema":{"type":"object","additionalProperties":false,"required":["worksheet"],"properties":{"worksheet":{"type":"object"}}}, "description": "Evaluate a bounded read-only fart.worksheet/v1 declarative scientific DAG"},
                 {"name": "equation_lookup", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"}}}, "description": "Search the offline governing equation reference with SI units and validity limits"},
-                {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"}
+                {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"},
+                {"name": "calc_convert", "inputSchema":{"type":"object","additionalProperties":false,"required":["value","from","to"],"properties":{"value":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"sigma":{"type":"number"},"ambient_pa":{"type":"number"},"ambient_sigma_pa":{"type":"number"}}}, "description": "Exact rational SI/aerospace unit conversion with gauge/absolute and temperature-interval frame guards"},
+                {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -916,6 +918,93 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                             -32602,
                             "world_profile_eval requires string 'world' argument (<= 64 bytes)"
                                 .to_owned(),
+                        ))
+                    }
+                }
+                "calc_convert" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "value" | "from" | "to" | "sigma" | "ambient_pa" | "ambient_sigma_pa"
+                        )
+                    }) {
+                        Err((-32602, "unknown argument for calc_convert".to_owned()))
+                    } else if let (Some(val), Some(from), Some(to)) = (
+                        args.get("value").and_then(Value::as_str),
+                        args.get("from").and_then(Value::as_str),
+                        args.get("to").and_then(Value::as_str),
+                    ) {
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("'{key}' must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        match (
+                            opt_num("sigma"),
+                            opt_num("ambient_pa"),
+                            opt_num("ambient_sigma_pa"),
+                        ) {
+                            (Ok(sigma), Ok(amb), Ok(amb_sig)) => {
+                                match crate::calc::calc_convert_json(
+                                    val, sigma, from, to, amb, amb_sig,
+                                ) {
+                                    Ok(report) => Ok(json!({
+                                        "content": [{"type": "text", "text": report}]
+                                    })),
+                                    Err(e) => {
+                                        let bounded = crate::profiles::sanitize_token(&e);
+                                        Err((-32602, format!("conversion refused: {bounded}")))
+                                    }
+                                }
+                            }
+                            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => Err(e),
+                        }
+                    } else {
+                        Err((
+                            -32602,
+                            "calc_convert requires string 'value', 'from', and 'to' arguments"
+                                .to_owned(),
+                        ))
+                    }
+                }
+                "calc_roots" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "area_ratio" | "gamma"))
+                    {
+                        Err((-32602, "unknown argument for calc_roots".to_owned()))
+                    } else if let Some(ar) = args
+                        .get("area_ratio")
+                        .and_then(Value::as_f64)
+                        .filter(|x| x.is_finite())
+                    {
+                        let gamma_res = match args.get("gamma") {
+                            None => Ok(1.4),
+                            Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                (-32602, "'gamma' must be a finite number".to_owned())
+                            }),
+                        };
+                        match gamma_res {
+                            Ok(gamma) => match crate::calc::calc_mach_area_json(ar, gamma) {
+                                Ok(report) => Ok(json!({
+                                    "content": [{"type": "text", "text": report}]
+                                })),
+                                Err(e) => {
+                                    let bounded = crate::profiles::sanitize_token(&e);
+                                    Err((-32602, format!("root solve failed: {bounded}")))
+                                }
+                            },
+                            Err(e) => Err(e),
+                        }
+                    } else {
+                        Err((
+                            -32602,
+                            "calc_roots requires finite numeric 'area_ratio' argument".to_owned(),
                         ))
                     }
                 }
