@@ -2,7 +2,7 @@
 # Per-user install. Fetch the complete script before executing it.
 set -eu
 umask 077
-tag=v0.9.0-rc.7
+tag=v0.9.0-rc.8
 base="https://github.com/blisspixel/fartapp/releases/download/$tag"
 case "$(uname -m)" in
     x86_64|amd64) cpu=x86_64 ;;

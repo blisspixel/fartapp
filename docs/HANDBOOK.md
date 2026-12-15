@@ -102,7 +102,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.7
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.8
 ```
 
 `fartapp version` prints the module version from that install. A commit is

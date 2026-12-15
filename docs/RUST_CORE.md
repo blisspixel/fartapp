@@ -1,6 +1,6 @@
 # Native Rust core and local verification
 
-The Rust workspace (`v0.9.0-rc.7`) spans six crates (`unsafe_code = "forbid"`)
+The Rust workspace (`v0.9.0-rc.8`) spans six crates (`unsafe_code = "forbid"`)
 supplying the permanent five-level toy, analytical ideal-mixture reservoir
 prediction, quasi-steady restriction flow and prescribed histories, coupled
 blowdown (`walk simulate`/`refine`), Reference Pfft (`ref:rp1:v1`), procedural

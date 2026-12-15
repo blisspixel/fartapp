@@ -7,19 +7,19 @@ Design a puff, hear it, then try to keep a seed courier in orbit around a very s
 
 ## Install
 
-The [rc.7 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.7) includes the desktop app, terminal lab and both command-line tools.
+The [rc.8 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.8) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.8/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.7/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.8/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).

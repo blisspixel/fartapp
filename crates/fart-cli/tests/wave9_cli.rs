@@ -175,7 +175,7 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert!(o_vh.contains("fart version"));
     let (c_v, o_v, _) = run_cli(&["-V"]);
     assert_eq!(c_v, 0);
-    assert!(o_v.contains("0.9.0-rc.7"));
+    assert!(o_v.contains("0.9.0-rc.8"));
 
     // a2a card rejects bogus args and handles --help
     assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
@@ -252,11 +252,11 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     };
     assert_ne!(verify(), 0);
     std::fs::write(&archive, data).unwrap();
-    write(6, 4102444800);
-    assert_ne!(verify(), 0);
-    write(7, 1);
-    assert_ne!(verify(), 0);
     write(7, 4102444800);
+    assert_ne!(verify(), 0);
+    write(8, 1);
+    assert_ne!(verify(), 0);
+    write(8, 4102444800);
     assert_eq!(verify(), 0);
     // Reversed flag order (--artifact before --meta) also succeeds.
     assert_eq!(
