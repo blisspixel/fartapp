@@ -57,10 +57,7 @@ pub struct StreamConfig {
 impl StreamConfig {
     /// Validate explicit streaming workload bounds.
     pub fn validate(&self) -> Result<(), &'static str> {
-        if !self.unit_scale.is_finite()
-            || self.unit_scale == 0.0
-            || !self.unit_offset.is_finite()
-        {
+        if !self.unit_scale.is_finite() || self.unit_scale == 0.0 || !self.unit_offset.is_finite() {
             return Err("invalid_unit_conversion");
         }
         if !self.peak_threshold.is_finite() {

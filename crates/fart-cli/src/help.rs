@@ -23,6 +23,8 @@ Core physics & metrology:
 Play, worlds, sound & artifacts:
   dock         Investigate the missing docking signal.
   bench        Solve a custom puff with traces, spectrum and recoil.
+  profile      World/character profiles, 3-depth view, mystery, duet & equations.
+  data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
   quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
@@ -530,6 +532,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("dock")] => Some(DOCK),
         [Some("bench")] | [Some("bench"), _] => Some(BENCH),
+        [Some("profile")] | [Some("profile"), _] => Some(PROFILE),
+        [Some("data")] | [Some("data"), _] => Some(DATA),
         [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
@@ -593,4 +597,46 @@ Units for solve: mL/L/m3, mm2/cm2/m2, dimensionless Cd, gauge Pa/kPa, t99 ms/s.
 Bench bounds:  50..200 mL, 0.5..2 mm2, Cd 0.6..0.9, 350..4200 Pa.
 Design bounds: 50..400 mL, 0.5..2 mm2, 350..2400 Pa, 50..350 mg, 30..150 N/m, 0.015..0.2, 0..9000 m.
 Returns JSON.
+";
+
+pub(super) const PROFILE: &str = "\
+Wave 5 profiles, three-depth workbench, mystery/duet handoff, and equations
+
+Usage:
+  fart profile worlds
+  fart profile characters
+  fart profile eval <world-id|JSON_PATH> [VOLUME_ML AREA_MM2 CD OVERPRESSURE_PA]
+  fart profile save <world|character> <id> --output <PATH> [--force]
+  fart profile depth <explorer|lab|research> V A CD PA [--pin V2 A2 CD2 PA2] [--sample IDX] [--prediction primary|pinned|tie]
+  fart profile mystery V1 A1 CD1 PA1 V2 A2 CD2 PA2 [--sensor clock|flow|both]
+  fart profile duet V1 A1 CD1 PA1 V2 A2 CD2 PA2 [--pattern A-B-B-A] [--spacing S] [--observerless]
+  fart profile equations [QUERY]
+
+Worlds: earth-sea-level, everest-8849m, mars-jezero, titan-surface, venus-55km, moon-vacuum, iss-cabin.
+Characters (fictional starting points): mika, tomas, priya, kofi.
+Returns deterministic JSON without mutating original runs.
+";
+
+pub(super) const DATA: &str = "\
+Wave 6-7 offline field time-series, planetary channel analysis, and streaming scale
+
+Usage:
+  fart data harmonic <CSV_PATH> --time COL --value COL --period P [options]
+  fart data channels <CSV_PATH> [--bin-width HR] [--expected N] [--min-coverage F]
+  fart data puzzle <CSV_PATH> --time COL --value COL --period P --cutoff T [options]
+  fart data scale [--rows N] [--partitions P] [--workers W] [--tiles T] [--no-faults] [--no-serial-check]
+  fart data worker-bench [--iterations N]
+  fart data equations [QUERY]
+
+Harmonic options:
+  --harmonics 1..6       --drift                --sigma COL         --quality COL
+  --time-unit UNIT       --value-unit UNIT      --holdout T         --gap-threshold DT
+  --checkpoint PATH      --chunk-rows N         --interrupt-after K
+
+Examples:
+  fart data harmonic testdata/field/synthetic-mars-meda-pressure.csv --time time_sol --value pressure_pa --sigma sigma_pa --quality quality_flag --period 1.0 --harmonics 2 --drift --holdout 2.0
+  fart data channels testdata/field/synthetic-lunar-diviner-channels.csv --bin-width 6 --expected 10 --min-coverage 0.5
+  fart data scale --rows 100000 --partitions 8 --workers 4
+  fart data worker-bench --iterations 10
+Returns JSON. Never mutates source files.
 ";

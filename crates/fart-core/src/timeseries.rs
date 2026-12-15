@@ -626,8 +626,7 @@ pub fn score_hidden_trace_prediction(
         })
         .collect();
     clean.sort_by(|a, b| a.time.total_cmp(&b.time));
-    let (visible, hidden): (Vec<_>, Vec<_>) =
-        clean.into_iter().partition(|s| s.time < cutoff_time);
+    let (visible, hidden): (Vec<_>, Vec<_>) = clean.into_iter().partition(|s| s.time < cutoff_time);
     if visible.is_empty() || hidden.is_empty() {
         return Err("cutoff_must_split_nonempty_visible_and_hidden_tails");
     }
@@ -712,9 +711,7 @@ fn symmetric_jacobi_eigen(mat: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>),
                 }
             }
         }
-        let diag_scale = (0..n)
-            .map(|i| a[i * n + i].abs())
-            .fold(1.0_f64, f64::max);
+        let diag_scale = (0..n).map(|i| a[i * n + i].abs()).fold(1.0_f64, f64::max);
         if max_off <= 1e-14 * diag_scale {
             break;
         }

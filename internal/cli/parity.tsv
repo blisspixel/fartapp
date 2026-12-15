@@ -39,3 +39,5 @@ expand	rust	fart expand pack cosmological --scale 1.0
 vent	rust	fart vent --ratio 2
 dock	rust	fart dock
 bench	rust	fart bench 100 1 0.8 930
+profile	rust	fart profile worlds
+data	rust	fart data scale --rows 10000 --partitions 4 --workers 2

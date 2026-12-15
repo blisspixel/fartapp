@@ -82,9 +82,7 @@ fn generate_partition_rows(
         let group_id = (r % 4) as u32;
         // Raw pressure in mbar (converted to Pa via scale=100.0):
         // baseline 7.40 mbar (740 Pa) + diurnal 0.18 mbar (18 Pa) + semidiurnal 0.06 mbar (6 Pa)
-        let mut raw_mbar = 7.40
-            + 0.18 * (TAU * t).cos()
-            - 0.05 * (TAU * t).sin()
+        let mut raw_mbar = 7.40 + 0.18 * (TAU * t).cos() - 0.05 * (TAU * t).sin()
             + 0.06 * (2.0 * TAU * t).cos()
             + 0.01 * (group_id as f64);
         let mut qflag = 0i32;
@@ -187,18 +185,20 @@ pub fn run_scale_qualification(req: &ScaleQualificationRequest) -> Result<String
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(worker_count);
         for slice in specs.chunks(chunk_size) {
-            handles.push(scope.spawn(move || -> Result<Vec<(PartitionReduction, String)>, String> {
-                let mut local = Vec::with_capacity(slice.len());
-                for &(pid, start, end) in slice {
-                    let rows =
-                        generate_partition_rows(pid, start, end, req.total_rows, rows_per_part);
-                    let red = reduce_partition(pid, &rows, cfg, None, None)
-                        .map_err(|e| format!("partition {pid} failed: {e}"))?;
-                    let dig = shard_digest(&red);
-                    local.push((red, dig));
-                }
-                Ok(local)
-            }));
+            handles.push(scope.spawn(
+                move || -> Result<Vec<(PartitionReduction, String)>, String> {
+                    let mut local = Vec::with_capacity(slice.len());
+                    for &(pid, start, end) in slice {
+                        let rows =
+                            generate_partition_rows(pid, start, end, req.total_rows, rows_per_part);
+                        let red = reduce_partition(pid, &rows, cfg, None, None)
+                            .map_err(|e| format!("partition {pid} failed: {e}"))?;
+                        let dig = shard_digest(&red);
+                        local.push((red, dig));
+                    }
+                    Ok(local)
+                },
+            ));
         }
         for h in handles {
             let chunk_out = h
@@ -287,8 +287,8 @@ pub fn run_scale_qualification(req: &ScaleQualificationRequest) -> Result<String
         let s_red = reduce_partition(0, &all_rows, cfg, None, None)
             .map_err(|e| format!("serial reference failed: {e}"))?;
         serial_parts.push(s_red);
-        let serial_merged = merge_partitions(serial_parts, cfg)
-            .map_err(|e| format!("serial merge failed: {e}"))?;
+        let serial_merged =
+            merge_partitions(serial_parts, cfg).map_err(|e| format!("serial merge failed: {e}"))?;
         Some(compare_with_serial(&merged, &serial_merged))
     } else {
         None
@@ -450,8 +450,13 @@ pub fn benchmark_bench_worker(iterations: usize) -> Result<String, String> {
     let worker = std::thread::spawn(move || {
         while let Ok((req, cancel)) = rx_req.recv() {
             let t0 = Instant::now();
-            let res = summarize_cancellable(&req, Some(&cancel))
-                .map(|s| (s.run_id, t0.elapsed().as_secs_f64() * 1000.0, s.record_sha256));
+            let res = summarize_cancellable(&req, Some(&cancel)).map(|s| {
+                (
+                    s.run_id,
+                    t0.elapsed().as_secs_f64() * 1000.0,
+                    s.record_sha256,
+                )
+            });
             if tx_res.send(res).is_err() {
                 break;
             }

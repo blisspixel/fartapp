@@ -408,6 +408,16 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "bubble chemistry pack consortium apocalypse",
             "Run multiphase, chemistry, extreme-regime, and G5 packs.",
         ),
+        (
+            "profile",
+            "worlds characters eval save depth mystery duet equations",
+            "Saved world/character profiles, Explorer/Lab/Research depth views, mystery/duet, and equations.",
+        ),
+        (
+            "data",
+            "harmonic channels puzzle scale worker-bench equations",
+            "Offline field harmonic WLS with checkpoints, planetary channels, streaming scale, and worker bench.",
+        ),
         ("version", "", "Print the release tag and commit."),
         ("help", "", "Show command help without reading inputs."),
     ];

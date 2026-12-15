@@ -450,7 +450,10 @@ pub fn parse_world_profile_json(raw: &str) -> Result<WorldProfile, String> {
         None => ambient_pressure_pa > 0.0,
     };
     if ambient_pressure_pa == 0.0 && acoustic_medium {
-        return Err("vacuum world (ambient_pressure_pa == 0) cannot claim acoustic_medium = true".to_owned());
+        return Err(
+            "vacuum world (ambient_pressure_pa == 0) cannot claim acoustic_medium = true"
+                .to_owned(),
+        );
     }
     let gas_label = obj
         .get("gas_label")
@@ -525,7 +528,10 @@ pub fn parse_character_profile_json(raw: &str) -> Result<CharacterProfile, Strin
     if let Some(v) = obj.get("fictional_starting_point")
         && v.as_bool() != Some(true)
     {
-        return Err("fictional_starting_point must be true (character profiles are not biological norms)".to_owned());
+        return Err(
+            "fictional_starting_point must be true (character profiles are not biological norms)"
+                .to_owned(),
+        );
     }
     let id = req_safe_id(obj, "id")?;
     let display_name = req_bounded_str(obj, "display_name", 80)?;
@@ -610,8 +616,8 @@ pub fn evaluate_world_puff(
         101_325.0
     };
     let p_initial = p_ref + overpressure_pa;
-    let initial_mass = (p_initial * volume_m3)
-        / (world.gas_constant_j_kg_k * world.ambient_temperature_k);
+    let initial_mass =
+        (p_initial * volume_m3) / (world.gas_constant_j_kg_k * world.ambient_temperature_k);
     let cv = world.gas_constant_j_kg_k / (world.gamma - 1.0);
     let comp = Component::new(
         "world_gas_surrogate",
@@ -959,13 +965,14 @@ pub fn create_mystery_recipe(
     let a = eval_bench_point(run_a)?;
     let b = eval_bench_point(run_b)?;
     let dt_ms = (a.t99_s - b.t99_s).abs() * 1000.0;
-    let flow_rel =
-        (a.initial_flow_kg_s - b.initial_flow_kg_s).abs() / a.initial_flow_kg_s.max(b.initial_flow_kg_s).max(1e-18);
+    let flow_rel = (a.initial_flow_kg_s - b.initial_flow_kg_s).abs()
+        / a.initial_flow_kg_s.max(b.initial_flow_kg_s).max(1e-18);
     let cond_a = run_a[1] * run_a[2];
     let cond_b = run_b[1] * run_b[2];
     let geometry_differs = (run_a[1] - run_b[1]).abs() > 1e-6 || (run_a[2] - run_b[2]).abs() > 1e-6;
     let clock_tie = dt_ms <= 0.5;
-    let both_tie_different_parts = clock_tie && flow_rel <= 1e-4 && geometry_differs && (cond_a - cond_b).abs() <= 1e-4;
+    let both_tie_different_parts =
+        clock_tie && flow_rel <= 1e-4 && geometry_differs && (cond_a - cond_b).abs() <= 1e-4;
     let ambiguous_under_sensor = match sensor.as_str() {
         "clock" => clock_tie && flow_rel > 0.05,
         "flow" => flow_rel <= 1e-4 && dt_ms > 0.5,

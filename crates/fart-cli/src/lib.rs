@@ -7,6 +7,7 @@ mod play;
 mod restriction;
 mod wave10;
 mod wave11;
+mod wave12;
 mod wave3;
 mod wave4;
 mod wave5;
@@ -168,6 +169,12 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "enclosure") {
         return wave11::run_enclosure_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "profile") {
+        return wave12::run_profile_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "data") {
+        return wave12::run_data_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);

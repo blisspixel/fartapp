@@ -90,7 +90,8 @@ pub fn parse_harmonic_csv_bytes(
     if bytes.len() > MAX_FIELD_CSV_BYTES {
         return Err("field CSV exceeds 32 MiB limit".to_owned());
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| "field CSV must be valid UTF-8".to_owned())?;
+    let text =
+        std::str::from_utf8(bytes).map_err(|_| "field CSV must be valid UTF-8".to_owned())?;
     let mut lines = text.lines();
     let header_line = lines
         .next()
@@ -351,8 +352,8 @@ pub fn analyze_harmonic_csv_checkpointed(
 
     // Load and verify existing checkpoint if present.
     let (mut cursor, mut acc, mut resumed_from_checkpoint) = if checkpoint_path.exists() {
-        let raw_cp = fs::read(checkpoint_path)
-            .map_err(|e| format!("cannot read checkpoint: {e}"))?;
+        let raw_cp =
+            fs::read(checkpoint_path).map_err(|e| format!("cannot read checkpoint: {e}"))?;
         if raw_cp.len() > MAX_CHECKPOINT_BYTES {
             return Err("checkpoint exceeds 256 KiB limit".to_owned());
         }
@@ -362,7 +363,10 @@ pub fn analyze_harmonic_csv_checkpointed(
             return Err("checkpoint schema mismatch".to_owned());
         }
         if cp["source_sha256"].as_str() != Some(source_sha256.as_str()) {
-            return Err("checkpoint source_sha256 does not match current input (refusing stale checkpoint)".to_owned());
+            return Err(
+                "checkpoint source_sha256 does not match current input (refusing stale checkpoint)"
+                    .to_owned(),
+            );
         }
         // Verify internal checkpoint digest before trusting state.
         let claimed = cp["checkpoint_sha256"]
@@ -374,7 +378,10 @@ pub fn analyze_harmonic_csv_checkpointed(
             obj.remove("checkpoint_sha256");
         }
         if canonical_digest(&without_hash) != claimed {
-            return Err("checkpoint digest verification failed (tampered or truncated checkpoint)".to_owned());
+            return Err(
+                "checkpoint digest verification failed (tampered or truncated checkpoint)"
+                    .to_owned(),
+            );
         }
         let saved_cursor = cp["processed_train_rows"]
             .as_u64()
@@ -448,8 +455,8 @@ pub fn analyze_harmonic_csv_checkpointed(
         if let Some(obj) = cp_doc.as_object_mut() {
             obj.insert("checkpoint_sha256".to_owned(), json!(cp_sha));
         }
-        let cp_bytes = to_canonical_json(&cp_doc)
-            .map_err(|_| "checkpoint canonicalize failed".to_owned())?;
+        let cp_bytes =
+            to_canonical_json(&cp_doc).map_err(|_| "checkpoint canonicalize failed".to_owned())?;
         write_artifact_atomic(checkpoint_path, cp_bytes.as_bytes(), true)?;
 
         if let Some(limit) = interrupt_after_chunks
@@ -474,7 +481,9 @@ pub fn analyze_harmonic_csv_checkpointed(
         let _ = &mut resumed_from_checkpoint;
     }
 
-    let solution = acc.solve().map_err(|e| format!("harmonic solve failed: {e}"))?;
+    let solution = acc
+        .solve()
+        .map_err(|e| format!("harmonic solve failed: {e}"))?;
     let components: Vec<Value> = solution
         .components
         .iter()
@@ -675,10 +684,8 @@ pub fn evaluate_hidden_trace_puzzle_csv(
 
     // If caller omits predictions, produce an automated baseline harmonic forecast
     // trained strictly on the visible prefix (`t < cutoff_time`).
-    let (visible, hidden): (Vec<_>, Vec<_>) = samples
-        .iter()
-        .copied()
-        .partition(|s| s.time < cutoff_time);
+    let (visible, hidden): (Vec<_>, Vec<_>) =
+        samples.iter().copied().partition(|s| s.time < cutoff_time);
     if visible.is_empty() || hidden.is_empty() {
         return Err("cutoff_time must leave non-empty visible prefix and hidden tail".to_owned());
     }
@@ -696,7 +703,10 @@ pub fn evaluate_hidden_trace_puzzle_csv(
             },
         )
         .map_err(|e| format!("baseline visible fit failed: {e}"))?;
-        hidden.iter().map(|s| fit.solution.predict(s.time)).collect()
+        hidden
+            .iter()
+            .map(|s| fit.solution.predict(s.time))
+            .collect()
     };
     let score = score_hidden_trace_prediction(&samples, cutoff_time, &preds)
         .map_err(|e| format!("hidden trace score failed: {e}"))?;
