@@ -44,8 +44,11 @@ Build with `cargo build --release --locked --bin fart`. Start
 Pin the first run with `p`, select a preset from `1` through `5`, or type
 `set 120 1.1 0.8 1100` to evaluate any off-grid continuous bench setting live
 (`50..200 mL`, `0.5..2 mm²`, `Cd 0.6..0.9`, `350..4200 Pa`) and inspect the
-change in discharge time and spring frequency. Use `i` for evidence, `c` to
-clear the comparison, `?` for help, and `q` to leave. Each preset is solved
+change in discharge time and spring frequency. Press `d` to cycle **Explorer /
+Lab / Research** depth without changing the run digest, `w` to inspect
+reference world atmospheres (Earth, Everest, Mars Jezero, Titan, Moon vacuum),
+`i` for full evidence, `c` to clear the comparison, `?` for help, and `q` to
+leave. Each preset is solved
 once per session. Use `--screen-reader` for an append-only text transcript or
 `--ascii` for simpler graphics. The digest matches `fart quick --preset N`
 or `fart bench V A Cd Pa`.

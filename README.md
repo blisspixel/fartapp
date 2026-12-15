@@ -41,7 +41,7 @@ Open **F.A.R.T. Lab** in your Mac user Applications folder, run `~/.local/bin/fa
 
 [See the orbital experiment](docs/LAB.md#send-a-parcel)
 
-Prefer the terminal? Run `fart tui --live` (presets `1`–`5` plus live off-grid `set V A Cd Pa`), `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record, RK4 valve energy ledger, aeroacoustic decomposition, and 4× BS.1770-5 intersample true-peak-checked WAV.
+Prefer the terminal? Run `fart tui --live` (presets `1`–`5`, live off-grid `set V A Cd Pa`, `d` Explorer/Lab/Research depth, and `w` world profiles), `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record, RK4 valve energy ledger, aeroacoustic decomposition, and 4× BS.1770-5 intersample true-peak-checked WAV.
 
 Want research-grade analysis?
 
@@ -50,8 +50,9 @@ Want research-grade analysis?
 - **Parseval-verified spectrum:** Run `fart bench spectrum 100 1 0.8 930` (or `--wav puff.wav`) for exact Bluestein/radix-2 PSD and 4× intersample true-peak metering.
 - **Identifiability & GUM uncertainty:** Run `fart bench fit < observations.json` for Cholesky whitening, Householder QR, Jacobi SVD null-space detection, and JCGM 100:2008 error propagation.
 - **Reproducible scientific worksheets:** Run `fart bench worksheet < notebook.json` (or MCP `bench_worksheet`) to evaluate declarative DAG notebooks with automated assertions and RFC 8785 SHA-256 receipts.
-- **Local CSV statistics:** [Analyze a local CSV](docs/research/DATA.md) with `fart bench stats gauge_pa < vent.csv`.
+- **Worlds, characters, 3-depth workbench & equations:** Run `fart profile worlds`, `fart profile eval mars-jezero`, `fart profile depth research 150 1 0.8 930 --pin 75 0.5 0.8 930`, `fart profile mystery ...`, or `fart profile equations gharib` (also exposed via read-only MCP tools `world_profile_eval` and `equation_lookup`).
+- **Offline field time-series, planetary channels & streaming scale:** Run `fart data harmonic` (with resumable checkpoints and held-out folds), `fart data channels` (brightness vs inferred surface temperature with coverage gating), `fart data scale --rows 1000000 --partitions 16 --workers 4`, `fart data worker-bench`, or `fart bench stats gauge_pa < vent.csv` ([CSV guide](docs/research/DATA.md)).
 
-The desktop includes 784 bench settings, 972 valve designs, and a **Settings** menu for theme, humor captions, perceptually uniform colormaps (Cividis, Viridis, Magma), and reduced motion. The sound is synthesized and the moon is fictional. There is no biological calibration.
+The desktop includes 784 bench settings, 972 valve designs, an **Explorer / Lab / Research** depth switcher (with a keyboard-navigable sample data table and **Copy Worksheet** export), and a **Settings** menu for theme, humor captions, perceptually uniform colormaps (Cividis, Viridis, Magma), and reduced motion. The sound is synthesized and the moon is fictional. There is no biological calibration.
 
 [Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Agent tools](docs/AGENT_INTEGRATION.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
