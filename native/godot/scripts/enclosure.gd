@@ -278,7 +278,8 @@ func draw(s) -> void:
 		s._text(756, cy, "• " + _clip(str(captions[i]), 58), 12, s.ink)
 		cy += 22
 	var raw_a11y: Variant = frame.get("accessibility_tree", [])
-	var a11y_count := raw_a11y.size() if (raw_a11y is Array and raw_a11y.size() > 0) else int(frame.get("accessibility_nodes", 0))
+	var a11y_tree: Array = raw_a11y if raw_a11y is Array else []
+	var a11y_count: int = a11y_tree.size() if a11y_tree.size() > 0 else int(frame.get("accessibility_nodes", 0))
 	s._text(756, 314, "Accessibility tree: %d semantic nodes synced to rev %d" % [a11y_count, rev], 12, s.accent, true)
 
 	# Projection disclaimer footer inside top-right card
@@ -308,11 +309,11 @@ func draw(s) -> void:
 	var choked := bool(w_phys.get("initially_choked", false))
 	var vac := bool(w_phys.get("vacuum_silence", false))
 	var t99_var: Variant = w_phys.get("t_99_s", null)
-	var t99_txt := "%.2f ms" % (float(t99_var) * 1000.0) if t99_var != null else "n/a"
+	var t99_txt: String = "%.2f ms" % (float(t99_var) * 1000.0) if t99_var != null else "n/a"
 	var imp := float(w_phys.get("recoil_impulse_n_s", 0.0))
 	var hz_var: Variant = w_phys.get("helmholtz_hz", null)
-	var hz_txt := "%.1f Hz" % float(hz_var) if hz_var != null else "silent (vacuum)"
-	var regime_txt := "VACUUM SILENCE (no medium)" if vac else ("SONIC CHOKED" if choked else "SUBSONIC")
+	var hz_txt: String = "%.1f Hz" % float(hz_var) if hz_var != null else "silent (vacuum)"
+	var regime_txt: String = "VACUUM SILENCE (no medium)" if vac else ("SONIC CHOKED" if choked else "SUBSONIC")
 	s._text(372, 542, "Regime: %s   ·   t99: %s   ·   Recoil: %s N·s   ·   Helmholtz: %s" % [regime_txt, t99_txt, String.num_scientific(imp), hz_txt], 14, s.accent if (vac or choked) else s.ink, true)
 
 	var nonclaim := _clip(str(w_eval.get("nonclaim", "")), 108)
