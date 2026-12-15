@@ -24,6 +24,8 @@ pub mod prng;
 pub mod restriction;
 pub mod rp1;
 pub mod spectrum;
+pub mod streaming;
+pub mod timeseries;
 pub mod translation;
 
 /// Derived SI state quantities, checked for finite positive representability.
