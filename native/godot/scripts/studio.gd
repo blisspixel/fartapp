@@ -5,6 +5,7 @@ const Library = preload("res://scripts/bench.gd")
 const ResponseMap = preload("res://scripts/response_map.gd")
 const TABS = ["Lab", "Flight", "Pier 9", "Inference", "Relay"]
 const THEMES = ["System", "Light", "Dark"]
+const DEPTHS = ["Explorer", "Lab", "Research"]
 const TASKS = ["Free play", "Last call", "Photo finish", "Perfect alibi"]
 const DEFAULT = [2, 3, 2, 1]
 const LABELS = ["Volume", "Opening", "Flow coefficient", "Overpressure"]
@@ -22,11 +23,13 @@ var scheme := 0
 var humor := true
 var cmap_index := 0
 var reduced_motion := false
+var depth_mode := 1
 var settings_open := false
 var settings_panel := Panel.new()
 var settings_title := Label.new()
 var settings_sub := Label.new()
 var settings_controls := {}
+var sample_table := ItemList.new()
 var page := 0
 var mission := 0
 var reachable := true
@@ -98,6 +101,7 @@ func _ready() -> void:
 		humor = bool(config.get_value("lab", "humor", true))
 		cmap_index = clampi(int(config.get_value("lab", "colormap", 0)), 0, ResponseMap.CMAP_NAMES.size() - 1)
 		reduced_motion = bool(config.get_value("lab", "reduced_motion", false))
+		depth_mode = clampi(int(config.get_value("lab", "depth", 1)), 0, 2)
 	response.rebuild(cmap_index, data.axes)
 	library.visible = false
 	library.chamber.reduced_motion = reduced_motion
@@ -112,6 +116,9 @@ func _ready() -> void:
 	_btn("scale", "Scale", Rect2(696, 20, 66, 38), _page.bind(6))
 	_btn("library", "Replays", Rect2(766, 20, 86, 38), _page.bind(5))
 	_btn("designer", "Designer", Rect2(856, 20, 98, 38), _page.bind(7))
+	_btn("depth", "Depth: Lab", Rect2(966, 20, 144, 38), _depth_next)
+	controls.depth.accessibility_name = "Cycle workbench depth between Explorer, Lab, and Research"
+	controls.depth.tooltip_text = "Switch between Explorer, Lab, and Research on the same pinned run (D)."
 	_btn("settings", "Settings", Rect2(1118, 20, 122, 38), _toggle_settings)
 	controls.settings.accessibility_name = "Open lab settings"
 	controls.settings.tooltip_text = "Theme, humor captions, scientific colormap, and reduced motion."
@@ -134,6 +141,18 @@ func _ready() -> void:
 	_btn("reset", "Reset", Rect2(172, 609, 124, 40), _set_run.bind(DEFAULT))
 	_btn("csv", "Export CSV", Rect2(42, 690, 120, 40), _export)
 	_btn("copy", "Copy CLI", Rect2(172, 690, 124, 40), _copy)
+	_btn("worksheet", "Copy Worksheet", Rect2(1062, 180, 158, 36), _copy_worksheet)
+	controls.worksheet.accessibility_name = "Copy reproducible fart.worksheet/v1 JSON to clipboard"
+	controls.worksheet.tooltip_text = "Copy a declarative fart.worksheet/v1 DAG reproducing this pinned comparison."
+	sample_table.position = Vector2(368, 396)
+	sample_table.size = Vector2(852, 246)
+	sample_table.visible = false
+	sample_table.focus_mode = Control.FOCUS_ALL
+	sample_table.allow_reselect = true
+	sample_table.accessibility_name = "Discharge trace sample data table"
+	sample_table.add_theme_font_size_override("font_size", 13)
+	sample_table.item_selected.connect(_table_select)
+	add_child(sample_table)
 	_btn("pair", "Hear A / B", Rect2(588, 104, 138, 42), _pair)
 	_btn("map", "", Rect2(736, 104, 218, 42), _map)
 	_btn("play", "", Rect2(1106, 104, 130, 42), _play)
@@ -174,7 +193,7 @@ func _ready() -> void:
 func _setup_settings_panel() -> void:
 	# Added last so the floating Settings drawer renders above all underlying buttons.
 	settings_panel.position = Vector2(886, 68)
-	settings_panel.size = Vector2(354, 294)
+	settings_panel.size = Vector2(354, 340)
 	settings_panel.visible = false
 	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_title.text = "Lab Settings"
@@ -192,7 +211,8 @@ func _setup_settings_panel() -> void:
 	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle playful captions without changing any physics or audio")
 	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
 	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
-	_settings_btn("set_close", "Done", Rect2(246, 250, 88, 32), _close_settings, "Close settings drawer")
+	_settings_btn("set_depth", "", Rect2(20, 252, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
+	_settings_btn("set_close", "Done", Rect2(246, 296, 88, 32), _close_settings, "Close settings drawer")
 	add_child(settings_panel)
 
 func _settings_btn(id: String, title: String, box: Rect2, action: Callable, tip: String) -> void:
@@ -239,6 +259,11 @@ func _palette() -> void:
 	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
 	settings_title.add_theme_color_override("font_color", ink)
 	settings_sub.add_theme_color_override("font_color", muted)
+	sample_table.add_theme_stylebox_override("panel", _style(paper, faint, 8, 1))
+	sample_table.add_theme_stylebox_override("selected", _style(soft, accent, 6, 1))
+	sample_table.add_theme_stylebox_override("selected_focus", _style(soft, accent, 6, 2))
+	sample_table.add_theme_color_override("font_color", ink)
+	sample_table.add_theme_color_override("font_selected_color", ink)
 	for slider in knobs + designer.sliders:
 		var track := _style(muted, muted, 2)
 		track.content_margin_top = 2
@@ -285,6 +310,55 @@ func _motion_toggle() -> void:
 	_preferences()
 	_sync()
 
+func _depth_next() -> void:
+	# Switching Explorer <-> Lab <-> Research preserves pick, pin, phase, and record_sha256 identically.
+	depth_mode = (depth_mode + 1) % DEPTHS.size()
+	if depth_mode == 2:
+		_populate_sample_table()
+	_preferences()
+	_sync()
+
+func _populate_sample_table() -> void:
+	sample_table.clear()
+	if current.is_empty() or not current.has("trace"):
+		return
+	var trace: Array = current.trace
+	for idx in trace.size():
+		var pt: Array = trace[idx]
+		if pt.size() < 4:
+			continue
+		var row_idx := sample_table.add_item(
+			"#%02d  |  t = %7.3f ms  |  gauge = %8.2f Pa  |  flow = %7.3f mg/s  |  thrust = %6.3f mN"
+			% [idx, float(pt[0]) * 1000.0, float(pt[1]), float(pt[2]) * 1e6, float(pt[3]) * 1000.0]
+		)
+		sample_table.set_item_metadata(row_idx, idx)
+	_sync_sample_table_selection()
+
+func _sync_sample_table_selection() -> void:
+	if current.is_empty() or not current.has("trace") or sample_table.get_item_count() == 0:
+		return
+	var target_s := phase * duration
+	var best_item := 0
+	var best_diff := INF
+	for item_idx in sample_table.get_item_count():
+		var trace_idx := int(sample_table.get_item_metadata(item_idx))
+		if trace_idx >= 0 and trace_idx < current.trace.size():
+			var d := absf(float(current.trace[trace_idx][0]) - target_s)
+			if d < best_diff:
+				best_diff = d
+				best_item = item_idx
+	sample_table.select(best_item, true)
+
+func _table_select(index: int) -> void:
+	if current.is_empty() or not current.has("trace") or index < 0 or index >= sample_table.get_item_count():
+		return
+	var trace_idx := int(sample_table.get_item_metadata(index))
+	if trace_idx < 0 or trace_idx >= current.trace.size():
+		return
+	var t_s := float(current.trace[trace_idx][0])
+	if duration > 0.0:
+		_seek(t_s / duration)
+
 func _preferences() -> void:
 	if check:
 		return
@@ -293,6 +367,7 @@ func _preferences() -> void:
 	config.set_value("lab", "humor", humor)
 	config.set_value("lab", "colormap", cmap_index)
 	config.set_value("lab", "reduced_motion", reduced_motion)
+	config.set_value("lab", "depth", depth_mode)
 	config.save(PROFILE)
 
 func _jokes() -> void:
@@ -327,11 +402,14 @@ func _sync() -> void:
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.settings.text = "Settings  ×" if settings_open else "Settings"
+	controls.depth.text = "Depth: " + DEPTHS[depth_mode]
 	settings_panel.visible = settings_open and page != 5
+	sample_table.visible = page == 0 and depth_mode == 2 and not map_mode
 	settings_controls.set_theme.text = "Theme:   " + THEMES[scheme]
 	settings_controls.set_humor.text = "Humor & captions:   " + ("On" if humor else "Off")
 	settings_controls.set_cmap.text = "Scientific colormap:   " + ResponseMap.CMAP_NAMES[cmap_index]
 	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
+	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
 	for sid in settings_controls:
 		var sb: Button = settings_controls[sid]
 		var is_close: bool = sid == "set_close"
@@ -365,7 +443,8 @@ func _sync() -> void:
 			or (page == 5 and id == "back")
 			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
-			or (page == 0 and id in ["task", "hint", "map", "pair"])
+			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
+			or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
 			or (page == 1 and id in ["lighter", "heavier", "assist"])
 			or (page == 2 and id in ["left", "right"] and obs.choices.size() > 0)
 			or (page in [2, 4] and id == "again")
@@ -402,6 +481,7 @@ func _refresh() -> void:
 		knobs[i].tooltip_text = LABELS[i] + "   " + UNITS[i] % data.axes[i][pick[i]]
 		knobs[i].accessibility_name = knobs[i].tooltip_text
 	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s), current.samples / 48000.0)
+	_populate_sample_table()
 	_render_audio()
 	_stop()
 
@@ -618,16 +698,26 @@ func _won() -> bool:
 	return _solutions().has(current.grid_index)
 
 func _input(event: InputEvent) -> void:
-	if library.save_dialog.visible or file.visible or not (event is InputEventKey) or not event.pressed or event.echo:
+	if library.save_dialog.visible or file.visible:
+		return
+	if settings_open and event is InputEventMouseButton and event.pressed:
+		if not settings_panel.get_rect().has_point(event.position) and not controls.settings.get_rect().has_point(event.position):
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 		return
-	if settings_open and event.keycode == KEY_ESCAPE:
-		_close_settings()
-		get_viewport().set_input_as_handled()
+	if settings_open:
+		if event.keycode == KEY_ESCAPE:
+			_close_settings()
+			get_viewport().set_input_as_handled()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
-	if event.keycode == KEY_SPACE and focus is BaseButton:
+	if event.keycode == KEY_SPACE and (focus is BaseButton or focus is ItemList):
+		return
+	if event.keycode == KEY_D and focus is ItemList:
 		return
 	if event.keycode == KEY_F6:
 		_page((page + 1) % 8)
@@ -646,6 +736,11 @@ func _input(event: InputEvent) -> void:
 			KEY_P: _pin()
 			KEY_Z: _undo()
 			KEY_R: _restore()
+			KEY_D:
+				if page == 0:
+					_depth_next()
+				else:
+					return
 			_: return
 	else:
 		return
@@ -664,6 +759,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if page != 0:
 		return
+	if not map_mode and depth_mode != 1:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		dragging = event.pressed and (response.PLOT if map_mode else Rect2(400, 220, 820, 440)).has_point(event.position)
 	if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
@@ -681,6 +778,7 @@ func _seek(position_fraction: float) -> void:
 	status = ""
 	speaker.stop()
 	_cancel_pair()
+	_sync_sample_table_selection()
 	_sync()
 
 func _command() -> String:
@@ -689,6 +787,36 @@ func _command() -> String:
 func _copy() -> void:
 	DisplayServer.clipboard_set(_command())
 	status = _command() + "   copied"
+	queue_redraw()
+
+func _worksheet_json() -> String:
+	var doc := {
+		"schema": "fart.worksheet/v1",
+		"title": "desktop-lab-export",
+		"cells": [
+			{
+				"id": "current",
+				"kind": "bench",
+				"volume_ml": float(current.volume_ml),
+				"area_mm2": float(current.area_mm2),
+				"cd": float(current.cd),
+				"overpressure_pa": float(current.overpressure_pa)
+			},
+			{
+				"id": "pinned",
+				"kind": "bench",
+				"volume_ml": float(reference.volume_ml),
+				"area_mm2": float(reference.area_mm2),
+				"cd": float(reference.cd),
+				"overpressure_pa": float(reference.overpressure_pa)
+			}
+		]
+	}
+	return JSON.stringify(doc, "  ")
+
+func _copy_worksheet() -> void:
+	DisplayServer.clipboard_set(_worksheet_json())
+	status = "fart.worksheet/v1 JSON copied — run via `fart bench worksheet`"
 	queue_redraw()
 
 func _csv() -> String:
@@ -745,7 +873,7 @@ func _draw() -> void:
 			0: _lab()
 			1: _flight()
 		_text(42, 779, status if status else "Run   " + current.record_sha256.left(16) + "     /     Simulated air at 293.15 K", 13, muted)
-		_text(725, 779, "Space   Run       M   Sound       P   Pin       R   Restore       Z   Undo       F6   View", 13, muted)
+		_text(675, 779, "Space Run   M Sound   D Depth   P Pin   R Restore   Z Undo   F6 View", 13, muted)
 	else:
 		match page:
 			2: _dock()
@@ -796,9 +924,16 @@ func _lab() -> void:
 		response.paint(self)
 		_mission_card()
 		return
+	if depth_mode == 0:
+		_lab_explorer()
+		return
+	if depth_mode == 2:
+		_lab_research()
+		return
 	_box(350, 165, 888, 289)
+	var cur_flow0 := float(current.trace[0][2]) * 1e6 if current.trace.size() > 0 else 0.0
 	_text(374, 200, "Initial flow", 14, muted)
-	_text(462, 200, "%.2f mg/s" % (current.trace[0][2] * 1e6), 16, ink, true)
+	_text(462, 200, "%.2f mg/s" % cur_flow0, 16, ink, true)
 	_text(610, 200, "Excess mass", 14, muted)
 	_text(710, 200, "%.3f mg" % (current.excess_kg * 1e6), 16, ink, true)
 	_text(829, 200, "99% released", 14, muted)
@@ -850,6 +985,78 @@ func _lab() -> void:
 	_text(418, 648, "32 ms Hann · %s · Drag to inspect · Sound 1×" % ResponseMap.CMAP_NAMES[cmap_index], 12, muted)
 	_mission_card()
 
+func _lab_explorer() -> void:
+	_box(350, 165, 888, 289)
+	_text(376, 200, "Explorer race   /   Square (Pin) vs Circle (Current)", 18, ink, true)
+	_text(376, 224, "Both chambers race to 99% emptied · Faster chamber crosses Finish first · Same verified digest", 13, muted)
+	var t_cur := float(current.t99_s) * 1000.0
+	var t_ref := float(reference.t99_s) * 1000.0
+	var t_now_ms := phase * duration * 1000.0
+	var track_x := 468.0
+	var track_w := 620.0
+	# Shared start and Finish line — faster chamber reaches Finish first!
+	draw_line(Vector2(track_x, 260), Vector2(track_x, 386), faint, 1.5)
+	draw_line(Vector2(track_x + track_w, 260), Vector2(track_x + track_w, 386), accent, 2.0)
+	_text(track_x + track_w - 42, 252, "Finish", 12, accent, true)
+	# Square (Pinned) lane
+	var ref_prog := clampf(t_now_ms / maxf(t_ref, 1e-3), 0.0, 1.0)
+	var ref_now := track_x + track_w * ref_prog
+	_text(376, 302, "Square", 15, muted, true)
+	draw_line(Vector2(track_x, 297), Vector2(track_x + track_w, 297), faint, 2.0)
+	draw_line(Vector2(track_x, 297), Vector2(ref_now, 297), muted, 4.5)
+	draw_rect(Rect2(ref_now - 9, 288, 18, 18), muted, false, 2.5)
+	_text(track_x + track_w + 16, 302, "%.1f ms" % t_ref, 14, muted)
+	# Circle (Current) lane
+	var cur_prog := clampf(t_now_ms / maxf(t_cur, 1e-3), 0.0, 1.0)
+	var cur_now := track_x + track_w * cur_prog
+	_text(376, 360, "Circle", 15, ink, true)
+	draw_line(Vector2(track_x, 355), Vector2(track_x + track_w, 355), faint, 2.0)
+	draw_line(Vector2(track_x, 355), Vector2(cur_now, 355), ink, 5.0)
+	draw_circle(Vector2(cur_now, 355), 10.0, accent)
+	_text(track_x + track_w + 16, 360, "%.1f ms" % t_cur, 14, ink, true)
+	var gap := t_cur - t_ref
+	var q_cur := float(current.trace[0][2]) * 1e6 if current.trace.size() > 0 else 0.0
+	var q_ref := float(reference.trace[0][2]) * 1e6 if reference.trace.size() > 0 else 0.0
+	var flow_ratio := q_cur / maxf(q_ref, 1e-9)
+	var summary := (
+		"Photo finish! Both clocks tied — look below at how much gas each chamber moved."
+		if absf(gap) <= 1.0 and absf(flow_ratio - 1.0) >= 0.25 else
+		("Clock tie within 1 ms." if absf(gap) <= 1.0 else
+		("Circle finished %.1f ms earlier than Square." % absf(gap) if gap < 0.0 else
+		"Square finished %.1f ms earlier than Circle." % absf(gap)))
+	)
+	_text(376, 428, summary, 15, accent if absf(gap) <= 1.0 else ink, true)
+
+	# Bottom card: common-scale initial flow bars
+	_box(350, 467, 888, 190)
+	_text(376, 500, "Flow meter   /   Gas leaving at start (common scale)", 16, ink, true)
+	var q_max := maxf(maxf(q_cur, q_ref), 1.0)
+	var bar_w := 620.0
+	_text(376, 548, "Square", 14, muted, true)
+	draw_rect(Rect2(468, 533, bar_w * clampf(q_ref / q_max, 0.02, 1.0), 22), muted)
+	_text(1104, 549, "%.1f mg/s" % q_ref, 14, muted)
+	_text(376, 596, "Circle", 14, ink, true)
+	draw_rect(Rect2(468, 581, bar_w * clampf(q_cur / q_max, 0.02, 1.0), 22), accent)
+	_text(1104, 597, "%.1f mg/s" % q_cur, 14, ink, true)
+	_text(376, 642, "Press D or Depth in the top bar for Lab traces or Research residuals & sample table.", 13, muted)
+	_mission_card()
+
+func _lab_research() -> void:
+	_box(350, 165, 888, 178)
+	_text(374, 196, "Research telemetry   /   continuum.rigid-isothermal-blowdown/v1", 16, ink, true)
+	var cd_a := float(current.area_mm2) * float(current.cd)
+	var ref_cd_a := float(reference.area_mm2) * float(reference.cd)
+	var res_kg := float(current.get("mass_residual_kg", 0.0))
+	var err_s := float(current.get("elapsed_error_estimate_s", 0.0))
+	_text(374, 228, "Solver: adaptive 7/15 Gauss-Kronrod (DQK15, rtol = 1e-8)   ·   Mass residual: %s kg   ·   Err est: %s s" % [String.num_scientific(res_kg), String.num_scientific(err_s)], 13, muted)
+	_text(374, 254, "Identifiable conductance Cd·A: %.4f mm² (Pin: %.4f mm²)   ·   Δt99: %+.4f ms   ·   Cursor: %.2f ms" % [cd_a, ref_cd_a, (float(current.t99_s) - float(reference.t99_s)) * 1000.0, phase * duration * 1000.0], 13, ink)
+	_text(374, 280, "Current SHA-256:  %s" % str(current.record_sha256), 12, muted)
+	_text(374, 302, "Pinned  SHA-256:  %s" % str(reference.record_sha256), 12, muted)
+	_text(374, 326, "CLI replay:  %s" % _command(), 13, accent, true)
+	_box(350, 355, 888, 302)
+	_text(368, 383, "Navigable sample data table (%d rows · Arrow keys / Tab to inspect · Click row to scrub)" % current.trace.size(), 14, ink, true)
+	_mission_card()
+
 # Interpolate sqrt(gauge pressure), which is nearly linear near equilibrium.
 # Anchor both known mass milestones. The exported trace stays untouched.
 func _estimate(row: Dictionary, a: Array, b: Array, col: int, time: float) -> float:
@@ -871,6 +1078,8 @@ func _estimate(row: Dictionary, a: Array, b: Array, col: int, time: float) -> fl
 	return pow(lerpf(sqrt(left), sqrt(right), inverse_lerp(lo, hi, time)), 2)
 
 func _plot(col: int, name: String, unit: String, scale: float, top: float, height: float) -> void:
+	if current.trace.is_empty() or reference.trace.is_empty():
+		return
 	var peak := maxf(maxf(current.trace[0][col], reference.trace[0][col]), 1e-12)
 	var readout := "After release"
 	var t := duration * phase
@@ -934,7 +1143,10 @@ func _mission_card() -> void:
 			var ms: float = current.t99_s * 1000
 			detail = "Inside the target window." if _won() else ("%.3f ms early" % (78 - ms) if ms < 78 else "%.3f ms late" % (ms - 80))
 		else:
-			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s - reference.t99_s) * 1000, 100 * (current.trace[0][2] / reference.trace[0][2] - 1), current.overpressure_pa - reference.overpressure_pa]
+			var cur_q := float(current.trace[0][2]) if current.trace.size() > 0 else 0.0
+			var ref_q := float(reference.trace[0][2]) if reference.trace.size() > 0 else 0.0
+			var flow_pct := 100.0 * (cur_q / maxf(ref_q, 1e-18) - 1.0)
+			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s - reference.t99_s) * 1000, flow_pct, current.overpressure_pa - reference.overpressure_pa]
 		if scored and _won():
 			detail = "Solved.  " + (jokes[mission] if humor else "All target conditions met.")
 		elif scored:
@@ -1152,6 +1364,32 @@ func _smoke() -> void:
 	_process(3)
 	_expect(not running and phase == 1, "playback completes at phase 1")
 	_audio()
+	# Verify Explorer <-> Lab <-> Research depth invariance, sample table, worksheet export, and Settings drawer.
+	var inv_sha: String = current.record_sha256
+	var inv_phase := phase
+	_depth_next() # Lab -> Research
+	await get_tree().process_frame
+	_expect(depth_mode == 2 and current.record_sha256 == inv_sha and phase == inv_phase, "research depth preserves digest and phase")
+	_expect(sample_table.get_item_count() == current.trace.size(), "navigable sample table matches trace rows")
+	if sample_table.get_item_count() > 2:
+		_table_select(2)
+	var ws_parsed: Variant = JSON.parse_string(_worksheet_json())
+	_expect(ws_parsed is Dictionary and ws_parsed.get("schema", "") == "fart.worksheet/v1", "worksheet export valid JSON")
+	_depth_next() # Research -> Explorer
+	await get_tree().process_frame
+	_expect(depth_mode == 0 and current.record_sha256 == inv_sha, "explorer depth preserves digest")
+	_depth_next() # Explorer -> Lab
+	await get_tree().process_frame
+	_expect(depth_mode == 1 and current.record_sha256 == inv_sha, "lab depth roundtrip preserves digest")
+	_toggle_settings()
+	_expect(settings_open and settings_panel.visible, "settings drawer opens")
+	_cmap_next()
+	_motion_toggle()
+	_motion_toggle()
+	_cmap_next()
+	_cmap_next()
+	_close_settings()
+	_expect(not settings_open and not settings_panel.visible, "settings drawer closes cleanly")
 	_restore()
 	_expect(current.record_sha256 == start, "restore returns to start digest")
 	_set_run([0, 6, 3, 1])

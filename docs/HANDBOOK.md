@@ -44,8 +44,11 @@ Build with `cargo build --release --locked --bin fart`. Start
 Pin the first run with `p`, select a preset from `1` through `5`, or type
 `set 120 1.1 0.8 1100` to evaluate any off-grid continuous bench setting live
 (`50..200 mL`, `0.5..2 mm²`, `Cd 0.6..0.9`, `350..4200 Pa`) and inspect the
-change in discharge time and spring frequency. Use `i` for evidence, `c` to
-clear the comparison, `?` for help, and `q` to leave. Each preset is solved
+change in discharge time and spring frequency. Press `d` to cycle **Explorer /
+Lab / Research** depth without changing the run digest, `w` to inspect
+reference world atmospheres (Earth, Everest, Mars Jezero, Titan, Moon vacuum),
+`i` for full evidence, `c` to clear the comparison, `?` for help, and `q` to
+leave. Each preset is solved
 once per session. Use `--screen-reader` for an append-only text transcript or
 `--ascii` for simpler graphics. The digest matches `fart quick --preset N`
 or `fart bench V A Cd Pa`.
@@ -102,7 +105,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.8
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.9
 ```
 
 `fartapp version` prints the module version from that install. A commit is
@@ -154,6 +157,8 @@ commands leave an existing file unchanged unless `--force` is also given.
 | quick | no | yes | Rust CLI |
 | vent | no | yes | [Controlled experiments](research/VENT.md) |
 | bench | no | yes | [Designer](DESIGNER.md), [bench and missions](LAB.md), [solve one unknown](research/NUMERICAL_METHODS.md), [CSV statistics](research/DATA.md) |
+| profile | no | yes | Saved world/character profiles, three-depth workbench, mystery/duet handoff, offline equation reference |
+| data | no | yes | Uneven-time harmonic WLS, planetary radiometer channels, hidden-trace puzzle, parallel streaming scale, worker latency bench |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
 | chill | no | yes | Rust CLI |
@@ -222,9 +227,10 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI (`fart`) exposes 31 commands spanning core physics
+The native Rust CLI (`fart`) exposes commands spanning core physics
 (`reservoir`, `restriction`, `walk`, `reference`, `field`, `surrogate`, `model`,
-`capability`, `expand`), play/worlds/audio/artifacts (`quick`, `broadcast`,
+`capability`, `expand`), workbench & data analysis (`vent`, `bench`, `profile`,
+`data`, `dock`), play/worlds/audio/artifacts (`quick`, `broadcast`,
 `chill`, `freestyle`, `ensemble`, `translate`, `symphony`, `radio`, `artifact`,
 `card`), and sessions/archives/agents/operations (`play`, `archive`, `ask`,
 `mcp`, `a2a`, `tui`, `enclosure`, `doctor`, `config`, `update`, `version`,

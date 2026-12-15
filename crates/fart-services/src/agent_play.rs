@@ -735,7 +735,9 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "model_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List versioned physics models without universal score"},
                 {"name": "capability_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"law_context":{"type":"string"}}}, "description": "Inspect capabilities for a declared law context"},
                 {"name": "challenge_list", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "List G0-G4 and C-Sharp Correspondence public objectives (zero ground-truth leak)"},
-                {"name": "bench_worksheet", "inputSchema":{"type":"object","additionalProperties":false,"required":["worksheet"],"properties":{"worksheet":{"type":"object"}}}, "description": "Evaluate a bounded read-only fart.worksheet/v1 declarative scientific DAG"}
+                {"name": "bench_worksheet", "inputSchema":{"type":"object","additionalProperties":false,"required":["worksheet"],"properties":{"worksheet":{"type":"object"}}}, "description": "Evaluate a bounded read-only fart.worksheet/v1 declarative scientific DAG"},
+                {"name": "equation_lookup", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string"}}}, "description": "Search the offline governing equation reference with SI units and validity limits"},
+                {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -829,6 +831,91 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         Err((
                             -32602,
                             "bench_worksheet requires an object 'worksheet' argument".to_owned(),
+                        ))
+                    }
+                }
+                "equation_lookup" => {
+                    if args.keys().any(|k| k != "query") {
+                        Err((-32602, "unknown argument for equation_lookup".to_owned()))
+                    } else {
+                        let q = match args.get("query") {
+                            None => None,
+                            Some(Value::String(s))
+                                if s.len() <= 128
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                Some(s.as_str())
+                            }
+                            _ => {
+                                return json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "error": {"code": -32602, "message": "query must be a safe string <= 128 bytes"}
+                                })
+                                .to_string();
+                            }
+                        };
+                        Ok(json!({
+                            "content": [{"type": "text", "text": crate::profiles::search_equations(q)}]
+                        }))
+                    }
+                }
+                "world_profile_eval" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "world" | "volume_ml" | "area_mm2" | "cd" | "overpressure_pa"
+                        )
+                    }) {
+                        Err((-32602, "unknown argument for world_profile_eval".to_owned()))
+                    } else if let Some(world_id) = args
+                        .get("world")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty() && s.len() <= 64)
+                    {
+                        let opt_num = |key: &str, default: f64| -> Result<f64, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(default),
+                                Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                    (-32602, format!("'{key}' must be a finite number"))
+                                }),
+                            }
+                        };
+                        if let Some(world) = crate::profiles::find_world_profile(world_id) {
+                            match (
+                                opt_num("volume_ml", 100.0),
+                                opt_num("area_mm2", 1.0),
+                                opt_num("cd", 0.8),
+                                opt_num("overpressure_pa", 930.0),
+                            ) {
+                                (Ok(v), Ok(a), Ok(cd), Ok(pa)) => {
+                                    match crate::profiles::evaluate_world_puff(&world, v, a, cd, pa)
+                                    {
+                                        Ok(report) => Ok(json!({
+                                            "content": [{"type": "text", "text": report}]
+                                        })),
+                                        Err(e) => {
+                                            let bounded = crate::profiles::sanitize_token(&e);
+                                            Err((
+                                                -32602,
+                                                format!("invalid world evaluation: {bounded}"),
+                                            ))
+                                        }
+                                    }
+                                }
+                                (Err(e), _, _, _)
+                                | (_, Err(e), _, _)
+                                | (_, _, Err(e), _)
+                                | (_, _, _, Err(e)) => Err(e),
+                            }
+                        } else {
+                            Err((-32602, "unknown built-in world profile".to_owned()))
+                        }
+                    } else {
+                        Err((
+                            -32602,
+                            "world_profile_eval requires string 'world' argument (<= 64 bytes)"
+                                .to_owned(),
                         ))
                     }
                 }

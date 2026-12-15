@@ -1,6 +1,7 @@
 //! Interactive comparison of retained quick runs and live off-grid bench settings.
 //! No terminal mode changes.
 use crate::render_sparkline;
+use fart_services::profiles::{ViewDepth, builtin_world_profiles};
 use fart_services::quick::{AcousticPreset, QuickRunReport, QuickRunRequest, run_quick};
 use std::io::{self, BufRead, Read, Write};
 
@@ -26,6 +27,9 @@ pub fn session(
     let mut custom_run_id = 0u64;
     let mut baseline: Option<(BaselineKind, f64, f64)> = None;
     let mut details = false;
+    let mut depth = ViewDepth::Lab;
+    let worlds = builtin_world_profiles();
+    let mut world_idx = 0usize;
     let mut notice = "";
     let mut turns = 0usize;
     const MAX_SESSION_TURNS: usize = 512;
@@ -80,16 +84,64 @@ pub fn session(
                     record.flow_sparkline_samples.as_slice(),
                 )
             };
+        let world = &worlds[world_idx];
+        let depth_tag = depth.as_str().to_ascii_uppercase();
         if let Some(ref summary) = custom {
             writeln!(
                 out,
-                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{}",
-                summary.run_id
+                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{}   [{depth_tag} | {}]",
+                summary.run_id, world.id
             )?;
         } else {
             writeln!(
                 out,
-                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     RUN 0{level}"
+                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     RUN 0{level}      [{depth_tag} | {}]",
+                world.id
+            )?;
+        }
+        if depth == ViewDepth::Explorer {
+            let current_kind = match custom {
+                Some(ref summary) => BaselineKind::Custom(summary.run_id),
+                None => BaselineKind::Preset(level),
+            };
+            let speed_note = if let Some((base_kind, dur, _)) = baseline {
+                let same_run = match (base_kind, current_kind) {
+                    (BaselineKind::Preset(a), BaselineKind::Preset(b)) => a == b,
+                    (BaselineKind::Custom(a), BaselineKind::Custom(b)) => a == b,
+                    _ => false,
+                };
+                let dt = ms - dur;
+                if same_run {
+                    "Pinned! Now select another preset (1-5) or run `set V A Cd Pa` to race."
+                } else if dt.abs() <= 1.0 {
+                    "Photo finish! Both distinct chambers arrived together."
+                } else if dt < 0.0 {
+                    "Current chamber finished faster than your pin."
+                } else {
+                    "Pinned chamber finished faster than current."
+                }
+            } else {
+                "Tap p to pin a reference chamber, then pick another preset or set V A Cd Pa."
+            };
+            writeln!(out, "Explorer      {speed_note}")?;
+        }
+        if world.ambient_pressure_pa == 0.0 {
+            writeln!(
+                out,
+                "World note    Vacuum exterior: no airborne sound (bench numbers below: Earth ISA ref; run `fart profile eval moon-vacuum`)."
+            )?;
+        } else if world.id != "earth-sea-level" {
+            let crit = (2.0 / (world.gamma + 1.0)).powf(world.gamma / (world.gamma - 1.0));
+            let pr = world.ambient_pressure_pa / (world.ambient_pressure_pa + overpressure_pa);
+            let regime = if pr <= crit { "CHOKED" } else { "subsonic" };
+            writeln!(
+                out,
+                "World note    {} ({:.0} Pa, {:.0} K, c={:.0} m/s -> {}; bench numbers below: Earth ISA ref)",
+                world.display_name,
+                world.ambient_pressure_pa,
+                world.ambient_temperature_k,
+                world.sound_speed_m_s(),
+                regime
             )?;
         }
         if !reader {
@@ -128,7 +180,7 @@ pub fn session(
             )?;
         }
         writeln!(out, "Model only    {digest_prefix}    {replay_cmd}")?;
-        if details {
+        if details || depth == ViewDepth::Research {
             if let Some(ref summary) = custom {
                 writeln!(
                     out,
@@ -150,7 +202,7 @@ pub fn session(
         }
         writeln!(
             out,
-            "1-5 select   set V A Cd Pa   p pin   c clear   i inspect   ? help   q quit"
+            "1-5 select   set V A Cd Pa   d depth   w world   p pin   c clear   i inspect   ? help   q quit"
         )?;
         write!(out, "{notice}> ")?;
         out.flush()?;
@@ -205,6 +257,22 @@ pub fn session(
                     notice = "Usage: set V_ML A_MM2 CD PA. ";
                 }
             }
+            ["d"] | ["depth"] => {
+                depth = match depth {
+                    ViewDepth::Explorer => ViewDepth::Lab,
+                    ViewDepth::Lab => ViewDepth::Research,
+                    ViewDepth::Research => ViewDepth::Explorer,
+                };
+                notice = match depth {
+                    ViewDepth::Explorer => "Depth: Explorer (plain comparison). ",
+                    ViewDepth::Lab => "Depth: Lab (linked metrics). ",
+                    ViewDepth::Research => "Depth: Research (full residuals & SHA). ",
+                };
+            }
+            ["w"] | ["world"] => {
+                world_idx = (world_idx + 1) % worlds.len();
+                notice = "Switched world reference profile. ";
+            }
             ["p"] | ["pin"] => {
                 let kind = match custom {
                     Some(ref summary) => BaselineKind::Custom(summary.run_id),
@@ -219,14 +287,16 @@ pub fn session(
             }
             ["i"] | ["inspect"] => {
                 details = !details;
-                notice = if details {
+                notice = if depth == ViewDepth::Research {
+                    "Details stay visible in Research depth (press d to switch). "
+                } else if details {
                     "Full details on. "
                 } else {
                     "Full details off. "
                 };
             }
             ["?"] | ["help"] => {
-                notice = "Commands: 1..5 select preset, set V A Cd Pa live bench, p pin, c clear, i toggle details, q quit. ";
+                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, w world, p pin, c clear, i inspect, q quit. ";
             }
             _ => notice = "Choose a listed command. ",
         }
