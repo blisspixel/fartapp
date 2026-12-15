@@ -840,12 +840,17 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     } else {
                         let q = match args.get("query") {
                             None => None,
-                            Some(Value::String(s)) if s.len() <= 128 => Some(s.as_str()),
+                            Some(Value::String(s))
+                                if s.len() <= 128
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                Some(s.as_str())
+                            }
                             _ => {
                                 return json!({
                                     "jsonrpc": "2.0",
                                     "id": id,
-                                    "error": {"code": -32602, "message": "query must be a string <= 128 bytes"}
+                                    "error": {"code": -32602, "message": "query must be a safe string <= 128 bytes"}
                                 })
                                 .to_string();
                             }
@@ -863,27 +868,45 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         )
                     }) {
                         Err((-32602, "unknown argument for world_profile_eval".to_owned()))
-                    } else if let Some(world_id) = args.get("world").and_then(Value::as_str) {
+                    } else if let Some(world_id) = args
+                        .get("world")
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty() && s.len() <= 64)
+                    {
+                        let opt_num = |key: &str, default: f64| -> Result<f64, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(default),
+                                Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                    (-32602, format!("'{key}' must be a finite number"))
+                                }),
+                            }
+                        };
                         if let Some(world) = crate::profiles::find_world_profile(world_id) {
-                            let v = args
-                                .get("volume_ml")
-                                .and_then(Value::as_f64)
-                                .unwrap_or(100.0);
-                            let a = args.get("area_mm2").and_then(Value::as_f64).unwrap_or(1.0);
-                            let cd = args.get("cd").and_then(Value::as_f64).unwrap_or(0.8);
-                            let pa = args
-                                .get("overpressure_pa")
-                                .and_then(Value::as_f64)
-                                .unwrap_or(930.0);
-                            match crate::profiles::evaluate_world_puff(&world, v, a, cd, pa) {
-                                Ok(report) => Ok(json!({
-                                    "content": [{"type": "text", "text": report}]
-                                })),
-                                Err(e) => {
-                                    let bounded: String =
-                                        e.chars().filter(|c| !c.is_control()).take(128).collect();
-                                    Err((-32602, format!("invalid world evaluation: {bounded}")))
+                            match (
+                                opt_num("volume_ml", 100.0),
+                                opt_num("area_mm2", 1.0),
+                                opt_num("cd", 0.8),
+                                opt_num("overpressure_pa", 930.0),
+                            ) {
+                                (Ok(v), Ok(a), Ok(cd), Ok(pa)) => {
+                                    match crate::profiles::evaluate_world_puff(&world, v, a, cd, pa)
+                                    {
+                                        Ok(report) => Ok(json!({
+                                            "content": [{"type": "text", "text": report}]
+                                        })),
+                                        Err(e) => {
+                                            let bounded = crate::profiles::sanitize_token(&e);
+                                            Err((
+                                                -32602,
+                                                format!("invalid world evaluation: {bounded}"),
+                                            ))
+                                        }
+                                    }
                                 }
+                                (Err(e), _, _, _)
+                                | (_, Err(e), _, _)
+                                | (_, _, Err(e), _)
+                                | (_, _, _, Err(e)) => Err(e),
                             }
                         } else {
                             Err((-32602, "unknown built-in world profile".to_owned()))
@@ -891,7 +914,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     } else {
                         Err((
                             -32602,
-                            "world_profile_eval requires string 'world' argument".to_owned(),
+                            "world_profile_eval requires string 'world' argument (<= 64 bytes)"
+                                .to_owned(),
                         ))
                     }
                 }

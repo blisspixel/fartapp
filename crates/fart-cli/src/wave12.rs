@@ -142,13 +142,13 @@ fn run_profile_save(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn 
     let Some(dest) = out_path else {
         return diagnostic(stderr, "profile save: missing --output <PATH>\n");
     };
-    let val = match kind {
+    let (canon_id, val) = match kind {
         "world" => match find_world_profile(id) {
-            Some(w) => w.to_json_value(),
+            Some(w) => (w.id.clone(), w.to_json_value()),
             None => return diagnostic(stderr, "profile save: unknown built-in world id\n"),
         },
         "character" => match find_character_profile(id) {
-            Some(c) => c.to_json_value(),
+            Some(c) => (c.id.clone(), c.to_json_value()),
             None => return diagnostic(stderr, "profile save: unknown built-in character id\n"),
         },
         _ => {
@@ -161,7 +161,7 @@ fn run_profile_save(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn 
     match save_profile_atomic(Path::new(dest), &val, force) {
         Ok(sha) => output(
             format!(
-                "{{\"saved\":true,\"kind\":\"{kind}\",\"id\":\"{id}\",\"sha256\":\"{sha}\"}}\n"
+                "{{\"saved\":true,\"kind\":\"{kind}\",\"id\":\"{canon_id}\",\"sha256\":\"{sha}\"}}\n"
             )
             .as_bytes(),
             stdout,
@@ -344,7 +344,11 @@ fn run_equations_query(args: &[OsString], stdout: &mut dyn Write, stderr: &mut d
         if joined.len() != args.len() {
             return diagnostic(stderr, "equations query must be valid UTF-8\n");
         }
-        Some(joined.join(" "))
+        let q = joined.join(" ");
+        if q.len() > 128 {
+            return diagnostic(stderr, "equations query exceeds 128 byte limit\n");
+        }
+        Some(q)
     };
     let body = search_equations(query.as_deref());
     output(format!("{body}\n").as_bytes(), stdout, stderr)
@@ -400,34 +404,76 @@ fn run_data_harmonic(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn
         match args[i].to_str() {
             Some("--time") => {
                 i += 1;
-                time_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => time_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data harmonic: --time requires column name\n");
+                    }
+                }
             }
             Some("--value") => {
                 i += 1;
-                value_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => value_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data harmonic: --value requires column name\n");
+                    }
+                }
             }
             Some("--sigma") => {
                 i += 1;
-                sigma_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => sigma_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data harmonic: --sigma requires column name\n");
+                    }
+                }
             }
             Some("--quality") => {
                 i += 1;
-                quality_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => quality_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(
+                            stderr,
+                            "data harmonic: --quality requires column name\n",
+                        );
+                    }
+                }
             }
             Some("--time-unit") => {
                 i += 1;
-                time_unit = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => time_unit = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data harmonic: --time-unit requires a unit\n");
+                    }
+                }
             }
             Some("--value-unit") => {
                 i += 1;
-                value_unit = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => value_unit = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data harmonic: --value-unit requires a unit\n");
+                    }
+                }
             }
             Some("--period") => {
                 i += 1;
-                period = args
+                match args
                     .get(i)
                     .and_then(|v| v.to_str())
-                    .and_then(|s| s.parse::<f64>().ok());
+                    .and_then(|s| s.parse::<f64>().ok())
+                {
+                    Some(p) if p.is_finite() && p > 0.0 => period = Some(p),
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "data harmonic: --period must be positive finite\n",
+                        );
+                    }
+                }
             }
             Some("--harmonics") => {
                 i += 1;
@@ -623,6 +669,8 @@ fn run_data_puzzle(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn W
     let mut value_col: Option<String> = None;
     let mut sigma_col: Option<String> = None;
     let mut quality_col: Option<String> = None;
+    let mut time_unit: Option<String> = None;
+    let mut value_unit: Option<String> = None;
     let mut period: Option<f64> = None;
     let mut cutoff: Option<f64> = None;
     let mut harmonics = 2usize;
@@ -632,33 +680,84 @@ fn run_data_puzzle(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn W
         match args[i].to_str() {
             Some("--time") => {
                 i += 1;
-                time_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => time_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --time requires column name\n");
+                    }
+                }
             }
             Some("--value") => {
                 i += 1;
-                value_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => value_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --value requires column name\n");
+                    }
+                }
             }
             Some("--sigma") => {
                 i += 1;
-                sigma_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => sigma_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --sigma requires column name\n");
+                    }
+                }
             }
             Some("--quality") => {
                 i += 1;
-                quality_col = args.get(i).and_then(|v| v.to_str()).map(str::to_owned);
+                match next_non_flag_str(args, i) {
+                    Some(s) => quality_col = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --quality requires column name\n");
+                    }
+                }
+            }
+            Some("--time-unit") => {
+                i += 1;
+                match next_non_flag_str(args, i) {
+                    Some(s) => time_unit = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --time-unit requires a unit\n");
+                    }
+                }
+            }
+            Some("--value-unit") => {
+                i += 1;
+                match next_non_flag_str(args, i) {
+                    Some(s) => value_unit = Some(s.to_owned()),
+                    None => {
+                        return diagnostic(stderr, "data puzzle: --value-unit requires a unit\n");
+                    }
+                }
             }
             Some("--period") => {
                 i += 1;
-                period = args
+                match args
                     .get(i)
                     .and_then(|v| v.to_str())
-                    .and_then(|s| s.parse::<f64>().ok());
+                    .and_then(|s| s.parse::<f64>().ok())
+                {
+                    Some(p) if p.is_finite() && p > 0.0 => period = Some(p),
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "data puzzle: --period must be positive finite\n",
+                        );
+                    }
+                }
             }
             Some("--cutoff") => {
                 i += 1;
-                cutoff = args
+                match args
                     .get(i)
                     .and_then(|v| v.to_str())
-                    .and_then(|s| s.parse::<f64>().ok());
+                    .and_then(|s| s.parse::<f64>().ok())
+                {
+                    Some(c) if c.is_finite() => cutoff = Some(c),
+                    _ => return diagnostic(stderr, "data puzzle: --cutoff must be finite\n"),
+                }
             }
             Some("--harmonics") => {
                 i += 1;
@@ -693,8 +792,8 @@ fn run_data_puzzle(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn W
         value_column,
         sigma_column: sigma_col,
         quality_column: quality_col,
-        time_unit: None,
-        value_unit: None,
+        time_unit,
+        value_unit,
         period,
         harmonics,
         include_linear_drift: drift,
@@ -792,6 +891,12 @@ fn run_data_worker_bench(args: &[OsString], stdout: &mut dyn Write, stderr: &mut
         Ok(json) => output(format!("{json}\n").as_bytes(), stdout, stderr),
         Err(e) => diagnostic(stderr, &format!("data worker-bench failed: {e}\n")),
     }
+}
+
+fn next_non_flag_str(args: &[OsString], idx: usize) -> Option<&str> {
+    args.get(idx)
+        .and_then(|v| v.to_str())
+        .filter(|s| !s.is_empty() && !s.starts_with("--"))
 }
 
 fn parse_f64_quad(slice: &[OsString]) -> Result<(f64, f64, f64, f64), String> {

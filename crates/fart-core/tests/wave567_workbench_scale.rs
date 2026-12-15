@@ -255,3 +255,161 @@ fn streaming_partition_merge_catches_seam_peaks_and_matches_serial_exactly() {
     let dup = vec![part_list[0].clone(), part_list[0].clone()];
     assert!(merge_partitions(dup, cfg).is_err());
 }
+
+#[test]
+fn round3_audit_regressions_single_sample_seam_neumaier_large_sigma_and_overflow() {
+    // 1. 1-accepted-sample interior partition must preserve its seam peak across merge_partitions.
+    let cfg = StreamConfig {
+        unit_scale: 1.0,
+        unit_offset: 0.0,
+        peak_threshold: 850.0,
+        harmonic_period: 1.0,
+        harmonics: 1,
+        tile_t_start: 0.0,
+        tile_t_end: 1.0,
+        tile_count: 8,
+    };
+    let p0 = reduce_partition(
+        0,
+        &[
+            StreamRow {
+                row_index: 0,
+                group_id: 0,
+                time: 0.1,
+                raw_value: 700.0,
+                quality_flag: 0,
+            },
+            StreamRow {
+                row_index: 1,
+                group_id: 0,
+                time: 0.2,
+                raw_value: 750.0,
+                quality_flag: 0,
+            },
+        ],
+        cfg,
+        None,
+        None,
+    )
+    .unwrap();
+    let p1 = reduce_partition(
+        1,
+        &[StreamRow {
+            row_index: 2,
+            group_id: 0,
+            time: 0.3,
+            raw_value: 950.0,
+            quality_flag: 0,
+        }],
+        cfg,
+        None,
+        None,
+    )
+    .unwrap();
+    let p2 = reduce_partition(
+        2,
+        &[
+            StreamRow {
+                row_index: 3,
+                group_id: 0,
+                time: 0.4,
+                raw_value: 700.0,
+                quality_flag: 0,
+            },
+            StreamRow {
+                row_index: 4,
+                group_id: 0,
+                time: 0.5,
+                raw_value: 720.0,
+                quality_flag: 0,
+            },
+        ],
+        cfg,
+        None,
+        None,
+    )
+    .unwrap();
+    let merged = merge_partitions(vec![p0, p1, p2], cfg).unwrap();
+    assert_eq!(merged.peaks.len(), 1);
+    assert_eq!(merged.peaks[0].row_index, 2);
+    assert!(merged.peaks[0].at_partition_seam);
+
+    // 2. GroupStats::merge preserves Neumaier low-order compensation across opposite large sums.
+    let mut ga = fart_core::streaming::GroupStats::default();
+    ga.push(0, -1e16);
+    ga.push(1, 0.25);
+    let mut gb = fart_core::streaming::GroupStats::default();
+    gb.push(2, 1e16);
+    gb.push(3, 0.5);
+    ga.merge(&gb);
+    assert!(
+        (ga.total_sum() - 0.75).abs() < 1e-12,
+        "got {}",
+        ga.total_sum()
+    );
+
+    // 3. Large-sigma (w = 1e-16) harmonic fit must still diagonalize accurately in Jacobi.
+    let samples: Vec<TimeSeriesSample> = (0..64)
+        .map(|k| {
+            let t = (k as f64) / 32.0;
+            TimeSeriesSample {
+                row_index: k,
+                time: t,
+                value: 500.0 + 12.0 * (TAU * t).cos() - 5.0 * (TAU * t).sin(),
+                sigma: 1e8,
+                quality_ok: true,
+            }
+        })
+        .collect();
+    let rep = fit_uneven_harmonic(
+        &samples,
+        HarmonicFitConfig {
+            period: 1.0,
+            harmonics: 1,
+            include_linear_drift: false,
+            holdout_start_time: None,
+            gap_threshold: 0.5,
+        },
+    )
+    .unwrap();
+    assert!((rep.solution.offset - 500.0).abs() < 1e-6);
+    assert!((rep.solution.components[0].amplitude - 13.0).abs() < 1e-6);
+
+    // 4. Constant-zero residuals yield None for lag-1 autocorrelation (not false 0.0).
+    let exact: Vec<TimeSeriesSample> = (0..16)
+        .map(|k| TimeSeriesSample {
+            row_index: k,
+            time: (k as f64) / 8.0,
+            value: 100.0,
+            sigma: 1.0,
+            quality_ok: true,
+        })
+        .collect();
+    let exact_rep = fit_uneven_harmonic(
+        &exact,
+        HarmonicFitConfig {
+            period: 1.0,
+            harmonics: 1,
+            include_linear_drift: false,
+            holdout_start_time: None,
+            gap_threshold: 0.5,
+        },
+    )
+    .unwrap();
+    assert!(exact_rep.train_lag1_autocorr.is_none());
+
+    // 5. Overflow in HarmonicNormalAccumulator::push fails cleanly without mutating state.
+    let mut acc = HarmonicNormalAccumulator::new(1.0, 1, false, 0.0).unwrap();
+    assert!(acc.push(0.0, 1e308, 1.0).is_err());
+    assert_eq!(acc.count, 0);
+    assert!(acc.push(1e308, 1.0, 1.0).is_err());
+    assert_eq!(acc.count, 0);
+
+    // 6. Infinite tile_span rejected by StreamConfig::validate.
+    let bad_cfg = StreamConfig {
+        tile_t_start: -1e308,
+        tile_t_end: 1e308,
+        ..cfg
+    };
+    assert!(bad_cfg.validate().is_err());
+}

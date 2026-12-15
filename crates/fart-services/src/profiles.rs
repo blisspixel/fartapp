@@ -12,6 +12,7 @@
 
 use std::path::Path;
 
+use fart_core::acoustics::SourceMorphology;
 use fart_core::blowdown::{simulate_accurate, simulate_legacy};
 use fart_core::diagnostics::compute_physical_milestones;
 use fart_domain::blowdown::{AccuracyOptions, BlowdownConfig};
@@ -25,7 +26,7 @@ use serde_json_canonicalizer::to_string as to_canonical_json;
 
 use crate::agent_play::sha256_hex;
 use crate::artifact::{privacy_lint, write_artifact_atomic};
-use crate::bench::{BenchRequest, capture, summarize_cancellable};
+use crate::bench::capture;
 use crate::json::{Limits, document};
 
 /// Schema for saved world atmosphere/gravity profiles.
@@ -430,16 +431,24 @@ pub fn parse_world_profile_json(raw: &str) -> Result<WorldProfile, String> {
     }
     let id = req_safe_id(obj, "id")?;
     let display_name = req_bounded_str(obj, "display_name", 120)?;
-    let classification = obj
-        .get("classification")
-        .map(|v| {
-            v.as_str()
-                .ok_or_else(|| "classification must be a string".to_owned())
-        })
-        .transpose()?
-        .unwrap_or("custom-continuum")
-        .to_owned();
+    let classification = match obj.get("classification") {
+        Some(v) => {
+            let s = v
+                .as_str()
+                .filter(|s| !s.is_empty() && s.len() <= 64 && !s.chars().any(has_unsafe_text_char))
+                .ok_or_else(|| {
+                    "classification must be a non-empty safe string <= 64 bytes".to_owned()
+                })?;
+            s.to_owned()
+        }
+        None => "custom-continuum".to_owned(),
+    };
     let ambient_pressure_pa = req_f64_in(obj, "ambient_pressure_pa", 0.0, 1.0e7)?;
+    if ambient_pressure_pa > 0.0 && ambient_pressure_pa < 1.0 {
+        return Err(
+            "ambient_pressure_pa must be 0 (hard vacuum) or >= 1.0 Pa (continuum floor)".to_owned(),
+        );
+    }
     let ambient_temperature_k = req_f64_in(obj, "ambient_temperature_k", 20.0, 2_000.0)?;
     let gas_constant_j_kg_k = req_f64_in(obj, "gas_constant_j_kg_k", 50.0, 5_000.0)?;
     let gamma = req_f64_in(obj, "gamma", 1.05, 1.67)?;
@@ -455,27 +464,24 @@ pub fn parse_world_profile_json(raw: &str) -> Result<WorldProfile, String> {
                 .to_owned(),
         );
     }
-    let gas_label = obj
-        .get("gas_label")
-        .map(|v| {
-            v.as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 120)
-                .ok_or_else(|| "gas_label must be a non-empty string <= 120 bytes".to_owned())
-        })
-        .transpose()?
-        .unwrap_or("Custom ideal gas")
-        .to_owned();
-    let nonclaim = obj
-        .get("nonclaim")
-        .map(|v| {
-            v.as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 300)
-                .ok_or_else(|| "nonclaim must be a non-empty string <= 300 bytes".to_owned())
-        })
-        .transpose()?
-        .unwrap_or("Custom continuum world profile; no empirical flight or biological validation.")
-        .to_owned();
-    Ok(WorldProfile {
+    let gas_label = match obj.get("gas_label") {
+        Some(v) => v
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 120 && !s.chars().any(has_unsafe_text_char))
+            .ok_or_else(|| "gas_label must be a non-empty safe string <= 120 bytes".to_owned())?
+            .to_owned(),
+        None => "Custom ideal gas".to_owned(),
+    };
+    let nonclaim = match obj.get("nonclaim") {
+        Some(v) => v
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 300 && !s.chars().any(has_unsafe_text_char))
+            .ok_or_else(|| "nonclaim must be a non-empty safe string <= 300 bytes".to_owned())?
+            .to_owned(),
+        None => "Custom continuum world profile; no empirical flight or biological validation."
+            .to_owned(),
+    };
+    let profile = WorldProfile {
         id,
         display_name,
         classification,
@@ -487,7 +493,40 @@ pub fn parse_world_profile_json(raw: &str) -> Result<WorldProfile, String> {
         acoustic_medium,
         gas_label,
         nonclaim,
-    })
+    };
+    if let Some(d_val) = obj.get("ambient_density_kg_m3") {
+        let d = d_val
+            .as_f64()
+            .filter(|x| x.is_finite())
+            .ok_or_else(|| "ambient_density_kg_m3 must be a finite number".to_owned())?;
+        let expected = profile.ambient_density_kg_m3();
+        if (d - expected).abs() > 1e-9 * expected.abs().max(1.0) {
+            return Err("ambient_density_kg_m3 does not match ideal-gas state".to_owned());
+        }
+    }
+    if let Some(c_val) = obj.get("sound_speed_m_s") {
+        let c = c_val
+            .as_f64()
+            .filter(|x| x.is_finite())
+            .ok_or_else(|| "sound_speed_m_s must be a finite number".to_owned())?;
+        let expected = profile.sound_speed_m_s();
+        if (c - expected).abs() > 1e-9 * expected.abs().max(1.0) {
+            return Err("sound_speed_m_s does not match ideal-gas state".to_owned());
+        }
+    }
+    if let Some(claimed) = obj.get("profile_sha256") {
+        let claimed_str = claimed
+            .as_str()
+            .ok_or_else(|| "profile_sha256 must be a 64-char hex string".to_owned())?;
+        let expected = profile.to_json_value()["profile_sha256"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned();
+        if claimed_str != expected {
+            return Err("world profile_sha256 mismatch (tampered or stale digest)".to_owned());
+        }
+    }
+    Ok(profile)
 }
 
 /// Parse and strictly validate a custom `fart.character-profile/v1` JSON document.
@@ -535,16 +574,21 @@ pub fn parse_character_profile_json(raw: &str) -> Result<CharacterProfile, Strin
     }
     let id = req_safe_id(obj, "id")?;
     let display_name = req_bounded_str(obj, "display_name", 80)?;
-    let tagline = obj
-        .get("tagline")
-        .map(|v| {
-            v.as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 200)
-                .ok_or_else(|| "tagline must be a non-empty string <= 200 bytes".to_owned())
-        })
-        .transpose()?
-        .unwrap_or("Custom fictional starting point")
-        .to_owned();
+    let tagline = match obj.get("tagline") {
+        Some(v) => v
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 200 && !s.chars().any(has_unsafe_text_char))
+            .ok_or_else(|| "tagline must be a non-empty safe string <= 200 bytes".to_owned())?
+            .to_owned(),
+        None => "Custom fictional starting point".to_owned(),
+    };
+    if let Some(nc) = obj.get("nonclaim")
+        && nc
+            .as_str()
+            .is_none_or(|s| s.is_empty() || s.len() > 300 || s.chars().any(has_unsafe_text_char))
+    {
+        return Err("nonclaim must be a non-empty safe string <= 300 bytes".to_owned());
+    }
     let world_id = req_safe_id(obj, "world_id")?;
     let volume_ml = req_f64_in(obj, "volume_ml", 50.0, 400.0)?;
     let area_mm2 = req_f64_in(obj, "area_mm2", 0.5, 2.0)?;
@@ -553,7 +597,7 @@ pub fn parse_character_profile_json(raw: &str) -> Result<CharacterProfile, Strin
     let valve_mass_mg = req_f64_in(obj, "valve_mass_mg", 50.0, 350.0)?;
     let stiffness_n_m = req_f64_in(obj, "stiffness_n_m", 30.0, 150.0)?;
     let damping_ratio = req_f64_in(obj, "damping_ratio", 0.015, 0.2)?;
-    Ok(CharacterProfile {
+    let profile = CharacterProfile {
         id,
         display_name,
         tagline,
@@ -565,13 +609,29 @@ pub fn parse_character_profile_json(raw: &str) -> Result<CharacterProfile, Strin
         valve_mass_mg,
         stiffness_n_m,
         damping_ratio,
-    })
+    };
+    if let Some(claimed) = obj.get("profile_sha256") {
+        let claimed_str = claimed
+            .as_str()
+            .ok_or_else(|| "profile_sha256 must be a 64-char hex string".to_owned())?;
+        let expected = profile.to_json_value()["profile_sha256"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned();
+        if claimed_str != expected {
+            return Err("character profile_sha256 mismatch (tampered or stale digest)".to_owned());
+        }
+    }
+    Ok(profile)
 }
 
 /// Atomically save a privacy-linted profile JSON document to `dest`.
 pub fn save_profile_atomic(dest: &Path, json_value: &Value, force: bool) -> Result<String, String> {
     let encoded = to_canonical_json(json_value)
         .map_err(|_| "failed to canonicalize profile JSON".to_owned())?;
+    if encoded.len() > MAX_PROFILE_BYTES {
+        return Err("serialized profile exceeds 32 KiB limit".to_owned());
+    }
     if !privacy_lint(&encoded) {
         return Err("profile failed privacy_lint (contains host path or secret token)".to_owned());
     }
@@ -602,15 +662,21 @@ pub fn evaluate_world_puff(
     if !overpressure_pa.is_finite() || !(350.0..=4_200.0).contains(&overpressure_pa) {
         return Err("overpressure_pa must be finite in 350..=4200 Pa".to_owned());
     }
+    if world.ambient_pressure_pa > 0.0 && world.ambient_pressure_pa < 1.0 {
+        return Err(
+            "world ambient_pressure_pa must be 0 (vacuum) or >= 1.0 Pa (continuum floor)"
+                .to_owned(),
+        );
+    }
     let volume_m3 = volume_ml * 1e-6;
     let area_m2 = area_mm2 * 1e-6;
     let vacuum_silence = !world.acoustic_medium || world.ambient_pressure_pa <= 0.0;
-    let pb = if world.ambient_pressure_pa > 0.0 {
+    let pb = if world.ambient_pressure_pa >= 1.0 {
         world.ambient_pressure_pa
     } else {
         1.0
     };
-    let p_ref = if world.ambient_pressure_pa > 0.0 {
+    let p_ref = if world.ambient_pressure_pa >= 1.0 {
         world.ambient_pressure_pa
     } else {
         101_325.0
@@ -632,12 +698,16 @@ pub fn evaluate_world_puff(
         Temperature::new(world.ambient_temperature_k).map_err(|e| e.reason().to_owned())?,
     )
     .map_err(|e| e.reason().to_owned())?;
+    // Scale mass-step fraction both down (for tiny fractional excess on high-pressure worlds
+    // so non-air milestones resolve accurately) and up (for very high pressure ratios so
+    // discharge finishes cleanly within 2048 steps).
+    let excess_frac = (1.0 - pb / p_initial).clamp(1e-9, 1.0);
     let frac_step = if p_initial > pb {
-        let needed = (p_initial / pb).ln() / 5e-4;
-        if needed > 1800.0 {
+        let ratio_log = (p_initial / pb).ln();
+        if ratio_log / 5e-4 > 1800.0 {
             (1.0 - (pb / p_initial).powf(1.0 / 1800.0)).clamp(5e-4, 0.05)
         } else {
-            5e-4
+            (excess_frac / 250.0).clamp(1e-7, 5e-4)
         }
     } else {
         5e-4
@@ -657,14 +727,16 @@ pub fn evaluate_world_puff(
     .map_err(|e| e.reason().to_owned())?;
     let opts = AccuracyOptions::new(1e-8, 0.0, 40_000).map_err(|e| e.reason().to_owned())?;
     let (acc, evidence) = simulate_accurate(&cfg, opts).map_err(|e| e.to_string())?;
+    if !evidence.tolerance_satisfied || !evidence.discharge_complete {
+        return Err(
+            "world blowdown did not achieve complete accurate convergence within step budget"
+                .to_owned(),
+        );
+    }
     let legacy = simulate_legacy(&cfg).map_err(|e| e.to_string())?;
     let milestones = compute_physical_milestones(&cfg, &acc.samples);
     let critical_ratio = (2.0 / (world.gamma + 1.0)).powf(world.gamma / (world.gamma - 1.0));
-    let pressure_ratio = if p_initial > 0.0 {
-        world.ambient_pressure_pa / p_initial
-    } else {
-        1.0
-    };
+    let pressure_ratio = if p_initial > 0.0 { pb / p_initial } else { 1.0 };
     let initially_choked = pressure_ratio <= critical_ratio;
     let initial_flow_kg_s = acc
         .samples
@@ -692,6 +764,7 @@ pub fn evaluate_world_puff(
         },
         "physics": {
             "initial_pressure_pa": p_initial,
+            "modeled_back_pressure_pa": pb,
             "pressure_ratio_pb_over_p0": pressure_ratio,
             "critical_pressure_ratio": critical_ratio,
             "initially_choked": initially_choked,
@@ -705,6 +778,8 @@ pub fn evaluate_world_puff(
             "t_999_s": milestones.as_ref().map(|m| m.t_999_s),
             "recoil_impulse_n_s": acc.recoil_impulse_n_s,
             "mass_residual_kg": acc.ledgers.mass_residual_kg,
+            "stop_reason": acc.stop.as_str(),
+            "discharge_complete": evidence.discharge_complete,
             "adaptive_steps": evidence.evaluations,
             "vacuum_silence": vacuum_silence,
             "helmholtz_hz": helmholtz_hz
@@ -733,14 +808,15 @@ struct BenchPointMetrics {
 fn eval_bench_point(values: [f64; 4]) -> Result<BenchPointMetrics, String> {
     let cap = capture(values)?;
     let doc: Value = serde_json::from_str(&cap.report).map_err(|e| e.to_string())?;
-    let req = BenchRequest {
-        run_id: 0,
-        volume_ml: values[0],
-        area_mm2: values[1],
-        cd: values[2],
-        overpressure_pa: values[3],
-    };
-    let sum = summarize_cancellable(&req, None)?;
+    let t99_s = doc["t99_s"].as_f64().ok_or("missing t99_s")?;
+    let elapsed_s = doc["elapsed_s"].as_f64().ok_or("missing elapsed_s")?;
+    let record_sha256 = doc["record_sha256"]
+        .as_str()
+        .ok_or("missing record_sha256")?
+        .to_owned();
+    let ref_m = SourceMorphology::reference_pfft();
+    let fundamental_flutter_hz =
+        (ref_m.stiffness_k1_n_m / ref_m.valve_mass_kg).sqrt() / std::f64::consts::TAU;
     let trace_raw = doc["trace"].as_array().cloned().unwrap_or_default();
     let mut trace = Vec::with_capacity(trace_raw.len());
     for row in &trace_raw {
@@ -757,14 +833,14 @@ fn eval_bench_point(values: [f64; 4]) -> Result<BenchPointMetrics, String> {
     }
     let initial_flow_kg_s = trace.first().map(|r| r[2]).unwrap_or(0.0);
     Ok(BenchPointMetrics {
-        t99_s: sum.t99_s,
-        elapsed_s: sum.elapsed_s,
+        t99_s,
+        elapsed_s,
         initial_flow_kg_s,
         excess_mass_kg: doc["excess_kg"].as_f64().unwrap_or(0.0),
         mass_residual_kg: doc["mass_residual_kg"].as_f64().unwrap_or(0.0),
         elapsed_error_estimate_s: doc["elapsed_error_estimate_s"].as_f64().unwrap_or(0.0),
-        fundamental_flutter_hz: sum.fundamental_flutter_hz,
-        record_sha256: sum.record_sha256,
+        fundamental_flutter_hz,
+        record_sha256,
         trace,
     })
 }
@@ -923,7 +999,7 @@ pub fn project_depth_view(selection: &DepthSelection, depth: ViewDepth) -> Resul
             json!({
                 "mode": "research",
                 "model_id": "continuum.rigid-isothermal-blowdown/v1",
-                "solver": "adaptive-rk4-step-doubling (rtol=1e-8)",
+                "solver": "adaptive 7/15 Gauss-Kronrod quadrature (QUADPACK DQK15, rtol=1e-8)",
                 "mass_residual_kg": primary_summary.mass_residual_kg,
                 "elapsed_error_estimate_s": primary_summary.elapsed_error_estimate_s,
                 "identifiable_conductance_cd_a_mm2": effective_area_mm2,
@@ -974,8 +1050,8 @@ pub fn create_mystery_recipe(
     let both_tie_different_parts =
         clock_tie && flow_rel <= 1e-4 && geometry_differs && (cond_a - cond_b).abs() <= 1e-4;
     let ambiguous_under_sensor = match sensor.as_str() {
-        "clock" => clock_tie && flow_rel > 0.05,
-        "flow" => flow_rel <= 1e-4 && dt_ms > 0.5,
+        "clock" => (clock_tie && flow_rel > 0.05) || both_tie_different_parts,
+        "flow" => (flow_rel <= 1e-4 && dt_ms > 0.5) || both_tie_different_parts,
         "both" => both_tie_different_parts,
         _ => false,
     };
@@ -1046,7 +1122,10 @@ pub fn build_duet_pattern(
     }
     for &ch in &tokens {
         if ch != 'A' && ch != 'B' {
-            return Err(format!("invalid duet token '{ch}'; use only 'A' and 'B'"));
+            return Err(format!(
+                "invalid duet token '{}'; use only 'A' and 'B'",
+                sanitize_token(&ch.to_string())
+            ));
         }
     }
     let a = eval_bench_point(run_a)?;
@@ -1167,9 +1246,9 @@ pub fn search_equations(query: Option<&str>) -> String {
             "id": "eq.uneven_harmonic_wls",
             "title": "Uneven-timestamp multi-harmonic weighted least squares",
             "domain": "time-series-analysis",
-            "latex": r"y(t_i) = c_0 + c_1 t_i + \sum_{k=1}^{H}\left[a_k \cos\!\left(\frac{2\pi k t_i}{P}\right) + b_k \sin\!\left(\frac{2\pi k t_i}{P}\right)\right] + \varepsilon_i",
-            "ascii": "y(t) = c0 + c1*t + sum_k [a_k*cos(2*pi*k*t/P) + b_k*sin(2*pi*k*t/P)] solved via weighted QR/Cholesky",
-            "variables": ["t_i (s or sol)", "P (period)", "H (harmonics)", "a_k, b_k (amplitudes)"],
+            "latex": r"y(t_i) = c_0 + c_1 (t_i - t_{\text{ref}}) + \sum_{k=1}^{H}\left[a_k \cos\!\left(\frac{2\pi k (t_i - t_{\text{ref}})}{P}\right) + b_k \sin\!\left(\frac{2\pi k (t_i - t_{\text{ref}})}{P}\right)\right] + \varepsilon_i",
+            "ascii": "y(t) = c0 + c1*(t - t_ref) + sum_k [a_k*cos(2*pi*k*(t - t_ref)/P) + b_k*sin(2*pi*k*(t - t_ref)/P)] solved via symmetric Jacobi eigendecomposition of weighted normal equations",
+            "variables": ["t_i, t_ref (s or sol)", "P (period)", "H (harmonics)", "a_k, b_k (amplitudes)"],
             "validity_limits": "Linear model for known base period P; report gaps, condition number, and held-out lag-1 residual correlation.",
             "verification_anchor": "crates/fart-core/src/timeseries.rs"
         }),
@@ -1186,7 +1265,7 @@ pub fn search_equations(query: Option<&str>) -> String {
     ];
 
     let needle = query
-        .map(|q| q.trim().to_ascii_lowercase())
+        .map(|q| sanitize_token(q.trim()).to_ascii_lowercase())
         .filter(|q| !q.is_empty());
     let filtered: Vec<Value> = if let Some(ref q) = needle {
         entries
@@ -1229,10 +1308,32 @@ fn parse_strict_json(raw: &str) -> Result<Value, String> {
         .map_err(|e| format!("invalid profile JSON: {} ({})", e.reason_code, e.path))
 }
 
+pub(crate) fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+    )
+}
+
+pub(crate) fn has_unsafe_text_char(c: char) -> bool {
+    c.is_control() || is_bidi_control(c)
+}
+
+pub(crate) fn sanitize_token(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| !has_unsafe_text_char(c))
+        .take(128)
+        .collect()
+}
+
 fn check_allowed_keys(obj: &Map<String, Value>, allowed: &[&str]) -> Result<(), String> {
     for k in obj.keys() {
         if !allowed.contains(&k.as_str()) {
-            return Err(format!("unknown profile field '{k}'"));
+            return Err(format!("unknown profile field '{}'", sanitize_token(k)));
         }
     }
     Ok(())
@@ -1250,8 +1351,10 @@ fn req_bounded_str(obj: &Map<String, Value>, key: &str, max_len: usize) -> Resul
     if s.len() > max_len {
         return Err(format!("field '{key}' exceeds {max_len} bytes"));
     }
-    if s.chars().any(|c| c.is_control()) {
-        return Err(format!("field '{key}' must not contain control characters"));
+    if s.chars().any(has_unsafe_text_char) {
+        return Err(format!(
+            "field '{key}' must not contain control or BiDi characters"
+        ));
     }
     Ok(s.to_owned())
 }

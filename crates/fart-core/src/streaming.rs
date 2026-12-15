@@ -72,6 +72,7 @@ impl StreamConfig {
         if !self.tile_t_start.is_finite()
             || !self.tile_t_end.is_finite()
             || self.tile_t_end <= self.tile_t_start
+            || !(self.tile_t_end - self.tile_t_start).is_finite()
         {
             return Err("invalid_tile_time_range");
         }
@@ -177,15 +178,15 @@ impl GroupStats {
         self.m2 += other.m2 + delta * delta * (na * nb / n_tot);
         self.count = total;
 
-        // Combine Neumaier compensated sums
-        let other_total = other.sum + other.sum_comp;
-        let t = self.sum + other_total;
-        if self.sum.abs() >= other_total.abs() {
-            self.sum_comp += (self.sum - t) + other_total;
+        // Combine Neumaier compensated sums without collapsing `other.sum_comp` into `other.sum`.
+        let t = self.sum + other.sum;
+        if self.sum.abs() >= other.sum.abs() {
+            self.sum_comp += (self.sum - t) + other.sum;
         } else {
-            self.sum_comp += (other_total - t) + self.sum;
+            self.sum_comp += (other.sum - t) + self.sum;
         }
         self.sum = t;
+        self.sum_comp += other.sum_comp;
 
         if other.min_value < self.min_value
             || (other.min_value == self.min_value && other.min_row < self.min_row)
@@ -382,15 +383,11 @@ pub struct PartitionReduction {
     pub harmonic: HarmonicNormalAccumulator,
 }
 
-/// Scan one logical partition of rows under strict bounded memory, producing a
-/// mergeable `PartitionReduction`.
-///
-/// `left_halo` and `right_halo` optionally supply the immediately adjacent
-/// accepted boundary samples from neighboring partitions so rare peaks sitting
-/// right on partition edges are never lost.
-pub fn reduce_partition(
+/// Scan one logical partition from an iterator in strictly bounded `O(groups + tiles + peaks)`
+/// memory (zero whole-partition `Vec<StreamRow>` materialization).
+pub fn reduce_partition_iter<I: IntoIterator<Item = StreamRow>>(
     partition_id: usize,
-    rows: &[StreamRow],
+    rows: I,
     cfg: StreamConfig,
     left_halo: Option<BoundarySample>,
     right_halo: Option<BoundarySample>,
@@ -406,6 +403,7 @@ pub fn reduce_partition(
         cfg.tile_t_start,
     )?;
 
+    let mut rows_scanned = 0u64;
     let mut accepted_rows = 0u64;
     let mut flagged_rows = 0u64;
     let mut rejected_rows = 0u64;
@@ -420,6 +418,7 @@ pub fn reduce_partition(
     let tile_span = cfg.tile_t_end - cfg.tile_t_start;
 
     for r in rows {
+        rows_scanned += 1;
         if r.quality_flag != 0 {
             flagged_rows += 1;
             continue;
@@ -496,7 +495,7 @@ pub fn reduce_partition(
 
     Ok(PartitionReduction {
         partition_id,
-        rows_scanned: rows.len() as u64,
+        rows_scanned,
         accepted_rows,
         flagged_rows,
         rejected_rows,
@@ -508,6 +507,23 @@ pub fn reduce_partition(
         tiles,
         harmonic,
     })
+}
+
+/// Scan one logical partition slice, producing a mergeable `PartitionReduction`.
+pub fn reduce_partition(
+    partition_id: usize,
+    rows: &[StreamRow],
+    cfg: StreamConfig,
+    left_halo: Option<BoundarySample>,
+    right_halo: Option<BoundarySample>,
+) -> Result<PartitionReduction, &'static str> {
+    reduce_partition_iter(
+        partition_id,
+        rows.iter().copied(),
+        cfg,
+        left_halo,
+        right_halo,
+    )
 }
 
 /// Merged output across an arbitrary set of ordered logical partitions.
@@ -588,10 +604,10 @@ pub fn merge_partitions(
         }
     }
 
-    // Reconcile seams between consecutive non-empty partitions using retained
-    // tail/head boundary samples so peaks straddling partition edges are caught
-    // even when partitions ran independently without halos!
-    let mut prev_tail: Vec<BoundarySample> = Vec::new();
+    // Reconcile seams between consecutive non-empty partitions using a rolling
+    // 2-sample tail so even single-accepted-sample interior partitions preserve
+    // every 3-sample peak window across arbitrary partition boundaries.
+    let mut prev_tail: Vec<BoundarySample> = Vec::with_capacity(2);
     for p in &parts {
         if p.head_samples.is_empty() {
             continue;
@@ -613,7 +629,12 @@ pub fn merge_partitions(
                 }
             }
         }
-        prev_tail = p.tail_samples.clone();
+        for &s in &p.tail_samples {
+            if prev_tail.len() == 2 {
+                prev_tail.remove(0);
+            }
+            prev_tail.push(s);
+        }
     }
 
     let peaks: Vec<DetectedPeak> = peak_map.into_values().take(MAX_RETAINED_PEAKS).collect();

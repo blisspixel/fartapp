@@ -100,10 +100,21 @@ pub fn session(
             )?;
         }
         if depth == ViewDepth::Explorer {
-            let speed_note = if let Some((_, dur, _)) = baseline {
+            let current_kind = match custom {
+                Some(ref summary) => BaselineKind::Custom(summary.run_id),
+                None => BaselineKind::Preset(level),
+            };
+            let speed_note = if let Some((base_kind, dur, _)) = baseline {
+                let same_run = match (base_kind, current_kind) {
+                    (BaselineKind::Preset(a), BaselineKind::Preset(b)) => a == b,
+                    (BaselineKind::Custom(a), BaselineKind::Custom(b)) => a == b,
+                    _ => false,
+                };
                 let dt = ms - dur;
-                if dt.abs() <= 1.0 {
-                    "Photo finish! Both clocks arrived together."
+                if same_run {
+                    "Pinned! Now select another preset (1-5) or run `set V A Cd Pa` to race."
+                } else if dt.abs() <= 1.0 {
+                    "Photo finish! Both distinct chambers arrived together."
                 } else if dt < 0.0 {
                     "Current chamber finished faster than your pin."
                 } else {
@@ -117,7 +128,7 @@ pub fn session(
         if world.ambient_pressure_pa == 0.0 {
             writeln!(
                 out,
-                "World note    Vacuum exterior: no airborne sound radiated."
+                "World note    Vacuum exterior: no airborne sound (bench numbers below: Earth ISA ref; run `fart profile eval moon-vacuum`)."
             )?;
         } else if world.id != "earth-sea-level" {
             let crit = (2.0 / (world.gamma + 1.0)).powf(world.gamma / (world.gamma - 1.0));
@@ -125,7 +136,7 @@ pub fn session(
             let regime = if pr <= crit { "CHOKED" } else { "subsonic" };
             writeln!(
                 out,
-                "World note    {} ({:.0} Pa, {:.0} K, c={:.0} m/s) -> {}",
+                "World note    {} ({:.0} Pa, {:.0} K, c={:.0} m/s -> {}; bench numbers below: Earth ISA ref)",
                 world.display_name,
                 world.ambient_pressure_pa,
                 world.ambient_temperature_k,
@@ -276,7 +287,9 @@ pub fn session(
             }
             ["i"] | ["inspect"] => {
                 details = !details;
-                notice = if details {
+                notice = if depth == ViewDepth::Research {
+                    "Details stay visible in Research depth (press d to switch). "
+                } else if details {
                     "Full details on. "
                 } else {
                     "Full details off. "

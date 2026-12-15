@@ -327,15 +327,35 @@ func _populate_sample_table() -> void:
 		var pt: Array = trace[idx]
 		if pt.size() < 4:
 			continue
-		sample_table.add_item(
+		var row_idx := sample_table.add_item(
 			"#%02d  |  t = %7.3f ms  |  gauge = %8.2f Pa  |  flow = %7.3f mg/s  |  thrust = %6.3f mN"
 			% [idx, float(pt[0]) * 1000.0, float(pt[1]), float(pt[2]) * 1e6, float(pt[3]) * 1000.0]
 		)
+		sample_table.set_item_metadata(row_idx, idx)
+	_sync_sample_table_selection()
+
+func _sync_sample_table_selection() -> void:
+	if current.is_empty() or not current.has("trace") or sample_table.get_item_count() == 0:
+		return
+	var target_s := phase * duration
+	var best_item := 0
+	var best_diff := INF
+	for item_idx in sample_table.get_item_count():
+		var trace_idx := int(sample_table.get_item_metadata(item_idx))
+		if trace_idx >= 0 and trace_idx < current.trace.size():
+			var d := absf(float(current.trace[trace_idx][0]) - target_s)
+			if d < best_diff:
+				best_diff = d
+				best_item = item_idx
+	sample_table.select(best_item, true)
 
 func _table_select(index: int) -> void:
-	if current.is_empty() or not current.has("trace") or index < 0 or index >= current.trace.size():
+	if current.is_empty() or not current.has("trace") or index < 0 or index >= sample_table.get_item_count():
 		return
-	var t_s := float(current.trace[index][0])
+	var trace_idx := int(sample_table.get_item_metadata(index))
+	if trace_idx < 0 or trace_idx >= current.trace.size():
+		return
+	var t_s := float(current.trace[trace_idx][0])
 	if duration > 0.0:
 		_seek(t_s / duration)
 
@@ -678,16 +698,26 @@ func _won() -> bool:
 	return _solutions().has(current.grid_index)
 
 func _input(event: InputEvent) -> void:
-	if library.save_dialog.visible or file.visible or not (event is InputEventKey) or not event.pressed or event.echo:
+	if library.save_dialog.visible or file.visible:
+		return
+	if settings_open and event is InputEventMouseButton and event.pressed:
+		if not settings_panel.get_rect().has_point(event.position) and not controls.settings.get_rect().has_point(event.position):
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 		return
-	if settings_open and event.keycode == KEY_ESCAPE:
-		_close_settings()
-		get_viewport().set_input_as_handled()
+	if settings_open:
+		if event.keycode == KEY_ESCAPE:
+			_close_settings()
+			get_viewport().set_input_as_handled()
 		return
 	var focus := get_viewport().gui_get_focus_owner()
-	if event.keycode == KEY_SPACE and focus is BaseButton:
+	if event.keycode == KEY_SPACE and (focus is BaseButton or focus is ItemList):
+		return
+	if event.keycode == KEY_D and focus is ItemList:
 		return
 	if event.keycode == KEY_F6:
 		_page((page + 1) % 8)
@@ -748,6 +778,7 @@ func _seek(position_fraction: float) -> void:
 	status = ""
 	speaker.stop()
 	_cancel_pair()
+	_sync_sample_table_selection()
 	_sync()
 
 func _command() -> String:
@@ -900,8 +931,9 @@ func _lab() -> void:
 		_lab_research()
 		return
 	_box(350, 165, 888, 289)
+	var cur_flow0 := float(current.trace[0][2]) * 1e6 if current.trace.size() > 0 else 0.0
 	_text(374, 200, "Initial flow", 14, muted)
-	_text(462, 200, "%.2f mg/s" % (current.trace[0][2] * 1e6), 16, ink, true)
+	_text(462, 200, "%.2f mg/s" % cur_flow0, 16, ink, true)
 	_text(610, 200, "Excess mass", 14, muted)
 	_text(710, 200, "%.3f mg" % (current.excess_kg * 1e6), 16, ink, true)
 	_text(829, 200, "99% released", 14, muted)
@@ -956,30 +988,32 @@ func _lab() -> void:
 func _lab_explorer() -> void:
 	_box(350, 165, 888, 289)
 	_text(376, 200, "Explorer race   /   Square (Pin) vs Circle (Current)", 18, ink, true)
-	_text(376, 224, "Same finish line · No arithmetic required · Same verified run digest", 13, muted)
+	_text(376, 224, "Both chambers race to 99% emptied · Faster chamber crosses Finish first · Same verified digest", 13, muted)
 	var t_cur := float(current.t99_s) * 1000.0
 	var t_ref := float(reference.t99_s) * 1000.0
-	var t_max := maxf(maxf(t_cur, t_ref), 1.0)
+	var t_now_ms := phase * duration * 1000.0
 	var track_x := 468.0
-	var track_w := 680.0
-	# Shared finish axis
+	var track_w := 620.0
+	# Shared start and Finish line — faster chamber reaches Finish first!
 	draw_line(Vector2(track_x, 260), Vector2(track_x, 386), faint, 1.5)
-	draw_line(Vector2(track_x + track_w, 260), Vector2(track_x + track_w, 386), accent, 1.5)
-	_text(track_x + track_w - 46, 252, "Finish", 12, accent, true)
+	draw_line(Vector2(track_x + track_w, 260), Vector2(track_x + track_w, 386), accent, 2.0)
+	_text(track_x + track_w - 42, 252, "Finish", 12, accent, true)
 	# Square (Pinned) lane
-	var ref_end := track_x + track_w * clampf(t_ref / t_max, 0.05, 1.0)
-	var ref_now := lerpf(track_x, ref_end, clampf(phase * duration / maxf(float(reference.t99_s), 1e-6), 0.0, 1.0))
+	var ref_prog := clampf(t_now_ms / maxf(t_ref, 1e-3), 0.0, 1.0)
+	var ref_now := track_x + track_w * ref_prog
 	_text(376, 302, "Square", 15, muted, true)
-	draw_line(Vector2(track_x, 297), Vector2(ref_end, 297), muted, 4.0)
+	draw_line(Vector2(track_x, 297), Vector2(track_x + track_w, 297), faint, 2.0)
+	draw_line(Vector2(track_x, 297), Vector2(ref_now, 297), muted, 4.5)
 	draw_rect(Rect2(ref_now - 9, 288, 18, 18), muted, false, 2.5)
-	_text(ref_end + 12, 302, "%.1f ms" % t_ref, 14, muted)
+	_text(track_x + track_w + 16, 302, "%.1f ms" % t_ref, 14, muted)
 	# Circle (Current) lane
-	var cur_end := track_x + track_w * clampf(t_cur / t_max, 0.05, 1.0)
-	var cur_now := lerpf(track_x, cur_end, clampf(phase * duration / maxf(float(current.t99_s), 1e-6), 0.0, 1.0))
+	var cur_prog := clampf(t_now_ms / maxf(t_cur, 1e-3), 0.0, 1.0)
+	var cur_now := track_x + track_w * cur_prog
 	_text(376, 360, "Circle", 15, ink, true)
-	draw_line(Vector2(track_x, 355), Vector2(cur_end, 355), ink, 5.0)
+	draw_line(Vector2(track_x, 355), Vector2(track_x + track_w, 355), faint, 2.0)
+	draw_line(Vector2(track_x, 355), Vector2(cur_now, 355), ink, 5.0)
 	draw_circle(Vector2(cur_now, 355), 10.0, accent)
-	_text(cur_end + 12, 360, "%.1f ms" % t_cur, 14, ink, true)
+	_text(track_x + track_w + 16, 360, "%.1f ms" % t_cur, 14, ink, true)
 	var gap := t_cur - t_ref
 	var q_cur := float(current.trace[0][2]) * 1e6 if current.trace.size() > 0 else 0.0
 	var q_ref := float(reference.trace[0][2]) * 1e6 if reference.trace.size() > 0 else 0.0
@@ -997,13 +1031,13 @@ func _lab_explorer() -> void:
 	_box(350, 467, 888, 190)
 	_text(376, 500, "Flow meter   /   Gas leaving at start (common scale)", 16, ink, true)
 	var q_max := maxf(maxf(q_cur, q_ref), 1.0)
-	var bar_w := 640.0
+	var bar_w := 620.0
 	_text(376, 548, "Square", 14, muted, true)
 	draw_rect(Rect2(468, 533, bar_w * clampf(q_ref / q_max, 0.02, 1.0), 22), muted)
-	_text(1122, 549, "%.1f mg/s" % q_ref, 14, muted)
+	_text(1104, 549, "%.1f mg/s" % q_ref, 14, muted)
 	_text(376, 596, "Circle", 14, ink, true)
 	draw_rect(Rect2(468, 581, bar_w * clampf(q_cur / q_max, 0.02, 1.0), 22), accent)
-	_text(1122, 597, "%.1f mg/s" % q_cur, 14, ink, true)
+	_text(1104, 597, "%.1f mg/s" % q_cur, 14, ink, true)
 	_text(376, 642, "Press D or Depth in the top bar for Lab traces or Research residuals & sample table.", 13, muted)
 	_mission_card()
 
@@ -1014,8 +1048,8 @@ func _lab_research() -> void:
 	var ref_cd_a := float(reference.area_mm2) * float(reference.cd)
 	var res_kg := float(current.get("mass_residual_kg", 0.0))
 	var err_s := float(current.get("elapsed_error_estimate_s", 0.0))
-	_text(374, 228, "Solver: adaptive RK4 (rtol = 1e-8)   ·   Mass residual: %.2e kg   ·   Time error est: %.2e s" % [res_kg, err_s], 13, muted)
-	_text(374, 254, "Identifiable conductance Cd·A: %.4f mm² (Pin: %.4f mm²)   ·   Δt99: %+.4f ms" % [cd_a, ref_cd_a, (float(current.t99_s) - float(reference.t99_s)) * 1000.0], 14, ink)
+	_text(374, 228, "Solver: adaptive 7/15 Gauss-Kronrod (DQK15, rtol = 1e-8)   ·   Mass residual: %.2e kg   ·   Err est: %.2e s" % [res_kg, err_s], 13, muted)
+	_text(374, 254, "Identifiable conductance Cd·A: %.4f mm² (Pin: %.4f mm²)   ·   Δt99: %+.4f ms   ·   Cursor: %.2f ms" % [cd_a, ref_cd_a, (float(current.t99_s) - float(reference.t99_s)) * 1000.0, phase * duration * 1000.0], 13, ink)
 	_text(374, 280, "Current SHA-256:  %s" % str(current.record_sha256), 12, muted)
 	_text(374, 302, "Pinned  SHA-256:  %s" % str(reference.record_sha256), 12, muted)
 	_text(374, 326, "CLI replay:  %s" % _command(), 13, accent, true)
@@ -1044,6 +1078,8 @@ func _estimate(row: Dictionary, a: Array, b: Array, col: int, time: float) -> fl
 	return pow(lerpf(sqrt(left), sqrt(right), inverse_lerp(lo, hi, time)), 2)
 
 func _plot(col: int, name: String, unit: String, scale: float, top: float, height: float) -> void:
+	if current.trace.is_empty() or reference.trace.is_empty():
+		return
 	var peak := maxf(maxf(current.trace[0][col], reference.trace[0][col]), 1e-12)
 	var readout := "After release"
 	var t := duration * phase
@@ -1107,7 +1143,10 @@ func _mission_card() -> void:
 			var ms: float = current.t99_s * 1000
 			detail = "Inside the target window." if _won() else ("%.3f ms early" % (78 - ms) if ms < 78 else "%.3f ms late" % (ms - 80))
 		else:
-			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s - reference.t99_s) * 1000, 100 * (current.trace[0][2] / reference.trace[0][2] - 1), current.overpressure_pa - reference.overpressure_pa]
+			var cur_q := float(current.trace[0][2]) if current.trace.size() > 0 else 0.0
+			var ref_q := float(reference.trace[0][2]) if reference.trace.size() > 0 else 0.0
+			var flow_pct := 100.0 * (cur_q / maxf(ref_q, 1e-18) - 1.0)
+			detail = "Gap %+.3f ms     Flow %+.1f%%     Pressure %+.0f Pa" % [(current.t99_s - reference.t99_s) * 1000, flow_pct, current.overpressure_pa - reference.overpressure_pa]
 		if scored and _won():
 			detail = "Solved.  " + (jokes[mission] if humor else "All target conditions met.")
 		elif scored:
@@ -1329,13 +1368,18 @@ func _smoke() -> void:
 	var inv_sha: String = current.record_sha256
 	var inv_phase := phase
 	_depth_next() # Lab -> Research
+	await get_tree().process_frame
 	_expect(depth_mode == 2 and current.record_sha256 == inv_sha and phase == inv_phase, "research depth preserves digest and phase")
 	_expect(sample_table.get_item_count() == current.trace.size(), "navigable sample table matches trace rows")
+	if sample_table.get_item_count() > 2:
+		_table_select(2)
 	var ws_parsed: Variant = JSON.parse_string(_worksheet_json())
 	_expect(ws_parsed is Dictionary and ws_parsed.get("schema", "") == "fart.worksheet/v1", "worksheet export valid JSON")
 	_depth_next() # Research -> Explorer
-	_expect(depth_mode == 0 and current.record_sha256 == inv_sha and phase == inv_phase, "explorer depth preserves digest and phase")
+	await get_tree().process_frame
+	_expect(depth_mode == 0 and current.record_sha256 == inv_sha, "explorer depth preserves digest")
 	_depth_next() # Explorer -> Lab
+	await get_tree().process_frame
 	_expect(depth_mode == 1 and current.record_sha256 == inv_sha, "lab depth roundtrip preserves digest")
 	_toggle_settings()
 	_expect(settings_open and settings_panel.visible, "settings drawer opens")

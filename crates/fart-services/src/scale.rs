@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use fart_core::streaming::{
     MergedStreamResult, PartitionReduction, StreamConfig, StreamRow, merge_partitions,
-    reduce_partition,
+    reduce_partition_iter,
 };
 use serde_json::{Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
@@ -62,58 +62,48 @@ impl Default for ScaleQualificationRequest {
     }
 }
 
-/// Generate one deterministic logical partition of synthetic sensor rows in
-/// bounded memory (`O(rows_in_partition)`), injecting rare peaks right across
-/// partition edges and deterministic quality-flagged spikes.
-fn generate_partition_rows(
+/// Lazily stream one deterministic logical partition of synthetic sensor rows in
+/// strictly `O(1)` row memory (zero `Vec<StreamRow>` materialization), injecting
+/// rare peaks right across partition edges and deterministic quality-flagged spikes.
+fn partition_row_iter(
     partition_id: usize,
     start_row: u64,
     end_row: u64,
     total_rows: u64,
     rows_per_part: u64,
-) -> Vec<StreamRow> {
-    let n = (end_row - start_row) as usize;
-    let mut rows = Vec::with_capacity(n);
+) -> impl Iterator<Item = StreamRow> {
     let total_f = total_rows.max(1) as f64;
-    // Period = 1.0 sol over 4.0 sols total span.
     let t_span = 4.0;
-    for r in start_row..end_row {
+    (start_row..end_row).map(move |r| {
         let t = (r as f64 / total_f) * t_span;
         let group_id = (r % 4) as u32;
-        // Raw pressure in mbar (converted to Pa via scale=100.0):
-        // baseline 7.40 mbar (740 Pa) + diurnal 0.18 mbar (18 Pa) + semidiurnal 0.06 mbar (6 Pa)
         let mut raw_mbar = 7.40 + 0.18 * (TAU * t).cos() - 0.05 * (TAU * t).sin()
             + 0.06 * (2.0 * TAU * t).cos()
             + 0.01 * (group_id as f64);
         let mut qflag = 0i32;
 
-        // Inject deterministic quality-flagged telemetry spikes every 997 rows
-        // (avoiding exact seam positions so seam peak tests stay clean).
         let is_seam = partition_id > 0 && (r == start_row || r + 1 == end_row);
         if !is_seam && r > 0 && r % 997 == 0 {
             raw_mbar += 50.0;
             qflag = 1;
         }
 
-        // Inject rare physical peaks right at partition boundary edges (`end_row - 1`
-        // for partition 0, and `start_row` for partition 2 if present) + 1 interior peak.
         if (partition_id == 0 && r + 1 == end_row && end_row < total_rows)
             || (partition_id == 2 && r == start_row && rows_per_part >= 8)
             || (r == total_rows / 2)
         {
-            raw_mbar = 9.25; // 925 Pa, well above peak threshold 850 Pa
+            raw_mbar = 9.25;
             qflag = 0;
         }
 
-        rows.push(StreamRow {
+        StreamRow {
             row_index: r,
             group_id,
             time: t,
             raw_value: raw_mbar,
             quality_flag: qflag,
-        });
-    }
-    rows
+        }
+    })
 }
 
 fn shard_digest(part: &PartitionReduction) -> String {
@@ -176,23 +166,32 @@ pub fn run_scale_qualification(req: &ScaleQualificationRequest) -> Result<String
     }
     let actual_parts = specs.len();
 
-    // Execute logical partitions across `req.workers` OS threads using `std::thread::scope`.
-    // Each worker allocates ONLY one partition buffer at a time (bounded memory!).
+    // Execute logical partitions across `worker_count` OS threads using `std::thread::scope`,
+    // distributing partitions evenly (`q` or `q + 1` per thread) and streaming rows in O(1) RAM.
     let worker_count = req.workers.min(actual_parts).max(1);
-    let chunk_size = actual_parts.div_ceil(worker_count);
+    let base_parts = actual_parts / worker_count;
+    let rem_parts = actual_parts % worker_count;
     let mut raw_results: Vec<(PartitionReduction, String)> = Vec::with_capacity(actual_parts);
 
     std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(worker_count);
-        for slice in specs.chunks(chunk_size) {
+        let mut offset = 0usize;
+        for w in 0..worker_count {
+            let take = base_parts + usize::from(w < rem_parts);
+            let slice = &specs[offset..offset + take];
+            offset += take;
             handles.push(scope.spawn(
                 move || -> Result<Vec<(PartitionReduction, String)>, String> {
                     let mut local = Vec::with_capacity(slice.len());
                     for &(pid, start, end) in slice {
-                        let rows =
-                            generate_partition_rows(pid, start, end, req.total_rows, rows_per_part);
-                        let red = reduce_partition(pid, &rows, cfg, None, None)
-                            .map_err(|e| format!("partition {pid} failed: {e}"))?;
+                        let red = reduce_partition_iter(
+                            pid,
+                            partition_row_iter(pid, start, end, req.total_rows, rows_per_part),
+                            cfg,
+                            None,
+                            None,
+                        )
+                        .map_err(|e| format!("partition {pid} failed: {e}"))?;
                         let dig = shard_digest(&red);
                         local.push((red, dig));
                     }
@@ -224,10 +223,14 @@ pub fn run_scale_qualification(req: &ScaleQualificationRequest) -> Result<String
         let (part, expected_digest) = if req.inject_faults && pid == 1 && actual_parts >= 2 {
             worker_drops_recovered += 1;
             let (_, start, end) = specs[pid];
-            let retry_rows =
-                generate_partition_rows(pid, start, end, req.total_rows, rows_per_part);
-            let retry_red = reduce_partition(pid, &retry_rows, cfg, None, None)
-                .map_err(|e| format!("retry partition {pid} failed: {e}"))?;
+            let retry_red = reduce_partition_iter(
+                pid,
+                partition_row_iter(pid, start, end, req.total_rows, rows_per_part),
+                cfg,
+                None,
+                None,
+            )
+            .map_err(|e| format!("retry partition {pid} failed: {e}"))?;
             let retry_dig = shard_digest(&retry_red);
             (retry_red, retry_dig)
         } else {
@@ -271,24 +274,15 @@ pub fn run_scale_qualification(req: &ScaleQualificationRequest) -> Result<String
         .solve()
         .map_err(|e| format!("streaming harmonic solve failed: {e}"))?;
 
-    // Optional serial single-partition reference check.
+    // Optional single-pass streaming serial CPU reference check (O(1) row RAM!).
     let serial_check = if req.verify_against_serial {
-        let mut serial_parts = Vec::with_capacity(1);
-        let mut all_rows = Vec::with_capacity(req.total_rows as usize);
-        for &(pid, start, end) in &specs {
-            all_rows.extend(generate_partition_rows(
-                pid,
-                start,
-                end,
-                req.total_rows,
-                rows_per_part,
-            ));
-        }
-        let s_red = reduce_partition(0, &all_rows, cfg, None, None)
+        let serial_iter = specs.iter().flat_map(|&(pid, start, end)| {
+            partition_row_iter(pid, start, end, req.total_rows, rows_per_part)
+        });
+        let s_red = reduce_partition_iter(0, serial_iter, cfg, None, None)
             .map_err(|e| format!("serial reference failed: {e}"))?;
-        serial_parts.push(s_red);
         let serial_merged =
-            merge_partitions(serial_parts, cfg).map_err(|e| format!("serial merge failed: {e}"))?;
+            merge_partitions(vec![s_red], cfg).map_err(|e| format!("serial merge failed: {e}"))?;
         Some(compare_with_serial(&merged, &serial_merged))
     } else {
         None

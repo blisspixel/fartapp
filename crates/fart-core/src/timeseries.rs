@@ -13,6 +13,8 @@ use std::f64::consts::TAU;
 pub const MAX_HARMONIC_ORDER: usize = 6;
 /// Maximum parameter count (`offset + drift + 2 * MAX_HARMONIC_ORDER`).
 pub const MAX_HARMONIC_PARAMS: usize = 2 + 2 * MAX_HARMONIC_ORDER;
+/// Maximum distinct `(terrain_class, local_time_bin)` groups retained in memory.
+pub const MAX_CHANNEL_BINS: usize = 4_096;
 
 /// One quality-screened time-series observation with explicit uncertainty.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -132,50 +134,94 @@ impl HarmonicNormalAccumulator {
         row
     }
 
-    /// Accumulate one finite observation `(t, y, sigma)`.
+    /// Accumulate one finite observation `(t, y, sigma)` without mutating `self` on overflow.
     pub fn push(&mut self, t: f64, y: f64, sigma: f64) -> Result<(), &'static str> {
         if !t.is_finite() || !y.is_finite() || !sigma.is_finite() || sigma <= 0.0 {
             return Err("nonfinite_or_nonpositive_observation");
+        }
+        let dt = t - self.t_ref;
+        let base = TAU * dt / self.period;
+        if !dt.is_finite() || !base.is_finite() || !(base * (self.harmonics as f64)).is_finite() {
+            return Err("normal_equation_overflow");
         }
         let w = 1.0 / (sigma * sigma);
         if !w.is_finite() {
             return Err("weight_overflow");
         }
         let phi = self.basis(t);
+        if phi.iter().any(|v| !v.is_finite()) {
+            return Err("normal_equation_overflow");
+        }
         let p = self.param_count;
+        let new_ywy = self.ywy + w * y * y;
+        if !new_ywy.is_finite() {
+            return Err("normal_equation_overflow");
+        }
+        let mut new_xty = self.xty.clone();
+        let mut new_xtx = self.xtx.clone();
         for i in 0..p {
             let wi = w * phi[i];
-            self.xty[i] += wi * y;
+            let rhs = new_xty[i] + wi * y;
+            if !wi.is_finite() || !rhs.is_finite() {
+                return Err("normal_equation_overflow");
+            }
+            new_xty[i] = rhs;
             for j in i..p {
                 let prod = wi * phi[j];
-                self.xtx[i * p + j] += prod;
+                let entry = new_xtx[i * p + j] + prod;
+                if !entry.is_finite() {
+                    return Err("normal_equation_overflow");
+                }
+                new_xtx[i * p + j] = entry;
                 if j != i {
-                    self.xtx[j * p + i] += prod;
+                    new_xtx[j * p + i] = entry;
                 }
             }
         }
-        self.ywy += w * y * y;
+        self.xtx = new_xtx;
+        self.xty = new_xty;
+        self.ywy = new_ywy;
         self.count += 1;
         Ok(())
     }
 
     /// Merge another compatible accumulator into `self` (exact linear additivity).
     pub fn merge(&mut self, other: &Self) -> Result<(), &'static str> {
+        let tref_tol = 1e-12 * self.period.min(self.t_ref.abs().max(1.0));
         if self.param_count != other.param_count
             || self.harmonics != other.harmonics
             || self.include_linear_drift != other.include_linear_drift
-            || (self.period - other.period).abs() > 1e-12 * self.period.max(1.0)
-            || (self.t_ref - other.t_ref).abs() > 1e-12 * self.t_ref.abs().max(1.0)
+            || (self.period - other.period).abs() > 1e-12 * self.period
+            || (self.t_ref - other.t_ref).abs() > tref_tol
         {
             return Err("incompatible_harmonic_accumulators");
         }
-        for (dst, &src) in self.xtx.iter_mut().zip(&other.xtx) {
-            *dst += src;
+        if self.xtx.len() != other.xtx.len() || self.xty.len() != other.xty.len() {
+            return Err("incompatible_harmonic_accumulators");
         }
-        for (dst, &src) in self.xty.iter_mut().zip(&other.xty) {
-            *dst += src;
+        let mut merged_xtx = self.xtx.clone();
+        for (dst, &src) in merged_xtx.iter_mut().zip(&other.xtx) {
+            let v = *dst + src;
+            if !v.is_finite() {
+                return Err("normal_equation_overflow");
+            }
+            *dst = v;
         }
-        self.ywy += other.ywy;
+        let mut merged_xty = self.xty.clone();
+        for (dst, &src) in merged_xty.iter_mut().zip(&other.xty) {
+            let v = *dst + src;
+            if !v.is_finite() {
+                return Err("normal_equation_overflow");
+            }
+            *dst = v;
+        }
+        let merged_ywy = self.ywy + other.ywy;
+        if !merged_ywy.is_finite() {
+            return Err("normal_equation_overflow");
+        }
+        self.xtx = merged_xtx;
+        self.xty = merged_xty;
+        self.ywy = merged_ywy;
         self.count = self.count.saturating_add(other.count);
         Ok(())
     }
@@ -187,7 +233,13 @@ impl HarmonicNormalAccumulator {
         if (self.count as usize) < p {
             return Err("insufficient_samples_for_harmonic_model");
         }
+        if self.xtx.iter().any(|v| !v.is_finite()) || self.xty.iter().any(|v| !v.is_finite()) {
+            return Err("normal_equation_overflow");
+        }
         let (eigvals, eigvecs) = symmetric_jacobi_eigen(&self.xtx, p)?;
+        if eigvals.iter().any(|v| !v.is_finite()) || eigvecs.iter().any(|v| !v.is_finite()) {
+            return Err("nonfinite_eigendecomposition");
+        }
         let s_max = eigvals.iter().copied().fold(0.0_f64, f64::max);
         if s_max <= 0.0 || !s_max.is_finite() {
             return Err("degenerate_normal_matrix");
@@ -226,6 +278,9 @@ impl HarmonicNormalAccumulator {
                 if eigvals[k] > tol {
                     acc += eigvecs[i * p + k] * (vt_b[k] / eigvals[k]);
                 }
+            }
+            if !acc.is_finite() {
+                return Err("normal_equation_overflow");
             }
             params[i] = acc;
         }
@@ -417,61 +472,65 @@ pub fn fit_uneven_harmonic(
         0.0
     };
 
-    let (train, holdout): (Vec<TimeSeriesSample>, Vec<TimeSeriesSample>) =
+    let (train_slice, holdout_slice): (&[TimeSeriesSample], &[TimeSeriesSample]) =
         if let Some(cutoff) = cfg.holdout_start_time {
             if !cutoff.is_finite() {
                 return Err("holdout_cutoff_must_be_finite");
             }
-            clean.iter().copied().partition(|s| s.time < cutoff)
+            let split = clean.partition_point(|s| s.time < cutoff);
+            (&clean[..split], &clean[split..])
         } else {
-            (clean.clone(), Vec::new())
+            (&clean[..], &clean[0..0])
         };
 
-    let t_ref = train.first().map(|s| s.time).unwrap_or(0.0);
+    let t_ref = train_slice.first().map(|s| s.time).unwrap_or(0.0);
     let mut acc =
         HarmonicNormalAccumulator::new(cfg.period, cfg.harmonics, cfg.include_linear_drift, t_ref)?;
-    for s in &train {
+    for s in train_slice {
         acc.push(s.time, s.value, s.sigma)?;
     }
     let solution = acc.solve()?;
 
-    let train_res: Vec<f64> = train
+    let train_res: Vec<f64> = train_slice
         .iter()
         .map(|s| s.value - solution.predict(s.time))
         .collect();
     let train_rmse = rmse(&train_res);
-    let chi2: f64 = train
+    if !train_rmse.is_finite() {
+        return Err("residual_overflow");
+    }
+    let chi2: f64 = train_slice
         .iter()
         .zip(&train_res)
         .map(|(s, &r)| (r / s.sigma).powi(2))
         .sum();
-    let train_reduced_chi2 = if train.len() > solution.param_count {
-        Some(chi2 / ((train.len() - solution.param_count) as f64))
+    let train_reduced_chi2 = if train_slice.len() > solution.param_count && chi2.is_finite() {
+        Some(chi2 / ((train_slice.len() - solution.param_count) as f64))
     } else {
         None
     };
     let train_lag1_autocorr = lag1_autocorrelation(&train_res);
 
-    let (holdout_rmse, holdout_mae, holdout_lag1_autocorr) = if holdout.is_empty() {
+    let (holdout_rmse, holdout_mae, holdout_lag1_autocorr) = if holdout_slice.is_empty() {
         (None, None, None)
     } else {
-        let h_res: Vec<f64> = holdout
+        let h_res: Vec<f64> = holdout_slice
             .iter()
             .map(|s| s.value - solution.predict(s.time))
             .collect();
+        let h_rmse = rmse(&h_res);
         let h_mae = h_res.iter().map(|r| r.abs()).sum::<f64>() / (h_res.len() as f64);
-        (
-            Some(rmse(&h_res)),
-            Some(h_mae),
-            lag1_autocorrelation(&h_res),
-        )
+        if !h_rmse.is_finite() || !h_mae.is_finite() {
+            return Err("residual_overflow");
+        }
+        (Some(h_rmse), Some(h_mae), lag1_autocorrelation(&h_res))
     };
 
     Ok(HarmonicFitReport {
         solution,
         accepted_count: clean.len(),
-        training_count: train.len(),
-        holdout_count: holdout.len(),
+        training_count: train_slice.len(),
+        holdout_count: holdout_slice.len(),
         gap_count,
         max_gap,
         mean_step,
@@ -556,12 +615,19 @@ pub fn compare_planetary_channels(
         let hr = s.local_time_hr.rem_euclid(24.0);
         let bin_idx = ((hr / (bin_width_hr as f64)).floor() as u32) * bin_width_hr;
         let bin_start = bin_idx.min(24 - bin_width_hr);
-        let entry = bins
-            .entry((s.terrain_class.clone(), bin_start))
-            .or_insert((0, 0.0, 0.0));
+        let key = (s.terrain_class.clone(), bin_start);
+        if !bins.contains_key(&key) && bins.len() >= MAX_CHANNEL_BINS {
+            return Err("too_many_distinct_planetary_bins");
+        }
+        let entry = bins.entry(key).or_insert((0, 0.0, 0.0));
+        let nb = entry.1 + s.brightness_temperature_k;
+        let ni = entry.2 + s.inferred_surface_temperature_k;
+        if !nb.is_finite() || !ni.is_finite() {
+            return Err("planetary_channel_sum_overflow");
+        }
         entry.0 += 1;
-        entry.1 += s.brightness_temperature_k;
-        entry.2 += s.inferred_surface_temperature_k;
+        entry.1 = nb;
+        entry.2 = ni;
     }
     if bins.is_empty() {
         return Err("no_valid_planetary_channel_samples");
@@ -662,34 +728,62 @@ fn rmse(res: &[f64]) -> f64 {
     if res.is_empty() {
         return 0.0;
     }
-    let sq: f64 = res.iter().map(|r| r * r).sum();
-    (sq / (res.len() as f64)).sqrt()
+    let scale = res
+        .iter()
+        .map(|r| r.abs())
+        .fold(0.0_f64, |acc, v| if v.is_nan() { v } else { acc.max(v) });
+    if !scale.is_finite() {
+        return f64::INFINITY;
+    }
+    if scale == 0.0 {
+        return 0.0;
+    }
+    let sq: f64 = res.iter().map(|&r| (r / scale).powi(2)).sum();
+    scale * (sq / (res.len() as f64)).sqrt()
 }
 
 fn lag1_autocorrelation(res: &[f64]) -> Option<f64> {
-    if res.len() < 3 {
+    if res.len() < 3 || res.iter().any(|r| !r.is_finite()) {
         return None;
     }
     let mean = res.iter().sum::<f64>() / (res.len() as f64);
+    if !mean.is_finite() {
+        return None;
+    }
+    let max_abs = res
+        .iter()
+        .map(|&r| (r - mean).abs())
+        .fold(0.0_f64, f64::max);
+    if !max_abs.is_finite() || max_abs == 0.0 {
+        return None;
+    }
     let mut num = 0.0;
     let mut den = 0.0;
     for &r in res {
-        let d = r - mean;
+        let d = (r - mean) / max_abs;
         den += d * d;
     }
-    if den <= 1e-30 {
-        return Some(0.0);
+    if !den.is_finite() || den <= 0.0 {
+        return None;
     }
     for w in res.windows(2) {
-        num += (w[0] - mean) * (w[1] - mean);
+        num += ((w[0] - mean) / max_abs) * ((w[1] - mean) / max_abs);
     }
-    Some((num / den).clamp(-1.0, 1.0))
+    let rho = num / den;
+    if rho.is_finite() {
+        Some(rho.clamp(-1.0, 1.0))
+    } else {
+        None
+    }
 }
 
 /// Cyclic Jacobi eigendecomposition for small symmetric `n x n` normal matrices.
 fn symmetric_jacobi_eigen(mat: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>), &'static str> {
     if n == 0 || mat.len() != n * n {
         return Err("invalid_matrix_dimension");
+    }
+    if mat.iter().any(|v| !v.is_finite()) {
+        return Err("nonfinite_matrix_entry");
     }
     let mut a = mat.to_vec();
     let mut v = vec![0.0; n * n];
@@ -711,20 +805,21 @@ fn symmetric_jacobi_eigen(mat: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>),
                 }
             }
         }
-        let diag_scale = (0..n).map(|i| a[i * n + i].abs()).fold(1.0_f64, f64::max);
-        if max_off <= 1e-14 * diag_scale {
+        let diag_scale = (0..n).map(|i| a[i * n + i].abs()).fold(0.0_f64, f64::max);
+        if max_off == 0.0 || max_off <= 1e-14 * diag_scale {
             break;
         }
         let app = a[p_idx * n + p_idx];
         let aqq = a[q_idx * n + q_idx];
         let apq = a[p_idx * n + q_idx];
         let tau = (aqq - app) / (2.0 * apq);
+        let hypot_tau = tau.hypot(1.0);
         let t = if tau >= 0.0 {
-            1.0 / (tau + (1.0 + tau * tau).sqrt())
+            1.0 / (tau + hypot_tau)
         } else {
-            -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+            -1.0 / (-tau + hypot_tau)
         };
-        let c = 1.0 / (1.0 + t * t).sqrt();
+        let c = 1.0 / t.hypot(1.0);
         let s = t * c;
         let rho = s / (1.0 + c);
 
@@ -753,6 +848,9 @@ fn symmetric_jacobi_eigen(mat: &[f64], n: usize) -> Result<(Vec<f64>, Vec<f64>),
             v[k * n + q_idx] = vkq + s * (vkp - rho * vkq);
         }
     }
-    let eigvals = (0..n).map(|i| a[i * n + i]).collect();
+    let eigvals: Vec<f64> = (0..n).map(|i| a[i * n + i]).collect();
+    if eigvals.iter().any(|x| !x.is_finite()) || v.iter().any(|x| !x.is_finite()) {
+        return Err("nonfinite_eigendecomposition");
+    }
     Ok((eigvals, v))
 }

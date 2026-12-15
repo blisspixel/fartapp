@@ -546,3 +546,176 @@ fn wave7_laptop_million_row_streaming_scale_worker_bench_and_tui_depth_work() {
         assert_ne!(run_cli(&bad, b"").0, 0, "expected failure for {bad:?}");
     }
 }
+
+#[test]
+fn round3_security_and_bug_regressions_checkpoints_flags_profiles_and_mcp() {
+    let root = repo_root();
+    let mars_csv = root.join("testdata/field/synthetic-mars-meda-pressure.csv");
+    let dir = std::env::temp_dir().join(format!("fart-r3-reg-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    // 1. Cross-parameter checkpoint mismatch (changing --period on resume) must fail cleanly.
+    let cp_path = dir.join("cross.checkpoint.json");
+    assert_eq!(
+        run_cli(
+            &[
+                "data",
+                "harmonic",
+                mars_csv.to_str().unwrap(),
+                "--time",
+                "time_sol",
+                "--value",
+                "pressure_pa",
+                "--period",
+                "1.0",
+                "--harmonics",
+                "2",
+                "--checkpoint",
+                cp_path.to_str().unwrap(),
+                "--chunk-rows",
+                "20",
+                "--interrupt-after",
+                "1",
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+    let (cm, _, em) = run_cli(
+        &[
+            "data",
+            "harmonic",
+            mars_csv.to_str().unwrap(),
+            "--time",
+            "time_sol",
+            "--value",
+            "pressure_pa",
+            "--period",
+            "2.5",
+            "--harmonics",
+            "2",
+            "--checkpoint",
+            cp_path.to_str().unwrap(),
+            "--chunk-rows",
+            "20",
+        ],
+        b"",
+    );
+    assert_ne!(cm, 0);
+    assert!(em.contains("differ from current request"));
+
+    // 2. Missing flag value at end-of-args or flag-eating (`--time-unit --drift`) must fail.
+    assert_ne!(
+        run_cli(
+            &[
+                "data",
+                "harmonic",
+                mars_csv.to_str().unwrap(),
+                "--time",
+                "time_sol",
+                "--value",
+                "pressure_pa",
+                "--period",
+                "1.0",
+                "--quality",
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+    assert_ne!(
+        run_cli(
+            &[
+                "data",
+                "harmonic",
+                mars_csv.to_str().unwrap(),
+                "--time",
+                "time_sol",
+                "--value",
+                "pressure_pa",
+                "--period",
+                "1.0",
+                "--time-unit",
+                "--drift",
+            ],
+            b""
+        )
+        .0,
+        0
+    );
+
+    // 3. Tampered profile_sha256, near-vacuum (< 1 Pa), and raw ESC key in custom profile rejected cleanly.
+    let bad_prof = dir.join("bad_world.json");
+    fs::write(
+        &bad_prof,
+        r#"{"schema":"fart.world-profile/v1","id":"near-vac","display_name":"Near Vac","ambient_pressure_pa":0.5,"ambient_temperature_k":250,"gas_constant_j_kg_k":287,"gamma":1.4,"gravity_m_s2":1.0}"#,
+    )
+    .unwrap();
+    assert_ne!(
+        run_cli(&["profile", "eval", bad_prof.to_str().unwrap()], b"").0,
+        0
+    );
+
+    let esc_prof = dir.join("esc_world.json");
+    fs::write(
+        &esc_prof,
+        "{\"schema\":\"fart.world-profile/v1\",\"\u{001b}]52;c;bad\":1}",
+    )
+    .unwrap();
+    let (ce, _, ee) = run_cli(&["profile", "eval", esc_prof.to_str().unwrap()], b"");
+    assert_ne!(ce, 0);
+    assert!(!ee.contains('\x1b'), "stderr leaked raw ESC: {ee:?}");
+
+    // 4. Saved profile with tampered profile_sha256 is refused on reload; whitespace-padded id outputs valid JSON.
+    let saved_w = dir.join("saved_mars.json");
+    let (cs, os, _) = run_cli(
+        &[
+            "profile",
+            "save",
+            "world",
+            " mars-jezero\n",
+            "--output",
+            saved_w.to_str().unwrap(),
+        ],
+        b"",
+    );
+    assert_eq!(cs, 0);
+    let saved_resp: Value = serde_json::from_str(&os).expect("profile save must emit valid JSON");
+    assert_eq!(saved_resp["id"], "mars-jezero");
+    let raw_saved = fs::read_to_string(&saved_w).unwrap();
+    let tampered = raw_saved.replace("mars-jezero", "mars-hacked");
+    let tampered_w = dir.join("tampered_mars.json");
+    fs::write(&tampered_w, tampered).unwrap();
+    assert_ne!(
+        run_cli(&["profile", "eval", tampered_w.to_str().unwrap()], b"").0,
+        0
+    );
+
+    // 5. Perfect Alibi mystery monotonicity: clock-only and flow-only ALSO accept need_another_instrument!
+    for sensor in ["clock", "flow", "both"] {
+        let (cmys, omys, _) = run_cli(
+            &[
+                "profile", "mystery", "100", "0.90", "0.80", "930", "100", "1.20", "0.60", "930",
+                "--sensor", sensor,
+            ],
+            b"",
+        );
+        assert_eq!(cmys, 0);
+        let v: Value = serde_json::from_str(&omys).unwrap();
+        assert_eq!(
+            v["need_another_instrument_valid"], true,
+            "Perfect Alibi must allow need_another_instrument under sensor={sensor}"
+        );
+    }
+
+    // 6. MCP world_profile_eval refuses wrong-typed numeric arguments with -32602 instead of silently defaulting.
+    let mcp_bad = b"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"world_profile_eval\",\"arguments\":{\"world\":\"mars-jezero\",\"volume_ml\":\"250\"}}}\n";
+    let (cmcp, omcp, _) = run_cli(&["mcp", "stdio"], mcp_bad);
+    assert_eq!(cmcp, 0);
+    assert!(omcp.contains("-32602"), "expected -32602, got {omcp}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
