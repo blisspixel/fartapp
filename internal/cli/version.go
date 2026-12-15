@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-const releaseVersion = "v0.9.0-rc.8"
+const releaseVersion = "v0.9.0-rc.9"
 
 // versionOverride and commitOverride are optional link-time stamps:
 //
-//	go build -ldflags "-X github.com/blisspixel/fartapp/internal/cli.versionOverride=v0.9.0-rc.8 -X github.com/blisspixel/fartapp/internal/cli.commitOverride=0123456789ab"
+//	go build -ldflags "-X github.com/blisspixel/fartapp/internal/cli.versionOverride=v0.9.0-rc.9 -X github.com/blisspixel/fartapp/internal/cli.commitOverride=0123456789ab"
 var (
 	versionOverride string
 	commitOverride  string
