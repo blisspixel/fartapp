@@ -25,3 +25,4 @@ native/godot/*.import
 native/godot/bench.json
 scripts/__pycache__/
 native/godot/designer.json
+native/godot/enclosure.json

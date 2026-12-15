@@ -91,13 +91,65 @@ def designer(binary, folder):
     return {"axes": axes, "runs": rows}
 
 
+def enclosure_bundle(binary):
+    """Freeze synchronized 3.0 Native Enclosure frames, 7 world profiles, and Mach-area branches."""
+    mode_names = [
+        "reference",
+        "tiled-chamber",
+        "no-occurrence",
+        "chill",
+        "broadcast",
+        "freestyle",
+        "campaign",
+    ]
+    world_ids = [
+        "earth-sea-level",
+        "everest-8849m",
+        "mars-jezero",
+        "titan-surface",
+        "venus-55km",
+        "moon-vacuum",
+        "iss-cabin",
+    ]
+    modes = []
+    for name in mode_names:
+        frame = json.loads(
+            subprocess.check_output([binary, "enclosure", "inspect", "--mode", name], timeout=60)
+        )
+        if name == "no-occurrence" and (frame.get("spatial_room_active") or frame.get("audio_active")):
+            raise ValueError("no-occurrence enclosure fabricated room or audio")
+        if not frame.get("captions") or not frame.get("accessibility_tree"):
+            raise ValueError(f"enclosure mode {name} missing captions or accessibility_tree")
+        frame["cli_mode"] = name
+        modes.append(frame)
+    worlds = []
+    for wid in world_ids:
+        ev = json.loads(subprocess.check_output([binary, "profile", "eval", wid], timeout=60))
+        if wid == "moon-vacuum" and not ev.get("physics", {}).get("vacuum_silence"):
+            raise ValueError("moon-vacuum must enforce vacuum_silence")
+        if not ev.get("world", {}).get("display_name"):
+            raise ValueError(f"world {wid} missing display_name")
+        worlds.append(ev)
+    mach_area = json.loads(
+        subprocess.check_output([binary, "calc", "roots", "2.0", "--gamma", "1.4"], timeout=60)
+    )
+    if mach_area.get("branch_count") != 2:
+        raise ValueError("expected dual Mach-area branches")
+    return {"modes": modes, "worlds": worlds, "mach_area": mach_area}
+
+
 if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        raise SystemExit("usage: python scripts/prepare_desktop.py <path-to-fart-binary>")
     binary = Path(sys.argv[1]).resolve()
-    missions = json.loads(subprocess.check_output([binary, "bench", "missions"]))
+    if not binary.is_file():
+        raise SystemExit(f"missing fart executable: {binary}")
+    missions = json.loads(subprocess.check_output([binary, "bench", "missions"], timeout=120))
     axes = missions.pop("axes")
     project = Path(__file__).resolve().parents[1] / "native" / "godot"
     with TemporaryDirectory() as tmp:
         (project / "designer.json").write_text(json.dumps(designer(binary, Path(tmp)), separators=(",", ":")), encoding="utf8")
+        (project / "enclosure.json").write_text(json.dumps(enclosure_bundle(binary), separators=(",", ":")), encoding="utf8")
         records = [capture(binary, Path(tmp), i) for i in range(1, 6)]
         atlas = [bench(binary, Path(tmp), i, setting) for i, setting in enumerate(product(*axes))]
         for idx, (row, (settings, t99, flow)) in enumerate(zip(atlas, missions.pop("rows"), strict=True)):

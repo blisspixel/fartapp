@@ -7,19 +7,19 @@ Design a puff, hear it, then try to keep a seed courier in orbit around a very s
 
 ## Install
 
-The [rc.9 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.9) includes the desktop app, terminal lab and both command-line tools.
+The [rc.10 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.10) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.9/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.10/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.9/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.10/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).
@@ -52,7 +52,8 @@ Want research-grade analysis?
 - **Reproducible scientific worksheets:** Run `fart bench worksheet < notebook.json` (or MCP `bench_worksheet`) to evaluate declarative DAG notebooks with automated assertions and RFC 8785 SHA-256 receipts.
 - **Worlds, characters, 3-depth workbench & equations:** Run `fart profile worlds`, `fart profile eval mars-jezero`, `fart profile depth research 150 1 0.8 930 --pin 75 0.5 0.8 930`, `fart profile mystery ...`, or `fart profile equations gharib` (also exposed via read-only MCP tools `world_profile_eval` and `equation_lookup`).
 - **Offline field time-series, planetary channels & streaming scale:** Run `fart data harmonic` (with resumable checkpoints and held-out folds), `fart data channels` (brightness vs inferred surface temperature with coverage gating), `fart data scale --rows 1000000 --partitions 16 --workers 4`, `fart data worker-bench`, or `fart bench stats gauge_pa < vent.csv` ([CSV guide](docs/research/DATA.md)).
+- **Scientific calculator, nonlinear fitting & local worker:** Run `fart calc convert 930 Pa_g Pa --ambient-pa 101325` (exact rational factors + absolute/gauge/interval frame guards), `fart calc propagate` (JCGM 100:2008 correlated GUM covariance), `fart calc roots 2.0 --gamma 1.4` (all subsonic & supersonic Mach-area branches), `fart calc interval`, `fart calc fit` (Levenberg-Marquardt trace fitting with `Cd * A` rank-deficiency error-bar withholding and 1σ/2σ prediction bands), or `fart worker` (persistent bounded cancellable JSON-lines local worker). Read-only MCP tools `calc_convert` and `calc_roots` expose unit conversion and multi-branch root finding to agents.
 
-The desktop includes 784 bench settings, 972 valve designs, an **Explorer / Lab / Research** depth switcher (with a keyboard-navigable sample data table and **Copy Worksheet** export), and a **Settings** menu for theme, humor captions, perceptually uniform colormaps (Cividis, Viridis, Magma), and reduced motion. The sound is synthesized and the moon is fictional. There is no biological calibration.
+The desktop includes 784 bench settings, 972 valve designs, an **Explorer / Lab / Research** depth switcher (with a keyboard-navigable sample data table and **Copy Worksheet** export), a **3.0 Native Enclosure & Worlds** stage (Reference Enclosure, Tiled Chamber, No-Occurrence conformance, Chill Mode comfort toggles, Broadcast/Freestyle/Campaign provenance cards, 7 planetary world profiles, and off-grid input validation), and a **Settings** menu for theme, humor captions, perceptually uniform colormaps (Cividis, Viridis, Magma), and reduced motion. The sound is synthesized and the moon is fictional. There is no biological calibration.
 
 [Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Agent tools](docs/AGENT_INTEGRATION.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

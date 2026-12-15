@@ -25,6 +25,7 @@ Explore the [valve designer](DESIGNER.md) for moving flaps, material settings an
 | Scale | Compare energy orders of magnitude. Check which values would change if you doubled the courier mass. |
 | Relay | Match three phases modulo five in a fictional world without sound or spatial motion. |
 | [Replays](NATIVE_ENCLOSURE.md) | Rotate the illustrative plume, compare the original five runs and save a picture. |
+| Enclosure | Inspect Reference Enclosure, Tiled Chamber, No-Occurrence conformance (zero fabricated room/audio), Chill Mode comfort toggles, Broadcast/Freestyle/Campaign staging with source-linked captions, 7 planetary world profiles, and off-grid input validation. |
 
 The free sandbox and optional objectives draw on the [choice of play modes](https://store.steampowered.com/app/220200/?l=english) and [mission criteria](https://store.steampowered.com/app/283740/Kerbal_Space_Program_Making_History_Expansion/) in Kerbal Space Program. The [Swirltran gallery](https://github.com/pueo-labs/swirltran/blob/main/docs/gallery.md) inspired the use of multiple views of a computed result.
 
@@ -33,7 +34,7 @@ For the complete answer key, `fart bench missions` prints the grid and winning i
 
 ## Solve backward
 
-Run `fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms` to find the opening that gives a 79 ms release along with its exact feasible interval. Replace exactly one of volume, opening, coefficient, gauge pressure or time with `auto`. For deeper offline analysis, use `fart bench bellows` (moving-boundary `p dV` thermodynamics), `fart bench spectrum` (Parseval-verified Bluestein/radix-2 PSD and 4× intersample true peak), `fart bench fit` (four-clock Cholesky/QR/SVD identifiability and GUM uncertainty propagation), and `fart bench worksheet` (declarative reproducible scientific DAG notebooks). The [calculation guide](research/NUMERICAL_METHODS.md) shows the units, limits and independent check.
+Run `fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms` to find the opening that gives a 79 ms release along with its exact feasible interval. Replace exactly one of volume, opening, coefficient, gauge pressure or time with `auto`. For deeper offline analysis, use `fart bench bellows` (moving-boundary `p dV` thermodynamics), `fart bench spectrum` (Parseval-verified Bluestein/radix-2 PSD and 4× intersample true peak), `fart bench fit` (four-clock Cholesky/QR/SVD identifiability and GUM uncertainty propagation), `fart bench worksheet` (declarative reproducible scientific DAG notebooks), and `fart calc` (exact rational unit conversions with gauge/absolute and interval guards, correlated GUM propagation, multi-branch Mach-area roots, feasible intervals, and Levenberg-Marquardt trace fitting with prediction bands). The [calculation guide](research/NUMERICAL_METHODS.md) shows the units, limits and independent check.
 
 ## Audit your run
 
