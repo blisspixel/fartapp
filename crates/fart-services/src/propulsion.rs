@@ -102,6 +102,29 @@ impl NozzleOverrides {
     }
 }
 
+fn ensure_finite_all(label: &str, values: &[f64]) -> Result<(), String> {
+    if values.iter().all(|v| v.is_finite()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "refusing to sign non-finite floating-point value in {label}"
+        ))
+    }
+}
+
+fn ensure_finite_real_gas(rg: &RealGasAudit) -> Result<(), String> {
+    ensure_finite_all(
+        "real_gas_audit",
+        &[
+            rg.compressibility_z,
+            rg.ideal_departure_pct,
+            rg.reduced_temperature,
+            rg.reduced_pressure,
+            rg.cubic_residual,
+        ],
+    )
+}
+
 fn canonical_sha256(val: &Value) -> Result<String, String> {
     let bytes = serde_json_canonicalizer::to_vec(val)
         .map_err(|e| format!("failed to canonicalize propulsion JSON: {e}"))?;
@@ -124,6 +147,68 @@ fn real_gas_json(rg: &RealGasAudit) -> Value {
 }
 
 fn nozzle_eval_value(ev: &NozzleEvaluation) -> Result<Value, String> {
+    ensure_finite_all(
+        "nozzle_evaluation",
+        &[
+            ev.spec.molar_mass_kg_mol,
+            ev.spec.gamma,
+            ev.spec.chamber_pressure_pa,
+            ev.spec.chamber_temperature_k,
+            ev.spec.ambient_pressure_pa,
+            ev.spec.throat_area_m2,
+            ev.spec.area_ratio,
+            ev.specific_gas_constant_j_kg_k,
+            ev.chamber_sound_speed_m_s,
+            ev.throat_mach,
+            ev.exit_mach,
+            ev.design_exit_mach,
+            ev.design_exit_pressure_pa,
+            ev.subsonic_choke_pressure_pa,
+            ev.exit_shock_pressure_pa,
+            ev.exit_pressure_pa,
+            ev.exit_temperature_k,
+            ev.exit_velocity_m_s,
+            ev.mass_flow_kg_s,
+            ev.thrust_n,
+            ev.momentum_thrust_n,
+            ev.pressure_thrust_n,
+            ev.effective_exhaust_velocity_m_s,
+            ev.specific_impulse_s,
+            ev.characteristic_velocity_c_star_m_s,
+            ev.thrust_coefficient_cf,
+            ev.mass_continuity_residual_rel,
+            ev.entropy_jump_over_r,
+        ],
+    )?;
+    if let Some(ref rg) = ev.real_gas_chamber {
+        ensure_finite_real_gas(rg)?;
+    }
+    if let Some(ar) = ev.shock_area_ratio {
+        ensure_finite_all("nozzle_shock_area_ratio", &[ar])?;
+    }
+    if let Some(s) = ev.shock {
+        ensure_finite_all(
+            "nozzle_shock",
+            &[
+                s.upstream_mach,
+                s.downstream_mach,
+                s.p2_over_p1,
+                s.rho2_over_rho1,
+                s.t2_over_t1,
+                s.p02_over_p01,
+                s.entropy_jump_over_r,
+            ],
+        )?;
+    }
+    if let Some(pm) = ev.prandtl_meyer_turn_deg {
+        ensure_finite_all("prandtl_meyer_turn_deg", &[pm])?;
+    }
+    for s in &ev.axial_profile {
+        ensure_finite_all(
+            "nozzle_axial_station",
+            &[s.x_norm, s.area_ratio, s.mach, s.p_over_p0, s.t_over_t0],
+        )?;
+    }
     let profile: Vec<Value> = ev
         .axial_profile
         .iter()
@@ -207,6 +292,32 @@ fn nozzle_eval_value(ev: &NozzleEvaluation) -> Result<Value, String> {
 }
 
 fn mission_eval_value(ev: &OrbitalMissionEvaluation) -> Result<Value, String> {
+    ensure_finite_all(
+        "orbital_mission_evaluation",
+        &[
+            ev.body.mu_m3_s2,
+            ev.body.radius_m,
+            ev.dry_mass_kg,
+            ev.wet_mass_kg,
+            ev.mass_ratio,
+            ev.delta_v_available_m_s,
+            ev.start_circular_speed_m_s,
+            ev.target_circular_speed_m_s,
+            ev.start_escape_speed_m_s,
+            ev.hohmann_dv1_m_s,
+            ev.hohmann_dv2_m_s,
+            ev.hohmann_total_dv_m_s,
+            ev.transfer_eccentricity,
+            ev.transfer_time_s,
+            ev.delta_v_margin_m_s,
+        ],
+    )?;
+    if let Some(twr) = ev.initial_twr_surface {
+        ensure_finite_all("initial_twr_surface", &[twr])?;
+    }
+    if let Some(burn) = ev.full_burn_time_s {
+        ensure_finite_all("full_burn_time_s", &[burn])?;
+    }
     let payload = json!({
         "schema": PROPULSION_MISSION_SCHEMA,
         "body": {
@@ -394,6 +505,8 @@ pub fn propulsion_realgas_json(
         sp.critical_temperature_k,
         sp.critical_pressure_pa,
     )?;
+    ensure_finite_all("realgas_state", &[temperature_k, pressure_pa])?;
+    ensure_finite_real_gas(&audit)?;
     let payload = json!({
         "schema": PROPULSION_REALGAS_SCHEMA,
         "gas": {

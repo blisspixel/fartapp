@@ -207,21 +207,31 @@ pub struct RealGasAudit {
     pub regime_note: String,
 }
 
-/// Solve the Redlich-Kwong cubic EOS analytically + Newton polish for vapor/supercritical `Z`.
+/// Solve the Redlich-Kwong cubic EOS analytically + Newton polish for thermodynamically stable `Z`.
+///
+/// In the subcritical three-real-root region, selects the lower-fugacity phase root
+/// (`ln phi(Z) = Z - 1 - ln(Z - B) - (A / B) * ln(1 + B / Z)`), preventing metastable
+/// vapor-branch selection and spinodal jump discontinuities.
 pub fn redlich_kwong_compressibility(
     temperature_k: f64,
     pressure_pa: f64,
     tc_k: f64,
     pc_pa: f64,
 ) -> Result<RealGasAudit, String> {
-    if !temperature_k.is_finite() || temperature_k <= 0.0 {
-        return Err("temperature_k must be finite and positive".to_owned());
+    if !temperature_k.is_finite() || !(1.0..=1e6).contains(&temperature_k) {
+        return Err("temperature_k must be finite in [1, 1e6] K".to_owned());
     }
-    if !pressure_pa.is_finite() || pressure_pa < 0.0 {
-        return Err("pressure_pa must be finite and >= 0".to_owned());
+    if !pressure_pa.is_finite() || !(0.0..=1e11).contains(&pressure_pa) {
+        return Err("pressure_pa must be finite in [0, 1e11] Pa".to_owned());
     }
-    if !tc_k.is_finite() || tc_k <= 0.0 || !pc_pa.is_finite() || pc_pa <= 0.0 {
-        return Err("critical properties T_c and P_c must be finite and positive".to_owned());
+    if !tc_k.is_finite()
+        || !(1.0..=1e5).contains(&tc_k)
+        || !pc_pa.is_finite()
+        || !(1e3..=1e10).contains(&pc_pa)
+    {
+        return Err(
+            "critical properties T_c in [1, 1e5] K and P_c in [1e3, 1e10] Pa required".to_owned(),
+        );
     }
 
     let tr = temperature_k / tc_k;
@@ -242,6 +252,9 @@ pub fn redlich_kwong_compressibility(
     // Dimensionless Redlich-Kwong coefficients.
     let a_rk = 0.427_48 * pr / tr.powf(2.5);
     let b_rk = 0.086_64 * pr / tr;
+    if !a_rk.is_finite() || !b_rk.is_finite() {
+        return Err("Redlich-Kwong reduced parameters overflowed finite bounds".to_owned());
+    }
 
     // Cubic: Z^3 + c2*Z^2 + c1*Z + c0 = 0
     let c2 = -1.0;
@@ -252,41 +265,77 @@ pub fn redlich_kwong_compressibility(
     let p = c1 - (c2 * c2) / 3.0;
     let q = (2.0 * c2 * c2 * c2) / 27.0 - (c2 * c1) / 3.0 + c0;
     let disc = 0.25 * q * q + (p * p * p) / 27.0;
+    if !p.is_finite() || !q.is_finite() || !disc.is_finite() {
+        return Err("Redlich-Kwong cubic discriminant overflowed finite bounds".to_owned());
+    }
+
+    let f = |x: f64| ((x + c2) * x + c1) * x + c0;
+    let df = |x: f64| (3.0 * x + 2.0 * c2) * x + c1;
+    let polish = |mut root: f64| -> f64 {
+        if !root.is_finite() || root <= b_rk {
+            return root;
+        }
+        for _ in 0..10 {
+            let fx = f(root);
+            let dfx = df(root);
+            if !fx.is_finite() || !dfx.is_finite() || dfx.abs() < 1e-18 || fx.abs() < 1e-15 {
+                break;
+            }
+            let next = root - fx / dfx;
+            if next.is_finite() && next > b_rk && f(next).abs() <= fx.abs() {
+                root = next;
+            } else {
+                break;
+            }
+        }
+        root
+    };
 
     let mut z = if disc >= 0.0 {
         let s = disc.sqrt();
         let u = (-0.5 * q + s).cbrt();
         let v = (-0.5 * q - s).cbrt();
-        u + v - c2 / 3.0
+        polish(u + v - c2 / 3.0)
     } else {
-        // Three distinct real roots: pick largest real root > b_rk (vapor/gas root).
+        // Three distinct real roots: select the thermodynamically stable phase (minimum fugacity).
         let r = (-p / 3.0).max(0.0).sqrt();
         let cos_arg = (-0.5 * q / (r * r * r)).clamp(-1.0, 1.0);
         let phi = cos_arg.acos();
-        let r0 = 2.0 * r * (phi / 3.0).cos() - c2 / 3.0;
-        let r1 = 2.0 * r * ((phi + 2.0 * PI) / 3.0).cos() - c2 / 3.0;
-        let r2 = 2.0 * r * ((phi + 4.0 * PI) / 3.0).cos() - c2 / 3.0;
-        r0.max(r1).max(r2)
+        let mut roots = [
+            2.0 * r * (phi / 3.0).cos() - c2 / 3.0,
+            2.0 * r * ((phi + 2.0 * PI) / 3.0).cos() - c2 / 3.0,
+            2.0 * r * ((phi + 4.0 * PI) / 3.0).cos() - c2 / 3.0,
+        ];
+        roots.sort_by(|a, b| a.total_cmp(b));
+        let z_lo = polish(roots[0]);
+        let z_hi = polish(roots[2]);
+        if z_lo.is_finite() && z_hi.is_finite() && z_lo > b_rk && z_hi > b_rk && b_rk > 0.0 {
+            let ln_phi =
+                |zv: f64| zv - 1.0 - (zv - b_rk).ln() - (a_rk / b_rk) * (1.0 + b_rk / zv).ln();
+            let lp_lo = ln_phi(z_lo);
+            let lp_hi = ln_phi(z_hi);
+            if lp_lo.is_finite() && lp_hi.is_finite() && lp_lo < lp_hi {
+                z_lo
+            } else {
+                z_hi
+            }
+        } else {
+            z_hi
+        }
     };
 
-    // Guard physical covolume bound Z > b_rk and polish with Newton-Raphson.
+    // Guard physical covolume bound Z > b_rk and polish if single-root fallback needed.
     if !z.is_finite() || z <= b_rk {
-        z = (b_rk + 1.0).max(1.0);
-    }
-    let f = |x: f64| ((x + c2) * x + c1) * x + c0;
-    let df = |x: f64| (3.0 * x + 2.0 * c2) * x + c1;
-    for _ in 0..8 {
-        let fx = f(z);
-        let dfx = df(z);
-        if dfx.abs() < 1e-18 || fx.abs() < 1e-15 {
-            break;
-        }
-        let next = z - fx / dfx;
-        if next.is_finite() && next > b_rk {
-            z = next;
-        }
+        z = polish((b_rk + 1.0).max(1.0));
     }
     let residual = f(z).abs();
+    let tol = 1e-6 * z.abs().powi(3).max(1.0);
+    if !z.is_finite() || z <= b_rk || !residual.is_finite() || residual > tol {
+        return Err(
+            "Redlich-Kwong cubic solver failed to converge within finite physical bounds"
+                .to_owned(),
+        );
+    }
     let ideal_departure_pct = (z - 1.0) * 100.0;
     let near_dome = tr < 1.0 && pr > 0.1;
     let real_gas_warning = (z - 1.0).abs() > 0.02 || near_dome;
@@ -781,7 +830,7 @@ pub fn solve_de_laval_nozzle(spec: &NozzleSpec) -> Result<NozzleEvaluation, Stri
             None,
             false,
         )
-    } else if (pb - p_design).abs() <= p0 * 1e-5 {
+    } else if pb > 0.0 && (pb - p_design).abs() <= p_design * 1e-4 {
         (
             NozzleRegime::PerfectlyExpanded,
             true,
@@ -820,10 +869,17 @@ pub fn solve_de_laval_nozzle(spec: &NozzleSpec) -> Result<NozzleEvaluation, Stri
         let nu_jet = if pb <= 0.0 {
             prandtl_meyer_max_rad(g)
         } else {
-            let m_jet = ((2.0 / gm1) * ((p0 / pb).powf(gm1 / g) - 1.0))
-                .max(1.0)
-                .sqrt();
-            prandtl_meyer_rad(m_jet, g)?
+            let ln_term = (p0.ln() - pb.ln()) * (gm1 / g);
+            if !ln_term.is_finite() || ln_term > 150.0 {
+                prandtl_meyer_max_rad(g)
+            } else {
+                let m_jet_sq = (2.0 / gm1) * (ln_term.exp() - 1.0);
+                if !m_jet_sq.is_finite() {
+                    prandtl_meyer_max_rad(g)
+                } else {
+                    prandtl_meyer_rad(m_jet_sq.max(1.0).sqrt(), g)?
+                }
+            }
         };
         let turn_deg = (nu_jet - nu_e).max(0.0).to_degrees();
         (
@@ -884,7 +940,30 @@ pub fn solve_de_laval_nozzle(spec: &NozzleSpec) -> Result<NozzleEvaluation, Stri
     let thrust_coefficient_cf = thrust_n / (p0 * a_t);
     let entropy_jump_over_r = shock_opt.map(|s| s.entropy_jump_over_r).unwrap_or(0.0);
 
-    // Build 33-station axial centerline profile (converging inlet x in [0, 0.30], diverging x in [0.30, 1.0]).
+    if ![
+        exit_mach,
+        exit_pressure_pa,
+        exit_temperature_k,
+        exit_velocity_m_s,
+        mass_flow_kg_s,
+        thrust_n,
+        momentum_thrust_n,
+        pressure_thrust_n,
+        effective_exhaust_velocity_m_s,
+        specific_impulse_s,
+        c_star_ideal,
+        thrust_coefficient_cf,
+        mass_continuity_residual_rel,
+        entropy_jump_over_r,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
+    {
+        return Err("nozzle solution produced non-finite physical output".to_owned());
+    }
+
+    // Build 33-station axial centerline profile (converging inlet x in [0, 0.3125], diverging x in [0.3125, 1.0]).
+    // Exact throat station occurs at index 10 (10 / 32 = 0.3125).
     let axial_profile = build_axial_profile(
         g,
         eps,
@@ -940,7 +1019,7 @@ fn build_axial_profile(
     shock_area_ratio: Option<f64>,
 ) -> Vec<NozzleStation> {
     const N: usize = 33;
-    const X_THROAT: f64 = 0.30;
+    const X_THROAT: f64 = 10.0 / 32.0;
     let inlet_ar = 2.5_f64.max(eps.min(4.0));
     let mut stations = Vec::with_capacity(N);
 
@@ -1220,16 +1299,16 @@ pub fn evaluate_orbital_mission(
     {
         return Err("specific_impulse_s must be finite in [1, 100000] s".to_owned());
     }
-    if !spec.start_altitude_m.is_finite() || spec.start_altitude_m < 0.0 {
-        return Err("start_altitude_m must be finite and >= 0".to_owned());
+    if !spec.start_altitude_m.is_finite() || !(0.0..=1e12).contains(&spec.start_altitude_m) {
+        return Err("start_altitude_m must be finite in [0, 1e12] m".to_owned());
     }
-    if !spec.target_altitude_m.is_finite() || spec.target_altitude_m < 0.0 {
-        return Err("target_altitude_m must be finite and >= 0".to_owned());
+    if !spec.target_altitude_m.is_finite() || !(0.0..=1e12).contains(&spec.target_altitude_m) {
+        return Err("target_altitude_m must be finite in [0, 1e12] m".to_owned());
     }
     if let Some(f) = spec.thrust_n
-        && (!f.is_finite() || f <= 0.0 || f > 1e12)
+        && (!f.is_finite() || !(1e-9..=1e12).contains(&f))
     {
-        return Err("thrust_n must be finite in (0, 1e12] N".to_owned());
+        return Err("thrust_n must be finite in [1e-9, 1e12] N".to_owned());
     }
 
     let wet_mass_kg = spec.dry_mass_kg + spec.propellant_mass_kg;
@@ -1245,14 +1324,24 @@ pub fn evaluate_orbital_mission(
     let v_c2 = (mu / r2).sqrt();
     let v_esc1 = (2.0 * mu / r1).sqrt();
 
-    let a_t = 0.5 * (r1 + r2);
-    let transfer_eccentricity = (r2 - r1).abs() / (r1 + r2);
-    let v_t1 = (mu * (2.0 / r1 - 1.0 / a_t)).sqrt();
-    let v_t2 = (mu * (2.0 / r2 - 1.0 / a_t)).sqrt();
-    let hohmann_dv1_m_s = (v_t1 - v_c1).abs();
-    let hohmann_dv2_m_s = (v_c2 - v_t2).abs();
-    let hohmann_total_dv_m_s = hohmann_dv1_m_s + hohmann_dv2_m_s;
-    let transfer_time_s = PI * (a_t.powi(3) / mu).sqrt();
+    let (
+        hohmann_dv1_m_s,
+        hohmann_dv2_m_s,
+        hohmann_total_dv_m_s,
+        transfer_eccentricity,
+        transfer_time_s,
+    ) = if (r2 - r1).abs() == 0.0 {
+        (0.0, 0.0, 0.0, 0.0, 0.0)
+    } else {
+        let a_t = 0.5 * (r1 + r2);
+        let e_t = (r2 - r1).abs() / (r1 + r2);
+        let v_t1 = (2.0 * mu * r2 / (r1 * (r1 + r2))).sqrt();
+        let v_t2 = (2.0 * mu * r1 / (r2 * (r1 + r2))).sqrt();
+        let dv1 = (v_t1 - v_c1).abs();
+        let dv2 = (v_c2 - v_t2).abs();
+        let t_t = PI * a_t * (a_t / mu).sqrt();
+        (dv1, dv2, dv1 + dv2, e_t, t_t)
+    };
 
     let delta_v_margin_m_s = delta_v_available_m_s - hohmann_total_dv_m_s;
     let transfer_feasible = delta_v_margin_m_s >= 0.0;
@@ -1262,15 +1351,34 @@ pub fn evaluate_orbital_mission(
     let (initial_twr_surface, full_burn_time_s) = if let Some(f) = spec.thrust_n {
         let twr = f / (wet_mass_kg * g_surface);
         let mdot = f / v_eff;
-        let burn_s = if mdot > 0.0 {
-            spec.propellant_mass_kg / mdot
-        } else {
-            0.0
-        };
+        let burn_s = spec.propellant_mass_kg / mdot;
+        if !twr.is_finite() || !mdot.is_finite() || mdot <= 0.0 || !burn_s.is_finite() {
+            return Err("orbital thrust/burn calculation overflowed finite bounds".to_owned());
+        }
         (Some(twr), Some(burn_s))
     } else {
         (None, None)
     };
+
+    if ![
+        wet_mass_kg,
+        mass_ratio,
+        delta_v_available_m_s,
+        v_c1,
+        v_c2,
+        v_esc1,
+        hohmann_dv1_m_s,
+        hohmann_dv2_m_s,
+        hohmann_total_dv_m_s,
+        transfer_eccentricity,
+        transfer_time_s,
+        delta_v_margin_m_s,
+    ]
+    .iter()
+    .all(|v| v.is_finite())
+    {
+        return Err("orbital mission calculation produced non-finite output".to_owned());
+    }
 
     Ok(OrbitalMissionEvaluation {
         body,

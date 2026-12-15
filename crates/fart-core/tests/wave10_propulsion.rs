@@ -330,3 +330,151 @@ fn redlich_kwong_real_gas_compressibility_and_hohmann_orbital_mechanics_verify()
     assert!(ev_c.real_gas_chamber.is_none());
     assert!(ev_c.mass_continuity_residual_rel < 1e-11);
 }
+
+#[test]
+fn round6_hardening_regressions_nozzle_eos_orbital_and_throat_station() {
+    // 1. High-area-ratio Helium nozzle: vacuum must be UnderexpandedPrandtlMeyer (never PerfectlyExpanded)
+    //    and P_b = 14.5 Pa (P_design ~ 4.89 Pa) must be OverexpandedExternalOblique with Summerfield warning.
+    let he = find_gas_species("helium-he").unwrap();
+    let he_vac = NozzleSpec {
+        id: "he-eps500-vac".to_owned(),
+        display_name: "High-Expansion Helium".to_owned(),
+        gas_id: he.id.clone(),
+        molar_mass_kg_mol: he.molar_mass_kg_mol,
+        gamma: he.gamma,
+        critical_temperature_k: Some(he.critical_temperature_k),
+        critical_pressure_pa: Some(he.critical_pressure_pa),
+        chamber_pressure_pa: 1_000_000.0,
+        chamber_temperature_k: 300.0,
+        ambient_pressure_pa: 0.0,
+        throat_area_m2: 1e-4,
+        area_ratio: 500.0,
+    };
+    let ev_he_vac = solve_de_laval_nozzle(&he_vac).unwrap();
+    assert_eq!(ev_he_vac.regime, NozzleRegime::UnderexpandedPrandtlMeyer);
+    assert!(ev_he_vac.prandtl_meyer_turn_deg.unwrap() > 2.0);
+
+    let mut he_over = he_vac.clone();
+    he_over.ambient_pressure_pa = 14.5;
+    let ev_he_over = solve_de_laval_nozzle(&he_over).unwrap();
+    assert_eq!(ev_he_over.regime, NozzleRegime::OverexpandedExternalOblique);
+    assert!(ev_he_over.summerfield_separation_warning);
+
+    // 2. Ultra-low positive ambient pressure (P0/Pb > f64::MAX) must NOT overflow Prandtl-Meyer!
+    let mut he_tiny_pb = he_vac.clone();
+    he_tiny_pb.chamber_pressure_pa = 1e9;
+    he_tiny_pb.ambient_pressure_pa = 1e-305;
+    let ev_tiny = solve_de_laval_nozzle(&he_tiny_pb).unwrap();
+    assert_eq!(ev_tiny.regime, NozzleRegime::UnderexpandedPrandtlMeyer);
+    assert!(ev_tiny.prandtl_meyer_turn_deg.unwrap().is_finite());
+
+    // 3. Exact throat station index 10 (x = 10/32 = 0.3125, area_ratio = 1.0, mach = throat_mach)
+    for sc in builtin_nozzle_scenarios() {
+        let ev = solve_de_laval_nozzle(&sc).unwrap();
+        let throat_st = &ev.axial_profile[10];
+        assert!((throat_st.x_norm - 0.3125).abs() < 1e-12);
+        assert!((throat_st.area_ratio - 1.0).abs() < 1e-12);
+        assert!((throat_st.mach - ev.throat_mach).abs() < 1e-9);
+    }
+
+    // 4. Subcritical 3-real-root Redlich-Kwong EOS selects thermodynamically stable liquid root
+    //    (continuous across the 3.8 MPa spinodal instead of jumping from 0.54 to 0.088!).
+    let co2 = find_gas_species("co2").unwrap();
+    let rk_35 = redlich_kwong_compressibility(
+        250.0,
+        3_500_000.0,
+        co2.critical_temperature_k,
+        co2.critical_pressure_pa,
+    )
+    .unwrap();
+    let rk_38 = redlich_kwong_compressibility(
+        250.0,
+        3_800_000.0,
+        co2.critical_temperature_k,
+        co2.critical_pressure_pa,
+    )
+    .unwrap();
+    assert!(
+        rk_35.compressibility_z < 0.15,
+        "expected stable compressed-liquid root near 0.081, got {}",
+        rk_35.compressibility_z
+    );
+    assert!(
+        (rk_38.compressibility_z - rk_35.compressibility_z).abs() < 0.02,
+        "unexpected jump across spinodal: {} vs {}",
+        rk_35.compressibility_z,
+        rk_38.compressibility_z
+    );
+    assert!(rk_35.cubic_residual < 1e-12);
+
+    // Extreme RK inputs fail closed instead of overflowing to NaN/Inf.
+    assert!(
+        redlich_kwong_compressibility(
+            1e-130,
+            1e120,
+            co2.critical_temperature_k,
+            co2.critical_pressure_pa
+        )
+        .is_err()
+    );
+    assert!(
+        redlich_kwong_compressibility(
+            2e6,
+            1e5,
+            co2.critical_temperature_k,
+            co2.critical_pressure_pa
+        )
+        .is_err()
+    );
+    assert!(
+        redlich_kwong_compressibility(
+            300.0,
+            2e11,
+            co2.critical_temperature_k,
+            co2.critical_pressure_pa
+        )
+        .is_err()
+    );
+
+    // 5. Orbital mission zero-transfer exact zero + fail-closed altitude & thrust bounds.
+    let zero_xfer = evaluate_orbital_mission(&OrbitalMissionSpec {
+        body_id: "earth".to_owned(),
+        dry_mass_kg: 1000.0,
+        propellant_mass_kg: 0.0,
+        specific_impulse_s: 300.0,
+        thrust_n: None,
+        start_altitude_m: 400_000.0,
+        target_altitude_m: 400_000.0,
+    })
+    .unwrap();
+    assert_eq!(zero_xfer.hohmann_dv1_m_s, 0.0);
+    assert_eq!(zero_xfer.hohmann_dv2_m_s, 0.0);
+    assert_eq!(zero_xfer.hohmann_total_dv_m_s, 0.0);
+    assert_eq!(zero_xfer.transfer_time_s, 0.0);
+    assert!(zero_xfer.transfer_feasible);
+
+    assert!(
+        evaluate_orbital_mission(&OrbitalMissionSpec {
+            body_id: "earth".to_owned(),
+            dry_mass_kg: 1000.0,
+            propellant_mass_kg: 100.0,
+            specific_impulse_s: 300.0,
+            thrust_n: None,
+            start_altitude_m: 1e150,
+            target_altitude_m: 400_000.0,
+        })
+        .is_err()
+    );
+    assert!(
+        evaluate_orbital_mission(&OrbitalMissionSpec {
+            body_id: "earth".to_owned(),
+            dry_mass_kg: 1000.0,
+            propellant_mass_kg: 100.0,
+            specific_impulse_s: 300.0,
+            thrust_n: Some(1e-320),
+            start_altitude_m: 400_000.0,
+            target_altitude_m: 500_000.0,
+        })
+        .is_err()
+    );
+}

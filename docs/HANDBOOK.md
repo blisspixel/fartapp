@@ -44,11 +44,12 @@ Build with `cargo build --release --locked --bin fart`. Start
 Pin the first run with `p`, select a preset from `1` through `5`, or type
 `set 120 1.1 0.8 1100` to evaluate any off-grid continuous bench setting live
 (`50..200 mL`, `0.5..2 mm²`, `Cd 0.6..0.9`, `350..4200 Pa`) and inspect the
-change in discharge time and spring frequency. Press `d` to cycle **Explorer /
-Lab / Research** depth without changing the run digest, `w` to inspect
-reference world atmospheres (Earth, Everest, Mars Jezero, Titan, Moon vacuum),
-`i` for full evidence, `c` to clear the comparison, `?` for help, and `q` to
-leave. Each preset is solved
+change in discharge time and spring frequency. Press `d` to cycle **Explorer / Lab / Research** depth without changing the run digest,
+`w` to inspect reference world atmospheres (Earth, Everest, Mars Jezero, Titan,
+Moon vacuum), `u` to inspect multiverse fundamental constants (`c`, `k_B`, `h`,
+`G`, `N_A`), `n` to inspect De Laval aerospace nozzles (`shock-inside-bell`,
+Methalox, Nuclear H2, CERN Cryo He), `i` for full evidence, `c` to clear the
+comparison, `?` for help, and `q` to leave. Each preset is solved
 once per session. Use `--screen-reader` for an append-only text transcript or
 `--ascii` for simpler graphics. The digest matches `fart quick --preset N`
 or `fart bench V A Cd Pa`.
@@ -278,6 +279,28 @@ mkdir -p artifacts
 ./target/release/fart expand pack cosmological --scale 1.0
 ./target/release/fart expand consortium
 ./target/release/fart expand apocalypse planetary --energy-j 1e33
+
+# Research workbench, calculator, multiverse constants, planetary voices & aerospace propulsion
+./target/release/fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms
+./target/release/fart bench bellows 200 100 0.08 1.0 0.8 930 --closure isothermal --trajectory cosine --verify
+./target/release/fart bench spectrum 100 1 0.8 930
+./target/release/fart bench fit < testdata/bench/fit-observations.json
+./target/release/fart bench worksheet < testdata/bench/worksheet-demo.json
+./target/release/fart profile worlds
+./target/release/fart profile equations gharib
+./target/release/fart data harmonic
+./target/release/fart data channels
+./target/release/fart data scale --rows 100000 --partitions 8 --workers 4
+./target/release/fart calc convert 930 Pa_g Pa --ambient-pa 101325
+./target/release/fart calc roots 2.0 --gamma 1.4
+./target/release/fart universe eval earth-standard
+./target/release/fart universe compare earth-standard gamow-low-c
+./target/release/fart universe voices
+./target/release/fart universe soundboard
+./target/release/fart propulsion nozzle shock-inside-bell
+./target/release/fart propulsion realgas co2 --temp-k 330 --pressure-pa 7000000
+./target/release/fart propulsion mission earth --dry-kg 10000 --prop-kg 30000 --isp 380 --thrust-n 1000000
+./target/release/fart worker
 
 # Verified restriction & replayable local play sessions
 ./target/release/fart restriction predict testdata/restriction/gamma15-choked.json

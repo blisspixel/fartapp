@@ -134,6 +134,61 @@ fn cli_propulsion_nozzle_mission_realgas_voices_mcp_and_worker_integrate() {
     let moon = varr.iter().find(|v| v["id"] == "moon-vacuum").unwrap();
     assert_eq!(moon["vacuum_silence"], true);
     assert_eq!(moon["radiated_rms_pa"].as_f64().unwrap(), 0.0);
+    let everest = varr.iter().find(|v| v["id"] == "everest-8849m").unwrap();
+    assert!(
+        everest["fun_caption"]
+            .as_str()
+            .unwrap()
+            .contains("longer discharge")
+    );
+
+    // Round 6 fail-closed overflow protection: extreme RK & orbital CLI inputs must fail (never emit null/signed NaN).
+    assert_ne!(
+        run_cli(
+            &[
+                "propulsion",
+                "realgas",
+                "co2",
+                "--temp-k=1e-130",
+                "--pressure-pa=1e120",
+            ],
+            b"",
+        )
+        .0,
+        0
+    );
+    assert_ne!(
+        run_cli(
+            &[
+                "propulsion",
+                "mission",
+                "earth",
+                "--dry-kg=1000",
+                "--prop-kg=100",
+                "--isp=300",
+                "--start-alt-m=1e150",
+            ],
+            b"",
+        )
+        .0,
+        0
+    );
+    assert_ne!(
+        run_cli(
+            &[
+                "propulsion",
+                "mission",
+                "earth",
+                "--dry-kg=1000",
+                "--prop-kg=100",
+                "--isp=300",
+                "--thrust-n=1e-320",
+            ],
+            b"",
+        )
+        .0,
+        0
+    );
 
     let (csb, osb, esb) = run_cli(&["universe", "soundboard"], b"");
     assert_eq!(csb, 0, "{esb}");

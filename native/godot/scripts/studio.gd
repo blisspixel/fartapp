@@ -478,6 +478,7 @@ func _sync() -> void:
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			sb.add_theme_color_override(state, s_text)
 	enclosure.sync_controls(self)
+	designer.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
@@ -498,7 +499,7 @@ func _sync() -> void:
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
-			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
+			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"] or (id == "designview" and humor and not designer.evidence and designer.who != 3)))
 			or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
@@ -918,8 +919,11 @@ func _save(path: String) -> void:
 	pending_csv = ""
 	queue_redraw()
 
+func _eff_px(px: int) -> int:
+	return roundi(float(px) * 1.12) if (large_text and px <= 16) else px
+
 func _text(x: float, y: float, s: String, px := 15, color := Color.TRANSPARENT, heavy := false) -> void:
-	var eff_px: int = roundi(float(px) * 1.12) if (large_text and px <= 16) else px
+	var eff_px: int = _eff_px(px)
 	draw_string(bold if heavy else font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, eff_px, ink if color == Color.TRANSPARENT else color)
 
 func _box(x: float, y: float, w: float, h: float) -> void:
@@ -965,12 +969,17 @@ func _sidebar() -> void:
 		var y := 188 + i * 86
 		_text(44, y, LABELS[i], 15, muted)
 		var label: String = UNITS[i] % data.axes[i][pick[i]]
-		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, y, label, 16, ink, true)
+		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(16)).x, y, label, 16, ink, true)
 		_text(44, y + 54, str(data.axes[i][0]), 12, muted)
 		var high := str(data.axes[i][-1])
-		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, y + 54, high, 12, muted)
+		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(12)).x, y + 54, high, 12, muted)
 	_line(42, 520, 294)
-	_text(43, 545, "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa], 13, muted)
+	var pin_txt: String = (
+		"Pin %d mL · %.2f mm² · %.2f · %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+		if large_text
+		else "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+	)
+	_text(43, 545, pin_txt, 11 if large_text else 13, muted)
 	_line(42, 670, 294)
 
 func _spectrogram_probe_text(audio_dur: float) -> String:
@@ -1264,7 +1273,6 @@ func _flight() -> void:
 		if path_phase >= 1:
 			draw_polyline(pts.slice(0, probe_i + 1), Color("fff0c7"), 2.8, true)
 		# KSP-style periapsis (Pe) and apoapsis (Ap) orbit markers for bound conics (q < 2.0)
-		var ecc: float = absf(q - 1.0)
 		if q > 0.0 and q < 1.98:
 			var r_pe_m: float = 20.0 if q >= 1.0 else (20.0 * q / maxf(2.0 - q, 0.05))
 			var r_ap_m: float = (20.0 * q / maxf(2.0 - q, 0.05)) if q >= 1.0 else 20.0
@@ -1274,10 +1282,17 @@ func _flight() -> void:
 			var ap_pt := center + Vector2(cos(ap_ang), -sin(ap_ang)) * r_ap_m * 7.3
 			if sky.grow(-16).has_point(pe_pt) and r_pe_m >= 10.0:
 				draw_circle(pe_pt, 4.0, Color("6ec6ff"))
-				_text(pe_pt.x + 8.0, pe_pt.y + 4.0, "Pe %.1fm" % r_pe_m, 11, Color("9ad8ff"), true)
+				var pe_lbl_x: float = clampf(pe_pt.x + 8.0, center.x + 80.0, sky.end.x - 68.0) if pe_pt.x >= center.x else clampf(pe_pt.x - 66.0, sky.position.x + 10.0, center.x - 144.0)
+				_text(pe_lbl_x, pe_pt.y + 4.0, "Pe %.1fm" % r_pe_m, 11, Color("9ad8ff"), true)
 			if sky.grow(-16).has_point(ap_pt) and r_ap_m >= 10.0 and absf(r_ap_m - r_pe_m) > 0.8:
 				draw_circle(ap_pt, 4.0, Color("ff9e64"))
-				_text(ap_pt.x - 54.0, ap_pt.y + 4.0, "Ap %.1fm" % r_ap_m, 11, Color("ffc299"), true)
+				var ap_lbl_x: float = (
+					clampf(ap_pt.x + 8.0, center.x + 80.0, sky.end.x - 68.0)
+					if ap_pt.x >= center.x
+					else (ap_pt.x + 8.0 if ap_pt.x - 66.0 < sky.position.x + 10.0 else ap_pt.x - 66.0)
+				)
+				var ap_lbl_y: float = ap_pt.y - 10.0 if (ap_pt.x < center.x and ap_pt.x - 66.0 < sky.position.x + 10.0) else (ap_pt.y + 4.0)
+				_text(ap_lbl_x, ap_lbl_y, "Ap %.1fm" % r_ap_m, 11, Color("ffc299"), true)
 		# Velocity tangent vector arrow & launch recoil exhaust plume
 		if probe_i + 1 < pts.size():
 			var vel_dir := (pts[probe_i + 1] - probe).normalized()
@@ -1574,6 +1589,16 @@ func _smoke() -> void:
 	designer.active = false
 	_sync()
 	await _capture("Designer")
+	designer.toggle_view()
+	await _capture("Chamber")
+	designer.toggle_view()
+	designer.preset(3)
+	designer.play()
+	designer.tick(0.18)
+	designer.active = false
+	_sync()
+	await _capture("Rocket")
+	designer.preset(0)
 	designer.compare()
 	await _capture("Anatomy")
 	designer.compare()
@@ -1633,6 +1658,7 @@ func _smoke() -> void:
 	enclosure.select_nozzle(1) # Standing normal shock inside bell
 	await get_tree().process_frame
 	_expect(str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "shock-inside-nozzle", "de laval shock-inside-bell solves normal shock regime")
+	await _capture("Nozzle")
 	enclosure.select_nozzle(3) # Vacuum Methalox upper stage
 	await get_tree().process_frame
 	_expect(float(enclosure.active_nozzle().get("performance", {}).get("specific_impulse_s", 0.0)) > 350.0, "vacuum methalox Isp > 350 s")

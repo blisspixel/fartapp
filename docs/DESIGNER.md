@@ -2,9 +2,9 @@
 
 [Install](INSTALL.md) · [Human evidence](research/ANATOMY.md) · [Mechanical modes](research/VALVE_DESIGN.md) · [Agent guide](AGENT_INTEGRATION.md)
 
-Open **Designer**. Start with Human, Robot, Alien or Rocket. These are fictional combinations of chamber size, opening, pressure, moving mass, stiffness, damping and elevation. Rocket is a pneumatic character on Earth. The [Flight lab](LAB.md#send-a-parcel) treats the separate fictional orbital transfer.
+Open **Designer**. Start with Human, Robot, Alien or Rocket. These are fictional combinations of chamber size, opening, pressure, moving mass, stiffness, damping and elevation. With **Humor & Fun Mode** enabled in the top-right Settings menu, Human, Robot and Alien display playful animated cartoon characters whose flutter and puff clouds react live to the real Rust RK4 valve motion (`x1`, `x2`), while **Chamber view** (and Rocket, or turning Humor off in Settings) switches to a precision engineering cutaway with helical coil springs, dashpot dampers, a chamber pressure dial, and a Mach-diamond rocket nozzle bell. Rocket is a pneumatic character on Earth. The [Flight lab](LAB.md#send-a-parcel) treats the separate fictional orbital transfer.
 
-![Section view of a valve with two moving elements and measured simulation traces](../docs/media/readme/designer.png)
+![Butt designer showing the animated Human cartoon character driven live by real Rust RK4 flap displacement](../docs/media/readme/designer.png)
 
 ## Get a summit permit
 

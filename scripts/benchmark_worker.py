@@ -7,10 +7,13 @@ import platform
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 MAX_RESPONSE_BYTES = 1024 * 1024
+REQUEST_TIMEOUT_S = 60.0
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 def get_process_rss_mib(pid):
@@ -34,39 +37,74 @@ def get_process_rss_mib(pid):
                     ("PeakPagefileUsage", ctypes.c_size_t),
                 ]
 
-            hproc = ctypes.windll.kernel32.OpenProcess(0x0400 | 0x0010, False, pid)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)
+            psapi.GetProcessMemoryInfo.argtypes = [
+                wintypes.HANDLE,
+                ctypes.POINTER(PROCESS_MEMORY_COUNTERS),
+                wintypes.DWORD,
+            ]
+            psapi.GetProcessMemoryInfo.restype = wintypes.BOOL
+
+            hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
             if hproc:
                 try:
                     counters = PROCESS_MEMORY_COUNTERS()
                     counters.cb = ctypes.sizeof(counters)
-                    if ctypes.windll.psapi.GetProcessMemoryInfo(
+                    if psapi.GetProcessMemoryInfo(
                         hproc, ctypes.byref(counters), counters.cb
                     ):
                         return round(counters.PeakWorkingSetSize / (1024.0 * 1024.0), 2)
                 finally:
-                    ctypes.windll.kernel32.CloseHandle(hproc)
+                    kernel32.CloseHandle(hproc)
         elif Path(f"/proc/{pid}/status").is_file():
             for line in Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines():
                 if line.startswith("VmHWM:"):
                     kb = int(line.split()[1])
                     return round(kb / 1024.0, 2)
-    except OSError:
+    except (OSError, ValueError, IndexError, AttributeError, OverflowError):
         return None
+    except Exception as exc:
+        if exc.__class__.__name__ == "ArgumentError":
+            return None
+        raise
     return None
 
 
-def send_req(proc, payload):
-    line = json.dumps(payload, separators=(",", ":")) + "\n"
-    t0 = time.perf_counter()
-    proc.stdin.write(line)
-    proc.stdin.flush()
-    resp_line = proc.stdout.readline(MAX_RESPONSE_BYTES)
-    elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    if not resp_line:
+def send_req(proc, payload, timeout_s=REQUEST_TIMEOUT_S):
+    line = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
+    timed_out = threading.Event()
+
+    def _on_timeout():
+        timed_out.set()
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+    timer = threading.Timer(timeout_s, _on_timeout)
+    timer.daemon = True
+    timer.start()
+    try:
+        t0 = time.perf_counter()
+        proc.stdin.write(line)
+        proc.stdin.flush()
+        resp_bytes = proc.stdout.readline(MAX_RESPONSE_BYTES)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    finally:
+        timer.cancel()
+    if timed_out.is_set():
+        raise RuntimeError(f"worker timed out after {timeout_s:.1f}s")
+    if not resp_bytes:
         raise RuntimeError("worker closed stdout unexpectedly")
-    if not resp_line.endswith("\n"):
-        raise RuntimeError("worker response exceeded bounded line size")
-    return json.loads(resp_line), elapsed_ms
+    if not resp_bytes.endswith(b"\n"):
+        raise RuntimeError("worker response exceeded bounded byte size")
+    return json.loads(resp_bytes.decode("utf-8")), elapsed_ms
 
 
 def benchmark_worker(binary, iterations=20):
@@ -78,8 +116,6 @@ def benchmark_worker(binary, iterations=20):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
-        text=True,
-        encoding="utf-8",
     )
     try:
         ping_resp, _ = send_req(proc, {"schema": "fart.worker-request/v1", "seq": 1, "op": "ping"})
@@ -205,7 +241,9 @@ def benchmark_worker(binary, iterations=20):
 
         peak_rss_mib = get_process_rss_mib(proc.pid)
 
-        proc.stdin.write(json.dumps({"schema": "fart.worker-request/v1", "seq": 999, "op": "shutdown"}) + "\n")
+        proc.stdin.write(
+            (json.dumps({"schema": "fart.worker-request/v1", "seq": 999, "op": "shutdown"}) + "\n").encode("utf-8")
+        )
         proc.stdin.flush()
         rc = proc.wait(timeout=10)
         if rc != 0:

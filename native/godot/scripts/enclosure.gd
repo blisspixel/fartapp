@@ -110,7 +110,16 @@ func setup(studio) -> bool:
 		push_error("Missing res://enclosure.json; rebuild with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
 		return false
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://enclosure.json"))
+	var fa := FileAccess.open("res://enclosure.json", FileAccess.READ)
+	if fa == null or fa.get_length() > 16 * 1024 * 1024:
+		if fa != null:
+			fa.close()
+		push_error("Unreadable or oversized res://enclosure.json; rebuild with scripts/prepare_desktop.py")
+		studio.get_tree().quit(3)
+		return false
+	var raw_json: String = fa.get_as_text()
+	fa.close()
+	var parsed: Variant = JSON.parse_string(raw_json)
 	if not (parsed is Dictionary):
 		push_error("Corrupt res://enclosure.json; rebuild with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
@@ -165,14 +174,15 @@ func setup(studio) -> bool:
 	# Sub-tab 0: 12 Universe & Fundamental Constant buttons (8 curated + 4 custom constant probes)
 	for i in mini(universes.size(), 12):
 		var u_entry: Variant = universes[i]
-		var lbl: String = str((u_entry as Dictionary).get("short_label", "Univ " + str(i))) if u_entry is Dictionary else ("Univ " + str(i))
+		var raw_lbl: String = str((u_entry as Dictionary).get("short_label", "Univ " + str(i))) if u_entry is Dictionary else ("Univ " + str(i))
+		var lbl: String = _clip(raw_lbl, 22)
 		studio._btn(
 			"enc_univ" + str(i),
 			lbl,
 			Rect2(40 + (i % 2) * 134, 178 + floori(float(i) / 2.0) * 40, 126, 34),
 			select_universe.bind(i)
 		)
-		studio.controls["enc_univ" + str(i)].accessibility_name = "Select universe " + lbl
+		studio.controls["enc_univ" + str(i)].accessibility_name = "Select universe " + _clip(raw_lbl, 48)
 	studio._btn("enc_univ_reset", "Reset Earth SI", Rect2(40, 666, 126, 36), select_universe.bind(0))
 	studio.controls.enc_univ_reset.accessibility_name = "Reset universe to Earth Sea Level CODATA SI default"
 	studio._btn("enc_univ_copy", "Copy CLI", Rect2(174, 666, 126, 36), copy_cli)
@@ -183,14 +193,15 @@ func setup(studio) -> bool:
 	studio.controls.enc_snd_bank.accessibility_name = "Switch between 6 Valve Soundboard Presets and 5 Planetary Acoustic Voices"
 	for i in soundboard_presets.size():
 		var p_entry: Variant = soundboard_presets[i]
-		var title: String = str((p_entry as Dictionary).get("fun_title", "Sound " + str(i))) if p_entry is Dictionary else ("Sound " + str(i))
+		var raw_title: String = str((p_entry as Dictionary).get("fun_title", "Sound " + str(i))) if p_entry is Dictionary else ("Sound " + str(i))
+		var title: String = _clip(raw_title, 24)
 		studio._btn(
 			"enc_snd" + str(i),
 			title,
 			Rect2(40, 218 + i * 44, 260, 38),
 			play_soundboard.bind(i)
 		)
-		studio.controls["enc_snd" + str(i)].accessibility_name = "Play real-physics sound preset " + title
+		studio.controls["enc_snd" + str(i)].accessibility_name = "Play real-physics sound preset " + _clip(raw_title, 48)
 	studio._btn("enc_snd_play", "Play Again", Rect2(40, 492, 152, 42), play_active_sound)
 	studio.controls.enc_snd_play.accessibility_name = "Replay selected real-physics soundboard preset"
 	studio._btn("enc_snd_audio", "Sound: Off", Rect2(200, 492, 100, 42), toggle_soundboard_audio)
@@ -201,7 +212,8 @@ func setup(studio) -> bool:
 	# Sub-tab 2: 8 Aerospace / Cryogenic De Laval Nozzles + Copy CLI
 	for i in mini(nozzles.size(), 8):
 		var n_entry: Variant = nozzles[i]
-		var nlbl: String = str((n_entry as Dictionary).get("short_label", "Nozzle " + str(i))) if n_entry is Dictionary else ("Nozzle " + str(i))
+		var raw_nlbl: String = str((n_entry as Dictionary).get("short_label", "Nozzle " + str(i))) if n_entry is Dictionary else ("Nozzle " + str(i))
+		var nlbl: String = _clip(raw_nlbl, 22)
 		studio._btn(
 			"enc_noz" + str(i),
 			nlbl,
@@ -209,7 +221,7 @@ func setup(studio) -> bool:
 			select_nozzle.bind(i)
 		)
 		studio.controls["enc_noz" + str(i)].add_theme_font_size_override("font_size", 13)
-		studio.controls["enc_noz" + str(i)].accessibility_name = "Select De Laval nozzle " + nlbl
+		studio.controls["enc_noz" + str(i)].accessibility_name = "Select De Laval nozzle " + _clip(raw_nlbl, 48)
 	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 356, 260, 36), copy_cli)
 
 	# Sub-tab 3: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
@@ -335,13 +347,14 @@ func play_active_sound() -> void:
 	elif chill_muted:
 		host.status = "Audio is muted — click Sound: Off to unmute and hear the synthesized sound."
 	else:
-		var raw_b64: String = str(preset.get("pcm_base64", ""))
+		var raw_b64_v: Variant = preset.get("pcm_base64", null)
+		var raw_b64: String = raw_b64_v if raw_b64_v is String else ""
 		if raw_b64.length() > 0 and raw_b64.length() <= 2_097_152:
 			var pcm: PackedByteArray = Marshalls.base64_to_raw(raw_b64)
 			if pcm.size() >= 2 and (pcm.size() % 2) == 0:
 				var clip := AudioStreamWAV.new()
 				clip.format = AudioStreamWAV.FORMAT_16_BITS
-				clip.mix_rate = clampi(int(_num(preset, "sample_rate_hz", 48000.0)), 8000, 96000)
+				clip.mix_rate = int(clampf(_num(preset, "sample_rate_hz", 48000.0), 8000.0, 96000.0))
 				clip.data = pcm
 				host.speaker.stop()
 				host.speaker.stream = clip
@@ -415,10 +428,12 @@ func _safe_universe_cli(ev: Dictionary) -> String:
 	var u_meta: Dictionary = ev.get("universe", {}) if ev.get("universe", null) is Dictionary else {}
 	var uid: String = _safe_token(str(u_meta.get("id", "earth-standard")), ALLOWED_UNIVERSES, "earth-standard")
 	var parts: Array[String] = ["fart", "universe", "eval", uid]
-	var raw_example: String = str(ev.get("cli_example", ""))
+	var raw_ex_v: Variant = ev.get("cli_example", null)
+	var raw_example: String = (raw_ex_v as String).left(512) if raw_ex_v is String else ""
 	var toks: PackedStringArray = raw_example.split(" ", false)
+	var tok_limit: int = mini(toks.size(), 64)
 	var k: int = 4
-	while k + 1 < toks.size() and parts.size() < 24:
+	while k + 1 < tok_limit and parts.size() < 24:
 		var flg: String = toks[k]
 		var safe_val: String = _safe_float_token(toks[k + 1])
 		if flg in ALLOWED_UNIVERSE_FLAGS and not safe_val.is_empty():
@@ -503,14 +518,27 @@ func _num(d: Dictionary, key: String, fallback: float = 0.0) -> float:
 	return fallback
 
 func _clip(txt: String, max_chars: int) -> String:
+	if max_chars <= 0:
+		return ""
+	var limit: int = mini(txt.length(), max_chars + 1)
 	var clean := ""
-	for i in txt.length():
+	for i in limit:
 		var code: int = txt.unicode_at(i)
-		if code < 32 or (code >= 127 and code <= 159) or (code >= 0x202A and code <= 0x202E) or (code >= 0x2066 and code <= 0x2069):
+		if (
+			code < 32
+			or (code >= 127 and code <= 159)
+			or code == 0x061C
+			or code == 0x200E
+			or code == 0x200F
+			or (code >= 0x202A and code <= 0x202E)
+			or (code >= 0x2066 and code <= 0x2069)
+		):
 			clean += " "
 		else:
 			clean += txt.substr(i, 1)
 	if clean.length() > max_chars:
+		if max_chars <= 3:
+			return clean.left(max_chars)
 		return clean.left(max_chars - 3) + "..."
 	return clean
 
@@ -606,8 +634,8 @@ func _draw_multiverse(s) -> void:
 	s._box(348, 424, 892, 326)
 	var cont_ok: bool = bool(valid.get("continuum_solver_valid", false))
 	var ac_ok: bool = bool(valid.get("acoustic_medium_valid", false))
-	var kn_reg: String = str(dimless.get("knudsen_regime", "unknown")).to_upper()
-	var rel_reg: String = str(dimless.get("relativistic_regime", "classical")).to_upper()
+	var kn_reg: String = _clip(str(dimless.get("knudsen_regime", "unknown")).to_upper(), 32)
+	var rel_reg: String = _clip(str(dimless.get("relativistic_regime", "classical")).to_upper(), 36)
 	var badge: String = "CONTINUUM VALID" if cont_ok else "CONTINUUM WITHHELD (BOUNDARY EXCEEDED)"
 	s._text(372, 456, "CERN Dimensionless & Validity Ledger   /   " + badge, 17, s.ink if cont_ok else s.accent, true)
 
@@ -668,7 +696,7 @@ func _draw_soundboard(s) -> void:
 
 	# Top-right stage card: Cartoon Character (when Humor ON) vs Valve Oscillator Schematic (when Humor OFF)
 	s._box(348, 102, 892, 344)
-	var heading: String = str(p.get("fun_title", "Sound")) if fun_on else str(p.get("science_title", "Preset"))
+	var heading: String = _clip(str(p.get("fun_title", "Sound")) if fun_on else str(p.get("science_title", "Preset")), 48)
 	s._text(372, 134, ("Fun Sound Lab   /   " if fun_on else "Two-Mass Acoustic Synthesis   /   ") + heading, 20, s.ink, true)
 
 	var stage_rect := Rect2(372, 152, 844, 212)
@@ -758,15 +786,16 @@ func _draw_soundboard(s) -> void:
 	s.draw_line(Vector2(868, wf_mid_y), Vector2(1188, wf_mid_y), s.faint, 1.0)
 	var raw_peaks: Variant = p.get("waveform_peaks", [])
 	var wpeaks: Array = raw_peaks if raw_peaks is Array else []
-	if wpeaks.size() > 0:
-		var bar_w: float = 316.0 / float(wpeaks.size())
+	var peak_count: int = mini(wpeaks.size(), 256)
+	if peak_count > 0:
+		var bar_w: float = 316.0 / float(peak_count)
 		var play_prog: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if fun_anim_active else -1.0
-		for bi in wpeaks.size():
+		for bi in peak_count:
 			var pv: Variant = wpeaks[bi]
 			var mag: float = clampf(float(pv), 0.0, 1.0) if (pv is int or pv is float) else 0.0
 			var bh: float = maxf(mag * 62.0, 1.2)
 			var bx: float = 868.0 + float(bi) * bar_w
-			var b_frac: float = float(bi) / float(maxi(wpeaks.size() - 1, 1))
+			var b_frac: float = float(bi) / float(maxi(peak_count - 1, 1))
 			var bcol: Color = s.accent if (play_prog >= 0.0 and b_frac <= play_prog) else s.muted
 			s.draw_rect(Rect2(bx, wf_mid_y - bh, maxf(bar_w - 1.2, 1.5), bh * 2.0), bcol)
 		if play_prog >= 0.0:
@@ -791,7 +820,7 @@ func _draw_soundboard(s) -> void:
 		var wsha: String = _clip(str(p.get("wav_sha256", "")), 28)
 		s._text(372, 534, "Ambient Pressure: %s Pa   ·   Temperature: %.1f K   ·   Density: %.3f kg/m³" % [_sci(p_amb), t_amb, rho_a], 14, s.ink)
 		s._text(372, 562, "Sound Speed: %.1f m/s   ·   Radiated RMS (1 m): %s Pa   ·   4× True Peak: %.2f dBFS" % [a_spd, _sci(rms_pa), peak_db_v], 14, s.accent, true)
-		s._text(372, 590, "Vacuum Silence Enforced: %s   ·   Sample Rate: %d Hz" % ["YES (0.0 Pa radiated)" if bool(p.get("vacuum_silence", false)) else "No (continuum medium)", int(_num(p, "sample_rate_hz", 48000.0))], 14, s.ink)
+		s._text(372, 590, "Vacuum Silence Enforced: %s   ·   Sample Rate: %d Hz" % ["YES (0.0 Pa radiated)" if bool(p.get("vacuum_silence", false)) else "No (continuum medium)", int(clampf(_num(p, "sample_rate_hz", 48000.0), 8000.0, 96000.0))], 14, s.ink)
 		s._line(372, 616, 1216)
 		s._text(372, 646, "Why each world sounds different:", 14, s.ink, true)
 		s._text(372, 672, "Monopole pressure scales with ambient density rho * dQ/dt. Titan is 4.4x denser than Earth; Moon has rho = 0!", 13, s.muted)
@@ -846,52 +875,57 @@ func _draw_nozzle(s) -> void:
 
 	# Top-right card: Mach-colored 33-station De Laval Cutaway + Centerline Mach/P Plot
 	s._box(348, 102, 892, 344)
-	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 62)
-	var reg_id: String = str(reg.get("id", "unknown")).to_upper()
-	s._text(372, 134, title + "   [" + reg_id + "]", 17, s.ink, true)
+	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 60)
+	var reg_id: String = _clip(str(reg.get("id", "unknown")).to_upper(), 32)
+	s._text(372, 134, _clip(title + "   [" + reg_id + "]", 88), 17, s.ink, true)
 
 	var cut_rect := Rect2(372, 152, 538, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), cut_rect)
 	var plot_rect := Rect2(926, 152, 290, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), plot_rect)
 
+	var prof_n: int = mini(prof.size(), 128)
 	var max_mach: float = 1.2
 	var max_rad: float = 1.0
-	for st_v in prof:
+	for pi in prof_n:
+		var st_v: Variant = prof[pi]
 		if st_v is Dictionary:
 			var st: Dictionary = st_v
-			max_mach = maxf(max_mach, _num(st, "mach", 0.0))
-			max_rad = maxf(max_rad, sqrt(maxf(_num(st, "area_ratio", 1.0), 1.0)))
+			max_mach = maxf(max_mach, clampf(_num(st, "mach", 0.0), 0.0, 100.0))
+			max_rad = maxf(max_rad, sqrt(clampf(_num(st, "area_ratio", 1.0), 1.0, 1000.0)))
 
 	# Draw Mach-colored axial cutaway quads + upper/lower bell contour walls
 	var x0: float = 394.0
 	var x_span: float = 436.0
 	var y_mid: float = 258.0
 	var half_h_max: float = 76.0
+	var x_throat_norm: float = 0.3125
 	var upper_wall := PackedVector2Array()
 	var lower_wall := PackedVector2Array()
 	var shock_x: float = -1.0
 	var has_shock: bool = str(reg.get("id", "")) == "shock-inside-nozzle"
-	var shock_ar: float = _num(reg, "shock_area_ratio", -1.0)
-	for i in prof.size():
+	var shock_ar: float = clampf(_num(reg, "shock_area_ratio", -1.0), -1.0, 1000.0)
+	for i in prof_n:
 		if not (prof[i] is Dictionary):
 			continue
 		var st: Dictionary = prof[i]
-		var xn: float = _num(st, "x_norm", 0.0)
-		var r_rel: float = sqrt(maxf(_num(st, "area_ratio", 1.0), 1.0)) / max_rad
+		var xn: float = clampf(_num(st, "x_norm", 0.0), 0.0, 1.0)
+		var ar_v: float = clampf(_num(st, "area_ratio", 1.0), 1.0, 1000.0)
+		var r_rel: float = sqrt(ar_v) / max_rad
 		var r_px: float = maxf(r_rel * half_h_max, 14.0)
 		var px: float = x0 + xn * x_span
 		upper_wall.append(Vector2(px, y_mid - r_px))
 		lower_wall.append(Vector2(px, y_mid + r_px))
-		if has_shock and shock_x < 0.0 and xn >= 0.30 and _num(st, "area_ratio", 1.0) >= shock_ar:
+		if has_shock and shock_x < 0.0 and xn >= x_throat_norm and ar_v >= shock_ar:
 			shock_x = px
-		if i + 1 < prof.size() and prof[i + 1] is Dictionary:
+		if i + 1 < prof_n and prof[i + 1] is Dictionary:
 			var st2: Dictionary = prof[i + 1]
-			var xn2: float = _num(st2, "x_norm", xn)
-			var r_rel2: float = sqrt(maxf(_num(st2, "area_ratio", 1.0), 1.0)) / max_rad
+			var xn2: float = clampf(_num(st2, "x_norm", xn), 0.0, 1.0)
+			var ar_v2: float = clampf(_num(st2, "area_ratio", 1.0), 1.0, 1000.0)
+			var r_rel2: float = sqrt(ar_v2) / max_rad
 			var r_px2: float = maxf(r_rel2 * half_h_max, 14.0)
 			var px2: float = x0 + xn2 * x_span
-			var m_avg: float = 0.5 * (_num(st, "mach", 0.0) + _num(st2, "mach", 0.0))
+			var m_avg: float = 0.5 * (clampf(_num(st, "mach", 0.0), 0.0, 100.0) + clampf(_num(st2, "mach", 0.0), 0.0, 100.0))
 			var fill_col: Color = s._heat(clampf(m_avg / max_mach, 0.0, 1.0))
 			var quad := PackedVector2Array([
 				Vector2(px, y_mid - r_px),
@@ -903,14 +937,15 @@ func _draw_nozzle(s) -> void:
 	if upper_wall.size() > 1:
 		s.draw_polyline(upper_wall, s.ink, 2.4, true)
 		s.draw_polyline(lower_wall, s.ink, 2.4, true)
-	# Throat marker
-	var throat_x: float = x0 + 0.30 * x_span
+	# Throat marker (exact station index 10 at x = 10/32 = 0.3125)
+	var throat_x: float = x0 + x_throat_norm * x_span
 	s.draw_line(Vector2(throat_x, 174.0), Vector2(throat_x, 342.0), Color(s.ink, 0.45), 1.2)
 	s._text(throat_x - 16.0, 168.0, "Throat", 11, s.muted)
-	# Standing Normal Shock wave bar if ShockInsideNozzle
+	# Standing Normal Shock wave bar if ShockInsideNozzle (label placed in top margin, clear of Throat & bottom Mach legend)
 	if has_shock and shock_x > 0.0:
 		s.draw_line(Vector2(shock_x, 180.0), Vector2(shock_x, 336.0), Color("ff3b30"), 3.4)
-		s._text(shock_x - 36.0, 354.0, "NORMAL SHOCK", 11, Color("ff3b30"), true)
+		var sh_lbl_x: float = clampf(shock_x - 36.0, throat_x + 30.0, 810.0)
+		s._text(sh_lbl_x, 168.0, "NORMAL SHOCK", 11, Color("ff3b30"), true)
 	# Prandtl-Meyer expansion rays if UnderexpandedPrandtlMeyer
 	if str(reg.get("id", "")) == "underexpanded-prandtl-meyer" and upper_wall.size() > 0:
 		var exit_top := upper_wall[upper_wall.size() - 1]
@@ -934,10 +969,11 @@ func _draw_nozzle(s) -> void:
 	var sonic_y: float = py_bot - (1.0 / max_mach) * ph
 	s.draw_line(Vector2(px0, sonic_y), Vector2(px0 + pw, sonic_y), Color(s.muted, 0.5), 1.0)
 	s._text(px0 + 4.0, sonic_y - 3.0, "M=1", 10, s.muted)
-	for st_v in prof:
+	for pi in prof_n:
+		var st_v: Variant = prof[pi]
 		if st_v is Dictionary:
 			var st: Dictionary = st_v
-			var gx: float = px0 + _num(st, "x_norm", 0.0) * pw
+			var gx: float = px0 + clampf(_num(st, "x_norm", 0.0), 0.0, 1.0) * pw
 			var my: float = py_bot - clampf(_num(st, "mach", 0.0) / max_mach, 0.0, 1.0) * ph
 			var py: float = py_bot - clampf(_num(st, "p_over_p0", 0.0), 0.0, 1.0) * ph
 			m_pts.append(Vector2(gx, my))
@@ -946,7 +982,7 @@ func _draw_nozzle(s) -> void:
 		s.draw_polyline(p_pts, s.ink, 1.8, true)
 	if m_pts.size() > 1:
 		s.draw_polyline(m_pts, s.accent, 2.2, true)
-	s._text(938, 356, "Inlet (x=0)       Throat (0.3)       Exit (1.0)", 10, s.muted)
+	s._text(938, 356, "Inlet (x=0)      Throat (0.31)      Exit (1.0)", 10, s.muted)
 
 	# Caption lines under cutaway inside top card
 	var gas_id: String = _clip(str(sp.get("gas_id", "air")), 24)
@@ -1007,13 +1043,13 @@ func _draw_enclosure(s) -> void:
 	# Top-right card: Synchronized 3.0 Native Enclosure Stage
 	s._box(348, 102, 892, 344)
 	var mode_title: String = MODE_LABELS[mode_index]
-	var rev: int = int(frame.get("presentation_revision", 0))
+	var rev: int = int(clampf(_num(frame, "presentation_revision", 0.0), 0.0, 1e9))
 	s._text(372, 134, "3.0 Native Enclosure   /   %s   (rev %d)" % [mode_title, rev], 19, s.ink, true)
 
 	var room_on: bool = bool(frame.get("spatial_room_active", false))
 	var audio_on: bool = bool(frame.get("audio_active", false)) and not chill_muted
 	var digest_var: Variant = frame.get("source_physics_digest", null)
-	var digest_str: String = "none (no-occurrence conformance)" if digest_var == null else str(digest_var).left(28)
+	var digest_str: String = "none (no-occurrence conformance)" if digest_var == null else _clip(str(digest_var), 28)
 
 	var stage_rect := Rect2(372, 150, 364, 176)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), stage_rect)
@@ -1071,7 +1107,7 @@ func _draw_enclosure(s) -> void:
 		cy += 22
 	var raw_a11y: Variant = frame.get("accessibility_tree", [])
 	var a11y_tree: Array = raw_a11y if raw_a11y is Array else []
-	var a11y_count: int = a11y_tree.size() if a11y_tree.size() > 0 else int(frame.get("accessibility_nodes", 0))
+	var a11y_count: int = a11y_tree.size() if a11y_tree.size() > 0 else int(clampf(_num(frame, "accessibility_nodes", 0.0), 0.0, 100000.0))
 	s._text(756, 314, "Accessibility tree: %d semantic nodes synced to rev %d" % [a11y_count, rev], 12, s.accent, true)
 
 	var proj: String = _clip(str(frame.get("projection_label", "")), 106)

@@ -538,7 +538,7 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             ambient_k: 230.6,
             ambient_rho: 0.475,
             overpressure_pa: 930.0,
-            fun_caption: "Thin mountain air! Faster discharge and lighter acoustic punch.",
+            fun_caption: "Thin mountain air! Faster jet speed, 2x longer discharge, and lighter acoustic punch.",
             science_caption: "31.4 kPa, 230.6 K, rho = 0.475 kg/m^3; lower acoustic radiation impedance.",
         },
         WorldVoiceSpec {
