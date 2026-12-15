@@ -23,7 +23,7 @@
         $manifest = Join-Path $tmp 'SHA256SUMS'
         Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS" -OutFile $manifest
         if ($env:FART_VERIFY_ATTESTATION -eq '1') {
-            & gh attestation verify $manifest --repo blisspixel/fartapp --signer-workflow blisspixel/fartapp/.github/workflows/release.yml --deny-self-hosted-runners | Out-Null
+            & gh attestation verify $manifest --repo blisspixel/fartapp --signer-workflow blisspixel/fartapp/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Attestation verification failed for SHA256SUMS' }
         }
         $files = @{
@@ -39,7 +39,7 @@
                 throw "Bad checksum for $name"
             }
             if ($env:FART_VERIFY_ATTESTATION -eq '1') {
-                & gh attestation verify $path --repo blisspixel/fartapp --signer-workflow blisspixel/fartapp/.github/workflows/release.yml --deny-self-hosted-runners | Out-Null
+                & gh attestation verify $path --repo blisspixel/fartapp --signer-workflow blisspixel/fartapp/.github/workflows/release.yml --source-ref refs/heads/main --deny-self-hosted-runners | Out-Null
                 if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed for $name" }
             }
             $outDir = [IO.Path]::GetFullPath((Join-Path $tmp "package/$part"))
@@ -47,10 +47,14 @@
             $prefix = $outDir.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
             $zip = [IO.Compression.ZipFile]::OpenRead($path)
             try {
+                [int64]$extractedBytes = 0
+                [int64]$maxExtractedBytes = 512MB
                 foreach ($entry in $zip.Entries) {
                     $unixMode = ($entry.ExternalAttributes -shr 16) -band 0xF000
                     if ($unixMode -eq 0xA000) { throw "Refused symlink entry in $name" }
-                    if ($entry.FullName -match '^[\\/]|^[A-Za-z]:') { throw "Unsafe path in $name" }
+                    if ($entry.FullName -match '^[\\/]|:' ) { throw "Unsafe path in $name" }
+                    $extractedBytes += $entry.Length
+                    if ($extractedBytes -gt $maxExtractedBytes) { throw "Archive $name exceeds extraction size limit" }
                     $targetPath = [IO.Path]::GetFullPath((Join-Path $outDir $entry.FullName))
                     if (-not $targetPath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
                         throw "Path traversal detected in $name"

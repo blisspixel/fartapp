@@ -94,6 +94,8 @@ func _style(bg: Color, line: Color, radius := 8, border_w := 1) -> StyleBoxFlat:
 	return style
 
 func _sync() -> void:
+	if records.is_empty() or buttons.is_empty():
+		return
 	chamber.visible = mode == 0
 	var rec: Dictionary = records[selected]
 	var rep: Dictionary = rec.report
@@ -206,9 +208,24 @@ func _export() -> void:
 	save_dialog.popup_centered_ratio(0.75)
 
 static func _has_unsafe_segments(path: String) -> bool:
-	if path.is_empty() or path.contains("://") or path.begins_with("\\\\") or path.begins_with("//"):
+	if path.is_empty() or path.contains("://"):
 		return true
 	var normalized := path.replace("\\", "/")
+	if normalized.begins_with("//"):
+		return true
+	var colon_idx := normalized.find(":")
+	if colon_idx >= 0:
+		# Only allow a Windows drive letter prefix like "C:/..."; reject NTFS ADS or other colons.
+		var drive_ok := (
+			colon_idx == 1
+			and normalized.length() >= 3
+			and normalized[2] == "/"
+			and ((normalized.unicode_at(0) >= 65 and normalized.unicode_at(0) <= 90)
+				or (normalized.unicode_at(0) >= 97 and normalized.unicode_at(0) <= 122))
+			and normalized.find(":", 2) == -1
+		)
+		if not drive_ok:
+			return true
 	for part in normalized.split("/"):
 		if part == "..":
 			return true
@@ -216,17 +233,20 @@ static func _has_unsafe_segments(path: String) -> bool:
 
 static func _ancestors_have_symlink(path: String) -> bool:
 	var cur := path.simplify_path()
+	var reached_root := false
 	for _depth in 64:
 		var parent_path := cur.get_base_dir()
 		var leaf := cur.get_file()
 		# Allow OS-standard root symlinks like macOS /var -> /private/var and /tmp -> /private/tmp.
 		if parent_path.is_empty() or parent_path == cur or parent_path == "/" or leaf.is_empty():
+			reached_root = true
 			break
 		var dir := DirAccess.open(parent_path)
-		if dir != null and dir.is_link(leaf):
+		# Fail closed if parent cannot be inspected or leaf is a symlink.
+		if dir == null or dir.is_link(leaf):
 			return true
 		cur = parent_path
-	return false
+	return not reached_root
 
 static func export_dir_allowed(dir_path: String) -> bool:
 	if _has_unsafe_segments(dir_path) or not dir_path.is_absolute_path():
@@ -338,15 +358,21 @@ func _draw() -> void:
 func _experiment(r: Dictionary) -> void:
 	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
 	_label(358, 179, NAMES[selected], 34, TEXT, true)
-	_label(910, 139, "Analytical starting-jet projection   ·   Drag to tilt", 13, MUTED)
-	_label(973, 166, "Visual replay  %.2f×   /   Audio  1×" % speed, 14, GOLD)
+	var proj_label := "Analytical starting-jet projection · Drag to tilt"
+	var proj_w := font.get_string_size(proj_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_label(1218.0 - proj_w, 139, proj_label, 13, MUTED)
+	var spd_label := "Visual replay  %.2f×   /   Audio  1×" % speed
+	var spd_w := font.get_string_size(spd_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	_label(1218.0 - spd_w, 166, spd_label, 14, GOLD)
 	for i in range(22):
 		for j in range(7):
 			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, EDGE)
 	for x in range(360, 1216, 10):
 		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), EDGE)
 	_label(360, 495, "Nozzle exit (x = 0)", 13, MUTED)
-	_label(995, 495, "Reduced jet/ring projection   /   not 3D CFD", 13, MUTED)
+	var scope_label := "Reduced jet/ring projection · not 3D CFD"
+	var scope_w := font.get_string_size(scope_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_label(1218.0 - scope_w, 495, scope_label, 13, MUTED)
 	_rule(337, 514, 1235)
 	var tp_label := "4× true peak" if r.listening.has("intersample_true_peak_dbfs") else "Sample peak"
 	var tp_val: float = r.listening.get("intersample_true_peak_dbfs", r.listening.true_peak_dbfs)
@@ -457,13 +483,13 @@ func _smoke() -> void:
 		_change_mode(i)
 		await get_tree().process_frame
 		if DisplayServer.get_name() != "headless" and OS.has_environment("LAB_SCREEN_DIR"):
-			var screen_dir := OS.get_environment("LAB_SCREEN_DIR")
-			if export_dir_allowed(screen_dir):
+			var dest := OS.get_environment("LAB_SCREEN_DIR").path_join(MODES[i] + ".png")
+			if export_allowed(dest, "png"):
 				await RenderingServer.frame_post_draw
 				var tex := get_viewport().get_texture()
 				var img: Image = tex.get_image() if tex != null else null
 				if img != null:
-					img.save_png(screen_dir.path_join(MODES[i] + ".png"))
+					img.save_png(dest)
 	return
 
 func apply_palette(bg: Color, card: Color, line: Color, ink: Color, muted: Color, soft: Color, accent: Color) -> void:

@@ -370,9 +370,11 @@ impl QuickRunReport {
             self.listening.compliant, self.listening.duration_s
         ));
         out.push_str(&format!(
-            "  Levels:             sample peak {:.1} dBFS, 4x true peak {:.1} dBFS, RMS {:.1} dBFS (no exposure estimate)\n",
-            self.listening.true_peak_dbfs,
-            self.listening.intersample_true_peak_dbfs,
+            "  Digital peaks:      sample {:.1} dBFS, 4x true peak {:.1} dBFS\n",
+            self.listening.true_peak_dbfs, self.listening.intersample_true_peak_dbfs
+        ));
+        out.push_str(&format!(
+            "  RMS level:          {:.1} dBFS (local digital cap; no exposure)\n",
             self.listening.rms_dbfs
         ));
         out.push_str("\nEvidence\n");

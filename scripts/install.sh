@@ -35,6 +35,7 @@ verify_attestation() {
         command -v gh >/dev/null || { echo "gh CLI required when FART_VERIFY_ATTESTATION=1" >&2; exit 1; }
         gh attestation verify "$1" --repo blisspixel/fartapp \
             --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
+            --source-ref refs/heads/main \
             --deny-self-hosted-runners >/dev/null
     fi
 }
@@ -47,12 +48,19 @@ unpack() {
     else hash=$(shasum -a 256 "$1"); fi
     if [ "${hash%% *}" != "$expected" ]; then echo "Bad checksum for $1" >&2; exit 1; fi
     verify_attestation "$1"
-    if unzip -Z -1 "$1" | grep -Eq '(^/|^\.\./|/\.\./|/\.\.$)'; then
+    # Pre-extraction Zip-Slip and Zip-Symlink-Slip inspection (aborts under set -e if unzip -Z fails).
+    names=$(unzip -Z -1 "$1")
+    modes=$(unzip -Z -l "$1")
+    if printf '%s\n' "$names" | grep -Eq '(^/|\\|(^|/)\.\.(/|$))'; then
         echo "Unsafe path in archive $1" >&2
         exit 1
     fi
+    if printf '%s\n' "$modes" | grep -Eq '^[lcbsp]'; then
+        echo "Refused symlink or special file inside archive $1" >&2
+        exit 1
+    fi
     unzip -q "$1" -d "package/$2"
-    if [ -n "$(find "package/$2" -type l 2>/dev/null)" ]; then
+    if [ -n "$(find "package/$2" -type l)" ]; then
         echo "Refused symlink inside archive $1" >&2
         exit 1
     fi

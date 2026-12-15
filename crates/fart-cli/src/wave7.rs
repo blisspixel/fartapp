@@ -266,7 +266,7 @@ pub(super) fn run_mcp_cmd(
                 if msg_count > MAX_MESSAGES {
                     return diagnostic(stderr, "mcp stdio message count exceeds 128 limit\n");
                 }
-                if line.contains("\"include_audio\"") && line.contains("true") {
+                if fart_services::agent_play::mcp_requests_audio(line) {
                     audio_calls += 1;
                     if audio_calls > MAX_AUDIO_CALLS {
                         return diagnostic(

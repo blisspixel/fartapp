@@ -425,27 +425,44 @@ pub fn compute_coupled_modes(
     let lam_hi = (center + split).max(0.0);
     let w_lo = (lam_lo / m).sqrt();
     let w_hi = (lam_hi / m).sqrt();
-    let ratio_lo = if kc.abs() > 1e-15 {
-        (k1 + kc - lam_lo) / kc
+    let (z_lo, z_hi, ratio_lo, ratio_hi) = if kc.abs() > 1e-15 {
+        let r_lo = (k1 + kc - lam_lo) / kc;
+        let r_hi = (k1 + kc - lam_hi) / kc;
+        let modal_zeta = |ratio: f64, w: f64| -> f64 {
+            if w <= 1e-12 {
+                return 0.0;
+            }
+            let c_eff = (c1 + c2 * ratio * ratio) / (1.0 + ratio * ratio);
+            c_eff / (2.0 * m * w)
+        };
+        (modal_zeta(r_lo, w_lo), modal_zeta(r_hi, w_hi), r_lo, r_hi)
+    } else if k1 <= k2 {
+        // Uncoupled: lower mode is mass 1 ([1, 0]), upper mode is mass 2 ([0, 1]).
+        let zl = if w_lo > 1e-12 {
+            c1 / (2.0 * m * w_lo)
+        } else {
+            0.0
+        };
+        let zh = if w_hi > 1e-12 {
+            c2 / (2.0 * m * w_hi)
+        } else {
+            0.0
+        };
+        (zl, zh, 0.0, 0.0)
     } else {
-        0.0
+        // Uncoupled: lower mode is mass 2 ([0, 1]), upper mode is mass 1 ([1, 0]).
+        let zl = if w_lo > 1e-12 {
+            c2 / (2.0 * m * w_lo)
+        } else {
+            0.0
+        };
+        let zh = if w_hi > 1e-12 {
+            c1 / (2.0 * m * w_hi)
+        } else {
+            0.0
+        };
+        (zl, zh, 0.0, 0.0)
     };
-    let ratio_hi = if kc.abs() > 1e-15 {
-        (k1 + kc - lam_hi) / kc
-    } else {
-        0.0
-    };
-    // Project viscous damping matrix diag(c1, c2) onto each mass-normalized mode:
-    // 2 * zeta_mode * w_mode = (c1 * v1^2 + c2 * v2^2) / (m * (v1^2 + v2^2)).
-    let modal_zeta = |ratio: f64, w: f64| -> f64 {
-        if w <= 1e-12 {
-            return 0.0;
-        }
-        let c_eff = (c1 + c2 * ratio * ratio) / (1.0 + ratio * ratio);
-        c_eff / (2.0 * m * w)
-    };
-    let z_lo = modal_zeta(ratio_lo, w_lo);
-    let z_hi = modal_zeta(ratio_hi, w_hi);
     let wd_lo = if z_lo < 1.0 {
         w_lo * (1.0 - z_lo * z_lo).sqrt()
     } else {
@@ -1096,6 +1113,21 @@ pub fn apply_itu_t_h872_limiter(
     }
     let peak_limit = 10.0_f64.powf(SAFE_PEAK_CEILING_DBFS / 20.0);
     let rms_limit = 10.0_f64.powf(SAFE_RMS_CEILING_DBFS / 20.0);
+    let mut engaged = false;
+    // Pre-normalize extreme finite buffers (> 1e100) before 4x FIR/RMS measurement
+    // so intermediate gains never overflow or multiply inf * 0 into NaN.
+    let raw_max = samples
+        .iter()
+        .copied()
+        .map(f64::abs)
+        .fold(0.0_f64, f64::max);
+    if raw_max > 1e100 {
+        let g = peak_limit / raw_max;
+        for s in samples.iter_mut() {
+            *s *= g;
+        }
+        engaged = true;
+    }
     let (mut peak, mut true_peak_4x) = crate::spectrum::measure_peaks_4x_linear(samples);
     // Peak-scaled RMS avoids s*s overflow for huge finite samples (> 1e154).
     let mut rms = if n > 0 && peak > 0.0 {
@@ -1103,7 +1135,6 @@ pub fn apply_itu_t_h872_limiter(
     } else {
         0.0
     };
-    let mut engaged = false;
     if rms > rms_limit && rms > 0.0 {
         let g = rms_limit / rms;
         for s in samples.iter_mut() {

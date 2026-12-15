@@ -98,19 +98,24 @@ pub fn jacobi_symmetric_eigen(a: &[Vec<f64>]) -> Result<(Vec<f64>, Vec<Vec<f64>>
     }
 
     for _sweep in 0..100 {
+        let mut diag_scale = 0.0_f64;
+        for (i, row) in m.iter().enumerate() {
+            diag_scale = diag_scale.max(row[i].abs());
+        }
         let mut max_off = 0.0_f64;
         for (i, row) in m.iter().enumerate() {
             for &val in &row[(i + 1)..] {
                 max_off = max_off.max(val.abs());
             }
         }
-        if max_off <= 1e-15 {
+        let scale = diag_scale.max(max_off).max(1e-300);
+        if max_off <= 1e-15 * scale {
             break;
         }
         for i in 0..p {
             for j in (i + 1)..p {
                 let aij = m[i][j];
-                if aij.abs() <= 1e-16 {
+                if aij.abs() <= 1e-16 * scale {
                     continue;
                 }
                 let tau = (m[j][j] - m[i][i]) / (2.0 * aij);
@@ -248,7 +253,7 @@ pub fn householder_qr_solve(a: &[Vec<f64>], b: &[f64]) -> Result<QrLeastSquares,
 
     let r_diag: Vec<f64> = (0..n).map(|i| r[i][i].abs()).collect();
     let max_r = r_diag.iter().copied().fold(0.0_f64, f64::max);
-    let tol = (m.max(n) as f64) * 1e-12 * max_r.max(1.0);
+    let tol = (m.max(n) as f64) * 1e-12 * max_r.max(1e-300);
     let numerical_rank = r_diag.iter().filter(|&&d| d > tol).count();
 
     let mut x = vec![0.0_f64; n];
@@ -422,12 +427,14 @@ fn svd_basis(jw: &[Vec<f64>], names: &[&str]) -> Result<BasisIdentifiability, St
     let sigmas: Vec<f64> = eigs.iter().map(|&lam| lam.max(0.0).sqrt()).collect();
     let s_max = sigmas.first().copied().unwrap_or(0.0);
     let s_min = sigmas.last().copied().unwrap_or(0.0);
-    let cond = if s_min > 1e-15 * s_max.max(1.0) {
+    let cond = if s_min > 1e-15 * s_max.max(1e-300) {
         s_max / s_min
     } else {
         f64::INFINITY
     };
-    let rank_tol = 1e-8 * s_max.max(1e-300);
+    // Normal-equation Gram matrix J_w^T J_w has O(sqrt(eps) * s_max) floor (~1.5e-8 * s_max),
+    // so classify rank and null-space at 1e-6 * s_max.
+    let rank_tol = 1e-6 * s_max.max(1e-300);
     let rank = sigmas.iter().filter(|&&s| s > rank_tol).count();
     let null_tol = 1e-6 * s_max.max(1e-300);
     let mut null_vecs = Vec::new();
@@ -484,10 +491,13 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
             obs.temperature_k,
         )?;
         let ln_nom = t_nom.ln();
-        let eps = 1e-4;
-        // Centered log-derivatives d ln(t99) / d ln(theta) for V, A, Cd, dp.
+        let eps = 1e-4_f64;
+        let up = eps.exp();
+        let dn = (-eps).exp();
+        // Exact multiplicative log-step perturbations exp(±eps): exact d ln(t) / d ln(theta)
+        // for power-law coordinates including one-sided backward difference at Cd = 1.0!
         let d_ln_v = (eval_t99_s(
-            obs.volume_m3 * (1.0 + eps),
+            obs.volume_m3 * up,
             obs.area_m2,
             obs.cd,
             obs.overpressure_pa,
@@ -496,7 +506,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
         )?
         .ln()
             - eval_t99_s(
-                obs.volume_m3 * (1.0 - eps),
+                obs.volume_m3 * dn,
                 obs.area_m2,
                 obs.cd,
                 obs.overpressure_pa,
@@ -507,7 +517,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
             / (2.0 * eps);
         let d_ln_a = (eval_t99_s(
             obs.volume_m3,
-            obs.area_m2 * (1.0 + eps),
+            obs.area_m2 * up,
             obs.cd,
             obs.overpressure_pa,
             obs.ambient_pressure_pa,
@@ -516,7 +526,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
         .ln()
             - eval_t99_s(
                 obs.volume_m3,
-                obs.area_m2 * (1.0 - eps),
+                obs.area_m2 * dn,
                 obs.cd,
                 obs.overpressure_pa,
                 obs.ambient_pressure_pa,
@@ -524,12 +534,11 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
             )?
             .ln())
             / (2.0 * eps);
-        // Handle Cd near 1.0 with one-sided backward difference so Cd stays in (0, 1].
-        let d_ln_cd = if obs.cd * (1.0 + eps) <= 1.0 {
+        let d_ln_cd = if obs.cd * up <= 1.0 {
             (eval_t99_s(
                 obs.volume_m3,
                 obs.area_m2,
-                obs.cd * (1.0 + eps),
+                obs.cd * up,
                 obs.overpressure_pa,
                 obs.ambient_pressure_pa,
                 obs.temperature_k,
@@ -538,7 +547,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
                 - eval_t99_s(
                     obs.volume_m3,
                     obs.area_m2,
-                    obs.cd * (1.0 - eps),
+                    obs.cd * dn,
                     obs.overpressure_pa,
                     obs.ambient_pressure_pa,
                     obs.temperature_k,
@@ -550,7 +559,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
                 - eval_t99_s(
                     obs.volume_m3,
                     obs.area_m2,
-                    obs.cd * (1.0 - eps),
+                    obs.cd * dn,
                     obs.overpressure_pa,
                     obs.ambient_pressure_pa,
                     obs.temperature_k,
@@ -562,7 +571,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
             obs.volume_m3,
             obs.area_m2,
             obs.cd,
-            obs.overpressure_pa * (1.0 + eps),
+            obs.overpressure_pa * up,
             obs.ambient_pressure_pa,
             obs.temperature_k,
         )?
@@ -571,7 +580,7 @@ pub fn analyze_four_clock(req: &IdentifiabilityRequest) -> Result<Identifiabilit
                 obs.volume_m3,
                 obs.area_m2,
                 obs.cd,
-                obs.overpressure_pa * (1.0 - eps),
+                obs.overpressure_pa * dn,
                 obs.ambient_pressure_pa,
                 obs.temperature_k,
             )?

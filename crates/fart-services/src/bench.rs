@@ -186,16 +186,26 @@ pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, Str
 pub struct BenchSummary {
     /// Caller run identifier echoed from `BenchRequest`.
     pub run_id: u64,
+    /// Full blowdown equalization time (s), matching `QuickRunReport::accurate_elapsed_s`.
+    pub elapsed_s: f64,
     /// 99% excess-mass blowdown duration (s).
     pub t99_s: f64,
+    /// Uncoupled first-mass spring scale (Hz), matching `QuickRunReport::oscillator.fundamental_flutter_hz`.
+    pub fundamental_flutter_hz: f64,
     /// Lower damped coupled-valve modal frequency (Hz).
     pub lower_damped_hz: f64,
+    /// 4x oversampled BS.1770-5 intersample true peak (dBFS).
+    pub intersample_true_peak_dbfs: f64,
     /// 64-character SHA-256 digest of the canonical capture report.
     pub record_sha256: String,
-    /// Gauge overpressure (Pa).
-    pub overpressure_pa: f64,
+    /// Chamber volume (mL).
+    pub volume_ml: f64,
     /// Opening area (mm²).
     pub area_mm2: f64,
+    /// Discharge coefficient.
+    pub cd: f64,
+    /// Gauge overpressure (Pa).
+    pub overpressure_pa: f64,
     /// Normalized discharge sparkline samples in `[0, 1]`.
     pub sparkline_samples: Vec<f64>,
 }
@@ -208,10 +218,15 @@ pub fn summarize_cancellable(
 ) -> Result<BenchSummary, String> {
     let cap = capture_cancellable(req, cancel)?;
     let doc: Value = serde_json::from_str(&cap.report).map_err(|e| e.to_string())?;
+    let elapsed_s = doc["elapsed_s"].as_f64().ok_or("missing elapsed_s")?;
     let t99_s = doc["t99_s"].as_f64().ok_or("missing t99_s")?;
     let lower_damped_hz = doc["coupled_modes"]["lower_damped_hz"]
         .as_f64()
         .unwrap_or(0.0);
+    let intersample_true_peak_dbfs = doc["intersample_true_peak_dbfs"].as_f64().unwrap_or(-144.0);
+    let ref_m = SourceMorphology::reference_pfft();
+    let fundamental_flutter_hz =
+        (ref_m.stiffness_k1_n_m / ref_m.valve_mass_kg).sqrt() / std::f64::consts::TAU;
     let record_sha256 = doc["record_sha256"]
         .as_str()
         .ok_or("missing record_sha256")?
@@ -234,11 +249,16 @@ pub fn summarize_cancellable(
     };
     Ok(BenchSummary {
         run_id: req.run_id,
+        elapsed_s,
         t99_s,
+        fundamental_flutter_hz,
         lower_damped_hz,
+        intersample_true_peak_dbfs,
         record_sha256,
-        overpressure_pa: req.overpressure_pa,
+        volume_ml: req.volume_ml,
         area_mm2: req.area_mm2,
+        cd: req.cd,
+        overpressure_pa: req.overpressure_pa,
         sparkline_samples,
     })
 }
@@ -370,11 +390,19 @@ pub fn bellows_report(req: &BellowsRequest) -> Result<String, String> {
         _ => return Err("trajectory must be 'rigid', 'linear', or 'cosine'".to_owned()),
     };
     let rest_area = Area::new(req.area_mm2 * 1e-6).map_err(|e| e.reason().to_owned())?;
+    if !req.compliance_mm2_per_kpa.is_finite() || !req.max_area_mm2.is_finite() {
+        return Err("compliance_mm2_per_kpa and max_area_mm2 must be finite".to_owned());
+    }
     let area_law = if req.compliance_mm2_per_kpa > 0.0 {
+        if !req.max_area_mm2.is_finite() || req.max_area_mm2 <= req.area_mm2 {
+            return Err(
+                "compliant outlet (--compliance > 0) requires --max-area strictly greater than area_mm2"
+                    .to_owned(),
+            );
+        }
         let comp = AreaCompliance::new(req.compliance_mm2_per_kpa * 1e-9)
             .map_err(|e| e.reason().to_owned())?;
-        let max_a = Area::new(req.max_area_mm2.max(req.area_mm2) * 1e-6)
-            .map_err(|e| e.reason().to_owned())?;
+        let max_a = Area::new(req.max_area_mm2 * 1e-6).map_err(|e| e.reason().to_owned())?;
         AreaLaw::linear_compliance(rest_area, comp, max_a).map_err(|e| e.reason().to_owned())?
     } else if req.compliance_mm2_per_kpa == 0.0 {
         AreaLaw::prescribed(rest_area)
@@ -447,11 +475,12 @@ fn spectrum_to_json(source_label: &str, wav_sha256: &str, a: &SpectrumAnalysis) 
     let peaks: Vec<Value> = a
         .top_peaks
         .iter()
-        .map(|&(freq, psd, db)| {
+        .map(|&(freq, psd, db_rel)| {
             json!({
                 "frequency_hz": freq,
                 "psd_per_hz": psd,
-                "level_dbfs_per_hz": db
+                "db_re_peak": db_rel,
+                "level_dbfs_per_hz": 10.0 * psd.max(1e-30).log10()
             })
         })
         .collect();
@@ -516,37 +545,53 @@ pub fn fit_four_clock_json(raw_json: &str) -> Result<String, String> {
     if raw_json.len() > 64 * 1024 {
         return Err("fit input exceeds 64 KiB limit".to_owned());
     }
-    let val: Value =
-        serde_json::from_str(raw_json).map_err(|e| format!("invalid JSON fit payload: {e}"))?;
-    let obs_arr = val
+    let val = crate::json::document(raw_json.as_bytes(), crate::json::Limits::COMMAND)
+        .map_err(|d| format!("invalid JSON fit payload: {}", d.reason_code))?;
+    let Some(root_obj) = val.as_object() else {
+        return Err("fit payload must be a JSON object".to_owned());
+    };
+    for k in root_obj.keys() {
+        if !matches!(
+            k.as_str(),
+            "observations" | "covariance_log_t" | "rel_input_sigma" | "contrast_vector"
+        ) {
+            return Err("unknown field in fit payload".to_owned());
+        }
+    }
+    let obs_arr = root_obj
         .get("observations")
         .and_then(Value::as_array)
         .ok_or("missing 'observations' array")?;
     let mut observations = Vec::with_capacity(obs_arr.len());
     for (idx, item) in obs_arr.iter().enumerate() {
+        let obj = item
+            .as_object()
+            .ok_or_else(|| format!("observations[{idx}] must be an object"))?;
         let req_f = |k: &str| -> Result<f64, String> {
-            item.get(k)
+            obj.get(k)
                 .and_then(Value::as_f64)
                 .ok_or_else(|| format!("observations[{idx}].{k} missing or non-numeric"))
+        };
+        let opt_f = |k: &str, default: f64| -> Result<f64, String> {
+            match obj.get(k) {
+                None => Ok(default),
+                Some(v) => v
+                    .as_f64()
+                    .ok_or_else(|| format!("observations[{idx}].{k} must be numeric")),
+            }
         };
         observations.push(FourClockObservation {
             volume_m3: req_f("volume_ml")? * 1e-6,
             area_m2: req_f("area_mm2")? * 1e-6,
             cd: req_f("cd")?,
             overpressure_pa: req_f("overpressure_pa")?,
-            ambient_pressure_pa: item
-                .get("ambient_pa")
-                .and_then(Value::as_f64)
-                .unwrap_or(101_325.0),
-            temperature_k: item
-                .get("temperature_k")
-                .and_then(Value::as_f64)
-                .unwrap_or(293.15),
+            ambient_pressure_pa: opt_f("ambient_pa", 101_325.0)?,
+            temperature_k: opt_f("temperature_k", 293.15)?,
             observed_t99_s: req_f("observed_t99_s")?,
             sigma_t99_s: req_f("sigma_t99_s")?,
         });
     }
-    let covariance_log_t = if let Some(cov_val) = val.get("covariance_log_t") {
+    let covariance_log_t = if let Some(cov_val) = root_obj.get("covariance_log_t") {
         let rows = cov_val
             .as_array()
             .ok_or("covariance_log_t must be a 2D array")?;
@@ -569,7 +614,10 @@ pub fn fit_four_clock_json(raw_json: &str) -> Result<String, String> {
         None
     };
     let mut rel_input_sigma = [0.0_f64; 4];
-    if let Some(arr) = val.get("rel_input_sigma").and_then(Value::as_array) {
+    if let Some(rel_val) = root_obj.get("rel_input_sigma") {
+        let arr = rel_val
+            .as_array()
+            .ok_or("rel_input_sigma must be a 4-element array [V, A, Cd, dp]")?;
         if arr.len() != 4 {
             return Err("rel_input_sigma must have exactly 4 entries [V, A, Cd, dp]".to_owned());
         }
@@ -579,7 +627,8 @@ pub fn fit_four_clock_json(raw_json: &str) -> Result<String, String> {
                 .ok_or("rel_input_sigma entries must be numeric")?;
         }
     }
-    let contrast_vector = if let Some(arr) = val.get("contrast_vector").and_then(Value::as_array) {
+    let contrast_vector = if let Some(c_val) = root_obj.get("contrast_vector") {
+        let arr = c_val.as_array().ok_or("contrast_vector must be an array")?;
         let mut h = Vec::with_capacity(arr.len());
         for v in arr {
             h.push(
@@ -598,11 +647,18 @@ pub fn fit_four_clock_json(raw_json: &str) -> Result<String, String> {
         rel_input_sigma,
         contrast_vector,
     })?;
+    let finite_or_inf = |x: f64| {
+        if x.is_finite() {
+            json!(x)
+        } else {
+            json!("infinite")
+        }
+    };
     let basis_json = |b: &fart_core::identifiability::BasisIdentifiability| {
         json!({
             "parameter_names": b.parameter_names,
             "singular_values": b.singular_values,
-            "condition_number": if b.condition_number.is_finite() { json!(b.condition_number) } else { json!("infinite") },
+            "condition_number": finite_or_inf(b.condition_number),
             "numerical_rank": b.numerical_rank,
             "null_space_vectors": b.null_space_vectors
         })
@@ -613,16 +669,16 @@ pub fn fit_four_clock_json(raw_json: &str) -> Result<String, String> {
         "observation_count": rep.observation_count,
         "modeled_t99_s": rep.modeled_t99_s,
         "log_time_residuals": rep.log_time_residuals,
-        "whitened_chi2": rep.whitened_chi2,
+        "whitened_chi2": finite_or_inf(rep.whitened_chi2),
         "full_log_jacobian": rep.full_log_jacobian,
         "full_basis": basis_json(&rep.full_basis),
         "reduced_basis": basis_json(&rep.reduced_basis),
         "flat_conductance_manifold_detected": rep.flat_conductance_manifold_detected,
         "gum_propagated_t99_sigma_s": rep.gum_propagated_t99_sigma_s,
-        "fitted_conductance_multiplier": rep.fitted_conductance_multiplier,
-        "fitted_conductance_rel_sigma": if rep.fitted_conductance_rel_sigma.is_finite() { json!(rep.fitted_conductance_rel_sigma) } else { json!("infinite") },
-        "post_fit_chi2": rep.post_fit_chi2,
-        "contrast_delta_chi2": rep.contrast_delta_chi2,
+        "fitted_conductance_multiplier": finite_or_inf(rep.fitted_conductance_multiplier),
+        "fitted_conductance_rel_sigma": finite_or_inf(rep.fitted_conductance_rel_sigma),
+        "post_fit_chi2": finite_or_inf(rep.post_fit_chi2),
+        "contrast_delta_chi2": rep.contrast_delta_chi2.map(finite_or_inf),
         "scope_note": rep.scope_note
     });
     doc["record_sha256"] = json!(sha256_hex(doc.to_string().as_bytes()));

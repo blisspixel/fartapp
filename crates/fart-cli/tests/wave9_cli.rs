@@ -229,19 +229,21 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     let data = b"local release smoke test";
     let write = |version: u64, expiry: u64| {
         let targets = serde_json::json!({
+            "expires_tick": expiry,
             "sha256": "440c00f441aa407ce4f16f6af40a133c62881dc02495ee36a1cbed3c0d44a3b3",
             "version": version
         });
         let targets_canon = serde_json_canonicalizer::to_string(&targets).unwrap();
         let targets_sha = fart_services::agent_play::sha256_hex(targets_canon.as_bytes());
         let snapshot = serde_json::json!({
+            "expires_tick": expiry,
             "targets_sha256": targets_sha,
             "version": version
         });
         let snapshot_canon = serde_json_canonicalizer::to_string(&snapshot).unwrap();
         let snapshot_sha = fart_services::agent_play::sha256_hex(snapshot_canon.as_bytes());
         let document = serde_json::json!({
-            "root": {"version": 1},
+            "root": {"version": 1, "expires_tick": expiry},
             "timestamp": {"version": version, "expires_tick": expiry, "snapshot_sha256": snapshot_sha},
             "snapshot": snapshot,
             "targets": targets
@@ -272,7 +274,7 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     // Missing metadata file produces open error (not inline JSON fallback).
     let (cm, _, em) = run_cli(&["update", "verify", "--meta", "nonexistent_tuf_meta.json"]);
     assert_ne!(cm, 0);
-    assert!(em.contains("cannot open update file"));
+    assert!(em.contains("cannot open regular update file"));
     std::fs::write(&archive, b"changed").unwrap();
     assert_ne!(verify(), 0);
     std::fs::remove_dir_all(root).unwrap();

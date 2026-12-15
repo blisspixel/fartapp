@@ -142,7 +142,7 @@ pub fn solve_with_uncertainty(
                 "t99_uncertainty_s": dt,
                 "min_value": t_lo,
                 "max_value": t_hi,
-                "clipped_low": false,
+                "clipped_low": target - dt < 1e-12,
                 "clipped_high": false
             });
         } else {
@@ -153,15 +153,19 @@ pub fn solve_with_uncertainty(
                 clock(trial)
             };
             let (ta, tb) = (time(lo), time(hi));
-            let (tmin, tmax) = (ta.min(tb), ta.max(tb));
             let v1 = invert_coordinate(x, index, t_lo);
             let v2 = invert_coordinate(x, index, t_hi);
+            let (clipped_low, clipped_high) = if ta < tb {
+                (t_lo < ta, t_hi > tb)
+            } else {
+                (t_hi > ta, t_lo < tb)
+            };
             out["uncertainty_band"] = json!({
                 "t99_uncertainty_s": dt,
                 "min_value": v1.min(v2),
                 "max_value": v1.max(v2),
-                "clipped_low": (v1.min(v2) - lo).abs() <= 1e-12 && (t_lo < tmin || t_hi > tmax),
-                "clipped_high": (v1.max(v2) - hi).abs() <= 1e-12 && (t_lo < tmin || t_hi > tmax)
+                "clipped_low": clipped_low,
+                "clipped_high": clipped_high
             });
         }
     }

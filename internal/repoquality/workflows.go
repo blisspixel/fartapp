@@ -2,6 +2,7 @@ package repoquality
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,52 +11,88 @@ import (
 )
 
 var (
-	workflowUsesLine = regexp.MustCompile(`(?m)^\s*(?:-\s*)?uses:\s*([^\s#]+)`)
-	commitSHAPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	// Matches block/flow/quoted/anchored YAML `uses:` action declarations while
+	// ignoring YAML comments.
+	workflowUsesRef    = regexp.MustCompile(`(?:^\s*(?:-\s*)?|[{\[,]\s*)(?:&[^\s]+\s+)?(?:"uses"|'uses'|uses)\s*:\s*(?:&[^\s]+\s+)?([^\s#}\],]+)`)
+	commitSHAPattern   = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	dockerDigestSuffix = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 )
 
-// CheckWorkflows verifies that every external GitHub Action referenced under
-// .github/workflows/*.yml|*.yaml is pinned to a full 40-character hex commit SHA.
-func CheckWorkflows(root string) (CheckResult, error) {
-	dir := filepath.Join(root, ".github", "workflows")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return CheckResult{Report: "workflow action pins verified: 0 files\n"}, nil
+func stripYAMLInlineComment(line string) string {
+	for i := 0; i < len(line); i++ {
+		if line[i] == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+			return line[:i]
 		}
-		return CheckResult{}, err
 	}
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() {
+	return line
+}
+
+// CheckWorkflows verifies that every external GitHub Action and Docker action
+// referenced under .github/workflows/ and .github/actions/ is pinned to an
+// immutable 40-hex commit SHA or sha256 digest.
+func CheckWorkflows(root string) (CheckResult, error) {
+	var files []string
+	for _, sub := range []string{
+		filepath.Join(root, ".github", "workflows"),
+		filepath.Join(root, ".github", "actions"),
+	} {
+		if _, err := os.Stat(sub); os.IsNotExist(err) {
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(entry.Name()))
-		if ext == ".yml" || ext == ".yaml" {
-			names = append(names, entry.Name())
+		err := filepath.WalkDir(sub, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			ext := strings.ToLower(filepath.Ext(entry.Name()))
+			if ext == ".yml" || ext == ".yaml" {
+				files = append(files, path)
+			}
+			return nil
+		})
+		if err != nil {
+			return CheckResult{}, err
 		}
 	}
-	sort.Strings(names)
+	sort.Strings(files)
 	var failures []string
 	checkedPins := 0
-	for _, name := range names {
-		full := filepath.Join(dir, name)
+	for _, full := range files {
+		rel, err := containedPath(root, full)
+		if err != nil {
+			failures = append(failures, fmt.Sprintf("workflow file escapes repository: %s", quote(filepath.Base(full))))
+			continue
+		}
 		data, err := readFileLimited(full, maxPolicyFileBytes)
 		if err != nil {
 			return CheckResult{}, err
 		}
-		for _, match := range workflowUsesLine.FindAllStringSubmatch(string(data), -1) {
-			ref := strings.Trim(match[1], `"'`)
-			if strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "docker://") {
+		for _, rawLine := range strings.Split(string(data), "\n") {
+			codeLine := stripYAMLInlineComment(rawLine)
+			if strings.TrimSpace(codeLine) == "" {
 				continue
 			}
-			checkedPins++
-			action, version, ok := strings.Cut(ref, "@")
-			if !ok || !commitSHAPattern.MatchString(version) {
-				failures = append(failures, fmt.Sprintf("unpinned workflow action in %s: %s (expected 40-hex commit SHA for %s)", quote(name), quote(ref), quote(action)))
+			for _, match := range workflowUsesRef.FindAllStringSubmatch(codeLine, -1) {
+				ref := strings.Trim(match[1], `"'`)
+				if strings.HasPrefix(ref, "./") {
+					continue
+				}
+				checkedPins++
+				if strings.HasPrefix(ref, "docker://") {
+					if !dockerDigestSuffix.MatchString(ref) {
+						failures = append(failures, fmt.Sprintf("unpinned docker action in %s: %s (expected @sha256:<64-hex>)", quote(rel), quote(ref)))
+					}
+					continue
+				}
+				action, version, ok := strings.Cut(ref, "@")
+				if !ok || !commitSHAPattern.MatchString(version) {
+					failures = append(failures, fmt.Sprintf("unpinned workflow action in %s: %s (expected 40-hex commit SHA for %s)", quote(rel), quote(ref), quote(action)))
+				}
 			}
 		}
 	}
-	report := fmt.Sprintf("workflow action pins verified: %d pins in %d files\n", checkedPins, len(names))
+	report := fmt.Sprintf("workflow action pins verified: %d pins in %d files\n", checkedPins, len(files))
 	return CheckResult{Report: report, Failures: failures}, nil
 }

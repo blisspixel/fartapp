@@ -53,11 +53,15 @@ fn run_capture(
             return output(help::ARCHIVE.as_bytes(), stdout, stderr);
         } else if a == "--output" {
             i += 1;
-            let Some(p) = args.get(i).map(OsString::as_os_str) else {
+            let Some(p) = args
+                .get(i)
+                .map(OsString::as_os_str)
+                .filter(|p| crate::is_valid_output_path(p))
+            else {
                 return diagnostic(stderr, "--output requires a file path\n");
             };
-            if p.to_str().is_some_and(|s| s.starts_with('-')) {
-                return diagnostic(stderr, "--output requires a file path\n");
+            if dest.is_some() {
+                return diagnostic(stderr, "duplicate --output option\n");
             }
             dest = Some(p);
         } else if a == "--policy" {

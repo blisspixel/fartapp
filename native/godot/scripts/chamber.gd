@@ -112,13 +112,18 @@ func _draw() -> void:
 			edge.append(origin + Vector2(-18.0 + 8.0 * float(layer) + 5.0 * cos(a), (r0 + 8.0 - float(layer) * 3.0) * sin(a)))
 		draw_polyline(edge, Color(trace_color, 0.38 + 0.22 * float(layer)), 1.6, true)
 
-	# Scale bar (exact D multiples) and reduced regime telemetry strip.
-	var bar_d := 4.0
-	var bar_px := clampf(bar_d * px_per_d, 36.0, 140.0)
+	# Scale bar (exact D multiples matching drawn pixel length) and regime telemetry strip.
+	var bar_d := 2.0
+	for cand in [1.0, 2.0, 4.0, 8.0]:
+		var px: float = cand * px_per_d
+		if px >= 36.0 and px <= 145.0:
+			bar_d = cand
+	var bar_px := clampf(bar_d * px_per_d, 28.0, 145.0)
+	var shown_d := bar_px / maxf(px_per_d, 1e-6)
 	var bar_y := size.y - 16.0
 	draw_line(Vector2(origin.x, bar_y), Vector2(origin.x + bar_px, bar_y), highlight, 2.0)
 	draw_line(Vector2(origin.x, bar_y - 4.0), Vector2(origin.x, bar_y + 4.0), highlight, 1.5)
 	draw_line(Vector2(origin.x + bar_px, bar_y - 4.0), Vector2(origin.x + bar_px, bar_y + 4.0), highlight, 1.5)
-	draw_string(font, Vector2(origin.x + bar_px + 8.0, bar_y + 4.0), "4 D  (%.2f mm)   ·   Re %.0f   ·   Ma %.2f   ·   L/D %.1f   ·   ring %.0f%%" % [
-		4.0 * exit_diameter_mm, reynolds_d, initial_mach, stroke_ratio_l_d, ring_fraction * 100.0
+	draw_string(font, Vector2(origin.x + bar_px + 8.0, bar_y + 4.0), "%.1f D (%.2f mm) · Re %.0f · Ma %.2f · L/D %.1f · ring %.0f%%" % [
+		shown_d, shown_d * exit_diameter_mm, reynolds_d, initial_mach, stroke_ratio_l_d, ring_fraction * 100.0
 	], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted_color)

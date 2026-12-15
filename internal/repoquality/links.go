@@ -14,7 +14,7 @@ import (
 var (
 	markdownLink   = regexp.MustCompile(`!?\[[^\]]*\]\((<[^>]+>|[^)\s]+)`)
 	atxHeading     = regexp.MustCompile(`^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
-	inlineCodeSpan = regexp.MustCompile("`[^`]*`")
+	inlineCodeSpan = regexp.MustCompile("``[^`]*``|`[^`]*`")
 	inlineLinkText = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
 )
 
@@ -33,7 +33,8 @@ func stripCodeFences(content string) string {
 				for count < len(trimmed) && trimmed[count] == ch {
 					count++
 				}
-				if count >= 3 {
+				// Per CommonMark 4.5, backtick fence info strings cannot contain backticks.
+				if count >= 3 && (ch == '~' || !strings.ContainsRune(trimmed[count:], '`')) {
 					fenceChar = ch
 					fenceLen = count
 					continue

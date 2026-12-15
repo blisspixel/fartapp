@@ -104,7 +104,7 @@ pub fn measure_peaks_4x_linear(samples: &[f64]) -> (f64, f64) {
     }
 
     let n = samples.len() as isize;
-    let mut max_4x = discrete;
+    let mut max_ratio = 1.0_f64;
     for i in 0..n {
         for coeffs in &phases {
             let mut acc = 0.0_f64;
@@ -113,13 +113,14 @@ pub fn measure_peaks_4x_linear(samples: &[f64]) -> (f64, f64) {
                 if idx >= 0 && idx < n {
                     let s = samples[idx as usize];
                     if s.is_finite() {
-                        acc += s * c;
+                        acc += (s / discrete) * c;
                     }
                 }
             }
-            max_4x = max_4x.max(acc.abs());
+            max_ratio = max_ratio.max(acc.abs());
         }
     }
+    let max_4x = (max_ratio * discrete).min(f64::MAX);
     (discrete, max_4x)
 }
 
@@ -501,6 +502,9 @@ pub fn decode_wav_pcm16(bytes: &[u8]) -> Result<(u32, Vec<f64>), String> {
     }
     let sr = sample_rate.ok_or("missing WAV fmt chunk")?;
     let data = pcm_data.ok_or("missing WAV data chunk")?;
+    if data.len() > 262_144 * 2 {
+        return Err("WAV sample count exceeds 262144 limit".to_owned());
+    }
     let samples: Vec<f64> = data
         .as_chunks::<2>()
         .0

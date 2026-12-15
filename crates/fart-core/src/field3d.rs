@@ -189,10 +189,14 @@ impl Grid3D {
                 && self.dx > 0.0
                 && self.gamma.is_finite()
                 && self.gamma > 1.0)
-            || !self
-                .cells
-                .iter()
-                .all(|c| c.rho.is_finite() && c.rho > 0.0 && c.energy.is_finite())
+            || !self.cells.iter().all(|c| {
+                c.rho.is_finite()
+                    && c.rho > 0.0
+                    && c.mx.is_finite()
+                    && c.my.is_finite()
+                    && c.mz.is_finite()
+                    && c.energy.is_finite()
+            })
         {
             return;
         }

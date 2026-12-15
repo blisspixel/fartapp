@@ -21,17 +21,17 @@ var frame := 0
 var graph := PackedVector2Array()
 var graph2 := PackedVector2Array()
 
-func setup(s) -> void:
+func setup(s) -> bool:
 	host = s
 	if not FileAccess.file_exists("res://designer.json"):
 		push_error("Missing res://designer.json; rebuild with scripts/prepare_desktop.py")
 		host.get_tree().quit(3)
-		return
+		return false
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://designer.json"))
 	if not (parsed is Dictionary) or not parsed.has("axes") or not parsed.has("runs"):
 		push_error("Corrupt res://designer.json; rebuild with scripts/prepare_desktop.py")
 		host.get_tree().quit(3)
-		return
+		return false
 	atlas = parsed
 	for i in 4:
 		s._btn("form" + str(i), NAMES[i], Rect2(39 + (i % 2) * 130, 156 + floorf(i / 2.0) * 43, 122, 36), preset.bind(i))
@@ -49,6 +49,7 @@ func setup(s) -> void:
 	s._btn("designcopy", "Copy CLI", Rect2(818, 103, 120, 42), copy_run)
 	s._btn("pulse", "Pulse", Rect2(1106, 103, 130, 42), play)
 	preset(0)
+	return true
 
 func preset(idx: int) -> void:
 	who = idx

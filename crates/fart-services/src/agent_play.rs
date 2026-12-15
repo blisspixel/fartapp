@@ -279,10 +279,14 @@ impl GeneralizedPlayService {
                 .as_bytes()
             )[..24]
         );
+        let ttl = ttl_ticks.clamp(1, 1_000_000_000);
+        if self.tick == u64::MAX {
+            return Err("session_clock_exhausted");
+        }
         let handle = PlayHandle {
             token: token.clone(),
             role,
-            expires_at_tick: self.tick.saturating_add(ttl_ticks.max(1)),
+            expires_at_tick: self.tick.saturating_add(ttl).min(u64::MAX - 1),
         };
         self.handles.insert(token, handle.clone());
         Ok(handle)
@@ -405,13 +409,35 @@ impl GeneralizedPlayService {
         new_session_id: &str,
     ) -> Result<Self, &'static str> {
         self.verify_handle(handle_token, true)?;
+        if new_session_id.is_empty()
+            || new_session_id.len() > 128
+            || !new_session_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return Err("invalid_session_id");
+        }
         let cp = self
             .checkpoints
             .get(checkpoint_id)
             .ok_or("unknown_checkpoint")?;
+        let seq = SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut h = Sha256::new();
+        h.update(self.session_salt.to_le_bytes());
+        h.update(seq.to_le_bytes());
+        h.update(nanos.to_le_bytes());
+        h.update(new_session_id.as_bytes());
+        let digest = h.finalize();
+        let salt = u64::from_le_bytes([
+            digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+        ]);
         Ok(Self {
             session_id: new_session_id.to_owned(),
-            session_salt: SESSION_NONCE_COUNTER.fetch_add(1, Ordering::Relaxed),
+            session_salt: salt,
             tick: self.tick,
             revision: cp.revision,
             eval_attempts: self.eval_attempts,
@@ -575,6 +601,26 @@ impl GeneralizedPlayService {
         self.verify_handle(handle_token, false)?;
         self.tasks.get(task_id).copied().ok_or("unknown_task")
     }
+}
+
+/// Return true iff a parsed JSON-RPC 2.0 MCP request invokes an audio-synthesizing
+/// tool (`valve_design` with `include_audio: true`), immune to JSON Unicode escapes.
+pub fn mcp_requests_audio(raw_line: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<Value>(raw_line) else {
+        return false;
+    };
+    val.get("method").and_then(Value::as_str) == Some("tools/call")
+        && val
+            .get("params")
+            .and_then(|p| p.get("name"))
+            .and_then(Value::as_str)
+            == Some("valve_design")
+        && val
+            .get("params")
+            .and_then(|p| p.get("arguments"))
+            .and_then(|a| a.get("include_audio"))
+            .and_then(Value::as_bool)
+            == Some(true)
 }
 
 /// Handle a single MCP `2026-07-28` JSON-RPC 2.0 request over stdio cleanly

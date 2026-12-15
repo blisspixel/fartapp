@@ -599,13 +599,12 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
         return Err("expired TUF timestamp metadata".to_owned());
     }
     for role in ["root", "snapshot", "targets"] {
-        if let Some(exp_val) = doc[role].get("expires_tick") {
-            let role_exp = exp_val
-                .as_u64()
-                .ok_or_else(|| format!("invalid {role}.expires_tick"))?;
-            if current_tick >= role_exp {
-                return Err(format!("expired TUF {role} metadata"));
-            }
+        let role_exp = doc[role]
+            .get("expires_tick")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("missing or invalid {role}.expires_tick"))?;
+        if current_tick >= role_exp {
+            return Err(format!("expired TUF {role} metadata"));
         }
     }
     let is_lower_sha256 = |s: &str| {

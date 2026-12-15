@@ -189,7 +189,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 6);
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")
@@ -202,6 +202,10 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
             r#"{"law_context":"earth.continuum.si@v0alpha1"}"#,
         ),
         ("challenge_list", "{}"),
+        (
+            "bench_worksheet",
+            r#"{"worksheet":{"schema":"fart.worksheet/v1","title":"mcp-smoke","cells":[{"id":"b","kind":"bellows","volume_ml":100.0,"overpressure_pa":930,"area_mm2":1.0,"cd":0.62,"steps":200}]}}"#,
+        ),
     ] {
         let req = format!(
             r#"{{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{{"name":"{tool}","arguments":{args_json}}}}}"#

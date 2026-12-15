@@ -203,4 +203,90 @@ fn bellows_compliant_outlet_refinement_and_conservation_close() {
     };
     let exp = simulate_bellows(&exp_cfg).expect("expansion");
     assert!(exp.boundary_work_j > 0.0);
+    // Genuine sub-ambient expansion must NOT falsely report equalized = true.
+    assert!(!exp.equalized);
+}
+
+#[test]
+fn round2_numerical_edge_case_regressions_hold() {
+    use fart_core::identifiability::{
+        FourClockObservation, IdentifiabilityRequest, analyze_four_clock,
+    };
+
+    // 1. Huge finite samples (> 1.27e308) must not overflow 4x FIR or zero out the buffer.
+    let mut huge = [1.5e308, 1.5e308, -1.5e308, -1.5e308].repeat(16);
+    let rec = apply_itu_t_h872_limiter(&mut huge, AudioRenderMode::PhysicalAcoustics, 48_000);
+    assert!(rec.compliant);
+    assert!(rec.limiter_engaged);
+    assert!(huge.iter().any(|&s| s.abs() > 1e-3));
+    assert!(rec.intersample_true_peak_dbfs.is_finite());
+
+    // 2. Uncoupled (kc == 0) two-mass modes with k1 > k2 assign c2 to lower mode and c1 to upper.
+    let m = 1e-4_f64;
+    let k1 = 200.0;
+    let k2 = 50.0;
+    let zeta = 0.1;
+    let c1 = 2.0 * zeta * (k1 * m).sqrt();
+    let c2 = 2.0 * zeta * (k2 * m).sqrt();
+    let modes = compute_coupled_modes(m, k1, k2, 0.0, c1, c2);
+    assert!((modes.lower_modal_damping_ratio - zeta).abs() < 1e-12);
+    assert!((modes.upper_modal_damping_ratio - zeta).abs() < 1e-12);
+
+    // 3. LinearSqueeze adiabatic first-law residual closes tightly (< 1e-8) with left-hand k4 limit.
+    let lin_cfg = BellowsConfig {
+        initial_volume_m3: 2.0e-4,
+        initial_overpressure_pa: 930.0,
+        ambient_pressure_pa: 101_325.0,
+        initial_temperature_k: 293.15,
+        gas_constant_j_per_kg_k: 287.05,
+        heat_cv_j_per_kg_k: 717.625,
+        closure: Closure::RigidAdiabatic,
+        area_law: AreaLaw::prescribed(Area::new(1.0e-6).unwrap()),
+        discharge_coefficient: DischargeCoefficient::new(0.8).unwrap(),
+        trajectory: VolumeTrajectory::LinearSqueeze {
+            final_volume_m3: 1.2e-4,
+            squeeze_duration_s: 0.05,
+        },
+        max_duration_s: 0.5,
+        steps: 2000,
+    };
+    let lin = simulate_bellows(&lin_cfg).expect("linear adiabatic");
+    assert!(
+        lin.energy_residual_j.abs() < 1e-8,
+        "LinearSqueeze residual too high: {}",
+        lin.energy_residual_j
+    );
+    assert!(lin.mass_residual_kg.abs() < 1e-16);
+
+    // 4. Four-clock identifiability mixing Cd = 1.0 and Cd = 0.8 still detects flat A*Cd manifold.
+    let obs = vec![
+        FourClockObservation {
+            volume_m3: 1.0e-4,
+            area_m2: 1.0e-6,
+            cd: 1.0,
+            overpressure_pa: 930.0,
+            ambient_pressure_pa: 101_325.0,
+            temperature_k: 293.15,
+            observed_t99_s: 0.042,
+            sigma_t99_s: 0.0005,
+        },
+        FourClockObservation {
+            volume_m3: 1.5e-4,
+            area_m2: 1.0e-6,
+            cd: 0.8,
+            overpressure_pa: 2000.0,
+            ambient_pressure_pa: 101_325.0,
+            temperature_k: 293.15,
+            observed_t99_s: 0.055,
+            sigma_t99_s: 0.0005,
+        },
+    ];
+    let rep = analyze_four_clock(&IdentifiabilityRequest {
+        observations: obs,
+        covariance_log_t: None,
+        rel_input_sigma: [0.01, 0.01, 0.01, 0.01],
+        contrast_vector: None,
+    })
+    .expect("mixed Cd=1.0 identifiability");
+    assert!(rep.flat_conductance_manifold_detected);
 }

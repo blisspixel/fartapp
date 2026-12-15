@@ -1,7 +1,14 @@
-//! Interactive comparison of retained quick runs. No terminal mode changes.
+//! Interactive comparison of retained quick runs and live off-grid bench settings.
+//! No terminal mode changes.
 use crate::render_sparkline;
 use fart_services::quick::{AcousticPreset, QuickRunReport, QuickRunRequest, run_quick};
 use std::io::{self, BufRead, Read, Write};
+
+#[derive(Clone, Copy)]
+enum BaselineKind {
+    Preset(u8),
+    Custom(u64),
+}
 
 /// Run an Enter-driven bench. The same byte stream also drives scripted sessions.
 /// Terminal controls are emitted only for an interactive color display.
@@ -15,9 +22,9 @@ pub fn session(
     let mut input = io::BufReader::new(input);
     let mut records: Vec<Option<QuickRunReport>> = (0..5).map(|_| None).collect();
     let mut level = 3u8;
-    let mut custom: Option<([f64; 4], fart_services::bench::BenchSummary)> = None;
+    let mut custom: Option<fart_services::bench::BenchSummary> = None;
     let mut custom_run_id = 0u64;
-    let mut baseline = None;
+    let mut baseline: Option<(BaselineKind, f64, f64)> = None;
     let mut details = false;
     let mut notice = "";
     let mut turns = 0usize;
@@ -46,15 +53,20 @@ pub fn session(
         if color && !reader {
             write!(out, "\x1b[2J\x1b[H")?;
         }
+        // Keep presets 1..5 and live `set` runs strictly apples-to-apples:
+        // both display full equalization `elapsed_s` (ms) and first-spring scale `Hz`.
         let (ms, hz, overpressure_pa, area_mm2, digest_prefix, replay_cmd, spark_ref) =
-            if let Some((vals, ref summary)) = custom {
+            if let Some(ref summary) = custom {
                 (
-                    summary.t99_s * 1000.0,
-                    summary.lower_damped_hz,
+                    summary.elapsed_s * 1000.0,
+                    summary.fundamental_flutter_hz,
                     summary.overpressure_pa,
                     summary.area_mm2,
                     summary.record_sha256.chars().take(16).collect::<String>(),
-                    format!("fart bench {} {} {} {}", vals[0], vals[1], vals[2], vals[3]),
+                    format!(
+                        "fart bench {} {} {} {}",
+                        summary.volume_ml, summary.area_mm2, summary.cd, summary.overpressure_pa
+                    ),
                     summary.sparkline_samples.as_slice(),
                 )
             } else {
@@ -68,10 +80,11 @@ pub fn session(
                     record.flow_sparkline_samples.as_slice(),
                 )
             };
-        if custom.is_some() {
+        if let Some(ref summary) = custom {
             writeln!(
                 out,
-                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{custom_run_id}"
+                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{}",
+                summary.run_id
             )?;
         } else {
             writeln!(
@@ -102,17 +115,38 @@ pub fn session(
             out,
             "Overpressure  {overpressure_pa:9.0} Pa    Opening       {area_mm2:7.2} mm2"
         )?;
-        if let Some((id, duration, frequency)) = baseline {
+        if let Some((kind, duration, frequency)) = baseline {
+            let label = match kind {
+                BaselineKind::Preset(id) => format!("vs run 0{id}"),
+                BaselineKind::Custom(id) => format!("vs custom #{id}"),
+            };
             writeln!(
                 out,
-                "vs run 0{id}     {:+9.3} ms                  {:+7.2} Hz",
+                "{label:<13} {:+9.3} ms                  {:+7.2} Hz",
                 ms - duration,
                 hz - frequency
             )?;
         }
         writeln!(out, "Model only    {digest_prefix}    {replay_cmd}")?;
         if details {
-            writeln!(out, "{}", record.to_text())?;
+            if let Some(ref summary) = custom {
+                writeln!(
+                    out,
+                    "Custom bench #{}: V={:.2} mL, A={:.3} mm2, Cd={:.3}, gauge={:.1} Pa\n  t99={:.3} ms, elapsed={:.3} ms, lower_damped={:.2} Hz, 4x_TP={:.1} dBFS\n  Record SHA-256: {}",
+                    summary.run_id,
+                    summary.volume_ml,
+                    summary.area_mm2,
+                    summary.cd,
+                    summary.overpressure_pa,
+                    summary.t99_s * 1000.0,
+                    summary.elapsed_s * 1000.0,
+                    summary.lower_damped_hz,
+                    summary.intersample_true_peak_dbfs,
+                    summary.record_sha256
+                )?;
+            } else {
+                writeln!(out, "{}", record.to_text())?;
+            }
         }
         writeln!(
             out,
@@ -149,9 +183,9 @@ pub fn session(
                     c.parse::<f64>(),
                     p.parse::<f64>(),
                 ) {
-                    custom_run_id += 1;
+                    let next_id = custom_run_id + 1;
                     let req = fart_services::bench::BenchRequest {
-                        run_id: custom_run_id,
+                        run_id: next_id,
                         volume_ml: vf,
                         area_mm2: af,
                         cd: cf,
@@ -159,7 +193,8 @@ pub fn session(
                     };
                     match fart_services::bench::summarize_cancellable(&req, None) {
                         Ok(summary) => {
-                            custom = Some(([vf, af, cf, pf], summary));
+                            custom_run_id = next_id;
+                            custom = Some(summary);
                             notice = "Solved live custom bench point. ";
                         }
                         Err(_) => {
@@ -171,7 +206,11 @@ pub fn session(
                 }
             }
             ["p"] | ["pin"] => {
-                baseline = Some((level, ms, hz));
+                let kind = match custom {
+                    Some(ref summary) => BaselineKind::Custom(summary.run_id),
+                    None => BaselineKind::Preset(level),
+                };
+                baseline = Some((kind, ms, hz));
                 notice = "Pinned current run. ";
             }
             ["c"] | ["clear"] => {

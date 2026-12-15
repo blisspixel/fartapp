@@ -317,37 +317,11 @@ const RELEASE_SEQUENCE: u64 = 7;
 const BUILD_EPOCH_FLOOR: u64 = 1_764_547_200;
 
 fn open_bounded_regular_file(path: &OsString, limit: u64) -> Result<std::fs::File, String> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.read(true);
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        // O_NONBLOCK on Darwin prevents blocking indefinitely if path is a FIFO.
-        opts.custom_flags(0x0004);
-    }
-    #[cfg(all(
-        target_os = "linux",
-        any(
-            target_arch = "x86_64",
-            target_arch = "aarch64",
-            target_arch = "x86",
-            target_arch = "arm"
-        )
-    ))]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        // O_NONBLOCK on Linux x86/ARM prevents blocking indefinitely if path is a FIFO.
-        opts.custom_flags(0x0800);
-    }
-    let file = opts
-        .open(path)
-        .map_err(|_| "cannot open update file".to_owned())?;
+    let file = crate::open_regular_nonblock(path.as_os_str())
+        .map_err(|_| "cannot open regular update file".to_owned())?;
     let meta = file
         .metadata()
         .map_err(|_| "cannot inspect update file metadata".to_owned())?;
-    if !meta.is_file() {
-        return Err("expected a regular update file".to_owned());
-    }
     if meta.len() == 0 || meta.len() > limit {
         return Err("empty or oversized update file".to_owned());
     }
@@ -402,12 +376,13 @@ pub(super) fn run_update_cmd(
             // Exact SHA-256 chain for b"fart-release-self-check":
             // targets = {"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}
             // snapshot = {"targets_sha256":sha256(targets),"version":1}
-            let targets_canon = r#"{"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}"#;
+            let targets_canon = r#"{"expires_tick":100,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}"#;
             let targets_sha = fart_services::agent_play::sha256_hex(targets_canon.as_bytes());
-            let snapshot_canon = format!(r#"{{"targets_sha256":"{targets_sha}","version":1}}"#);
+            let snapshot_canon =
+                format!(r#"{{"expires_tick":100,"targets_sha256":"{targets_sha}","version":1}}"#);
             let snapshot_sha = fart_services::agent_play::sha256_hex(snapshot_canon.as_bytes());
             let meta = format!(
-                r#"{{"root":{{"version":1}},"timestamp":{{"version":1,"expires_tick":100,"snapshot_sha256":"{snapshot_sha}"}},"snapshot":{snapshot_canon},"targets":{targets_canon}}}"#
+                r#"{{"root":{{"expires_tick":100,"version":1}},"timestamp":{{"expires_tick":100,"snapshot_sha256":"{snapshot_sha}","version":1}},"snapshot":{snapshot_canon},"targets":{targets_canon}}}"#
             );
             let mut meta_arg: Option<&OsString> = None;
             let mut artifact_arg: Option<&OsString> = None;

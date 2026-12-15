@@ -336,11 +336,45 @@ fn options(args: &[OsString], play_run: bool) -> Result<Options<'_>, &'static st
     Ok(result)
 }
 
+pub(crate) fn open_regular_nonblock(source: &OsStr) -> io::Result<File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // O_NONBLOCK on Darwin prevents blocking indefinitely if path is a FIFO.
+        opts.custom_flags(0x0004);
+    }
+    #[cfg(all(
+        target_os = "linux",
+        any(
+            target_arch = "x86_64",
+            target_arch = "aarch64",
+            target_arch = "x86",
+            target_arch = "arm"
+        )
+    ))]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // O_NONBLOCK on Linux x86/ARM prevents blocking indefinitely if path is a FIFO.
+        opts.custom_flags(0x0800);
+    }
+    let file = opts.open(source)?;
+    let meta = file.metadata()?;
+    if !meta.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "path is not a regular file",
+        ));
+    }
+    Ok(file)
+}
+
 fn read_prediction(source: &OsStr, stdin: &mut dyn Read) -> PredictionReport {
     if source == "-" {
         return read_bounded(stdin);
     }
-    match File::open(source) {
+    match open_regular_nonblock(source) {
         Ok(mut file) => read_bounded(&mut file),
         Err(error) => {
             let failure = match error.kind() {
@@ -377,7 +411,7 @@ fn read_bounded_bytes(
     let read_result = if source == "-" {
         stdin.take((limit + 1) as u64).read_to_end(&mut bytes)
     } else {
-        match File::open(source) {
+        match open_regular_nonblock(source) {
             Ok(file) => file.take((limit + 1) as u64).read_to_end(&mut bytes),
             Err(error) => {
                 return Err(match error.kind() {
@@ -641,13 +675,8 @@ fn read_bounded_utf8_source(
             buf
         }
         [path] => {
-            let meta =
-                std::fs::metadata(path).map_err(|e| format!("cannot stat input file: {e}"))?;
-            if !meta.is_file() {
-                return Err("input path must be a regular file".to_owned());
-            }
-            let file =
-                std::fs::File::open(path).map_err(|e| format!("cannot open input file: {e}"))?;
+            let file = open_regular_nonblock(path.as_os_str())
+                .map_err(|e| format!("cannot open regular input file: {e}"))?;
             let mut buf = Vec::new();
             file.take((max_bytes as u64) + 1)
                 .read_to_end(&mut buf)
@@ -741,7 +770,8 @@ fn bench_bellows(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) ->
                 let Some(v) = args
                     .get(i)
                     .and_then(|s| s.to_str())
-                    .and_then(|s| s.parse().ok())
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .filter(|n| (100..=50_000).contains(n))
                 else {
                     return diagnostic(
                         err,
@@ -752,7 +782,8 @@ fn bench_bellows(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) ->
             }
             "--verify" => verify = true,
             other if other.starts_with("--") => {
-                return diagnostic(err, &format!("bench bellows: unknown option '{other}'\n"));
+                let bounded: String = other.chars().take(64).collect();
+                return diagnostic(err, &format!("bench bellows: unknown option {bounded:?}\n"));
             }
             _ => positional.push(tok),
         }
@@ -793,22 +824,20 @@ fn bench_spectrum(args: &[OsString], out: &mut dyn Write, err: &mut dyn Write) -
     if let [flag, path] = args
         && flag == "--wav"
     {
-        let meta = match std::fs::metadata(path) {
-            Ok(m) if m.is_file() => m,
-            Ok(_) => return diagnostic(err, "bench spectrum: --wav path must be a regular file\n"),
-            Err(e) => return diagnostic(err, &format!("bench spectrum: {e}\n")),
-        };
         const MAX_WAV: u64 = 16 * 1024 * 1024;
-        if meta.len() > MAX_WAV {
-            return diagnostic(err, "bench spectrum: WAV file exceeds 16 MiB limit\n");
-        }
-        let file = match std::fs::File::open(path) {
+        let file = match open_regular_nonblock(path.as_os_str()) {
             Ok(f) => f,
             Err(e) => return diagnostic(err, &format!("bench spectrum: {e}\n")),
         };
+        if file.metadata().is_ok_and(|m| m.len() > MAX_WAV) {
+            return diagnostic(err, "bench spectrum: WAV file exceeds 16 MiB limit\n");
+        }
         let mut bytes = Vec::new();
         if let Err(e) = file.take(MAX_WAV + 1).read_to_end(&mut bytes) {
             return diagnostic(err, &format!("bench spectrum: {e}\n"));
+        }
+        if (bytes.len() as u64) > MAX_WAV {
+            return diagnostic(err, "bench spectrum: WAV file exceeds 16 MiB limit\n");
         }
         return match fart_services::bench::spectrum_from_wav(&bytes) {
             Ok(doc) => output(format!("{doc}\n").as_bytes(), out, err),

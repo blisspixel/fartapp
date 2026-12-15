@@ -105,19 +105,21 @@ func TestCheckWorkflowsAndMarkdownAnchors(t *testing.T) {
 	if err != nil || len(res.Failures) != 0 {
 		t.Fatalf("empty workflows = %#v, %v", res, err)
 	}
-	// Pinned, local, and docker uses pass; mutable tag fails.
+	// Pinned, local, and digest-pinned docker uses pass; mutable tags and flow/quoted forms fail.
 	writeFile(t, filepath.Join(root, ".github", "workflows", "ok.yml"), ""+
-		"jobs:\n  a:\n    steps:\n      - uses: ./local/action\n      - uses: docker://alpine:3.20\n"+
+		"jobs:\n  a:\n    steps:\n      - uses: ./local/action\n"+
+		"      - uses: docker://alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"+
 		"      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567\n")
 	res, err = CheckWorkflows(root)
-	if err != nil || len(res.Failures) != 0 || !strings.Contains(res.Report, "1 pins") {
+	if err != nil || len(res.Failures) != 0 || !strings.Contains(res.Report, "2 pins") {
 		t.Fatalf("valid workflow = %#v, %v", res, err)
 	}
 	writeFile(t, filepath.Join(root, ".github", "workflows", "bad.yaml"), ""+
-		"jobs:\n  b:\n    steps:\n      - uses: actions/checkout@v4\n")
+		"jobs:\n  b:\n    steps:\n      - { uses: actions/checkout@v4 }\n"+
+		"      - \"uses\": docker://alpine:latest\n")
 	res, err = CheckWorkflows(root)
-	if err != nil || len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "unpinned workflow action") {
-		t.Fatalf("unpinned workflow = %#v, %v", res, err)
+	if err != nil || len(res.Failures) != 2 {
+		t.Fatalf("expected 2 unpinned workflow failures, got %#v, %v", res, err)
 	}
 
 	// Markdown heading anchor validation (same-file, duplicate suffix, cross-file, code fence ignored).

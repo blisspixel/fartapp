@@ -111,6 +111,11 @@ func paint(s) -> void:
 	s._text(378, 640, "Circle   Current       Square   Pin on this slice       Ramp   %s" % CMAP_NAMES[cmap_index], 13, s.muted)
 	for i in 201:
 		s.draw_line(Vector2(904 + i, 620), Vector2(904 + i, 608), sample_cmap(cmap_index, float(i) / 200.0))
+	var ratio_min := v_min / maxf(a_max, 1e-6)
+	var ratio_max := v_max / maxf(a_min, 1e-6)
+	var t_min := t * (ratio_min / maxf(base_ratio, 1e-6))
+	var t_max := t * (ratio_max / maxf(base_ratio, 1e-6))
 	for i in 5:
-		s._text(894 + 50 * i, 640, "%.1f" % (t * pow(2.0, float(i - 2))), 12, s.muted)
+		var tick_t := t_min * pow(maxf(t_max / maxf(t_min, 1e-9), 1.0), float(i) / 4.0)
+		s._text(894 + 50 * i, 640, "%.1f" % tick_t, 12, s.muted)
 	s._text(1118, 619, "ms", 14, s.muted)

@@ -46,18 +46,19 @@ fn wave9_field_surrogate_depth_views_doctor_config_and_tuf_verify() {
     let mut h = Sha256::new();
     h.update(payload);
     let sha: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    let targets = format!(r#"{{"sha256":"{sha}","version":2}}"#);
+    let targets = format!(r#"{{"expires_tick":100,"sha256":"{sha}","version":2}}"#);
     let targets_sha: String = Sha256::digest(targets.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let snapshot = format!(r#"{{"targets_sha256":"{targets_sha}","version":2}}"#);
+    let snapshot =
+        format!(r#"{{"expires_tick":100,"targets_sha256":"{targets_sha}","version":2}}"#);
     let snapshot_sha: String = Sha256::digest(snapshot.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     let meta = format!(
-        r#"{{"root":{{"version":1}},"timestamp":{{"version":2,"expires_tick":100,"snapshot_sha256":"{snapshot_sha}"}},"snapshot":{snapshot},"targets":{targets}}}"#
+        r#"{{"root":{{"expires_tick":100,"version":1}},"timestamp":{{"expires_tick":100,"snapshot_sha256":"{snapshot_sha}","version":2}},"snapshot":{snapshot},"targets":{targets}}}"#
     );
     let ok = verify_tuf_update_bundle(&meta, payload, 2, 50).expect("tuf ok");
     assert!(ok.contains("\"verified\":true"));

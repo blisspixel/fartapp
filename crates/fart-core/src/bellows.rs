@@ -44,8 +44,15 @@ pub enum VolumeTrajectory {
 }
 
 impl VolumeTrajectory {
-    /// Evaluate `(V(t), dV/dt)` in `(m^3, m^3/s)` at time `t >= 0`.
+    /// Evaluate `(V(t), dV/dt)` in `(m^3, m^3/s)` at time `t >= 0` (right-hand
+    /// derivative at corners; see `evaluate_limit` for left-hand corner limits).
     pub fn evaluate(self, v0_m3: f64, t_s: f64) -> (f64, f64) {
+        self.evaluate_limit(v0_m3, t_s, false)
+    }
+
+    /// Evaluate `(V(t), dV/dt)` with explicit corner limit selection (`left_limit = true`
+    /// selects the active-motion left-hand derivative at `t == squeeze_duration_s`).
+    pub fn evaluate_limit(self, v0_m3: f64, t_s: f64, left_limit: bool) -> (f64, f64) {
         match self {
             Self::Rigid => (v0_m3, 0.0),
             Self::LinearSqueeze {
@@ -54,10 +61,10 @@ impl VolumeTrajectory {
             } => {
                 if t_s <= 0.0 {
                     (v0_m3, (final_volume_m3 - v0_m3) / squeeze_duration_s)
-                } else if t_s >= squeeze_duration_s {
+                } else if t_s > squeeze_duration_s || (!left_limit && t_s >= squeeze_duration_s) {
                     (final_volume_m3, 0.0)
                 } else {
-                    let frac = t_s / squeeze_duration_s;
+                    let frac = (t_s / squeeze_duration_s).clamp(0.0, 1.0);
                     let v = v0_m3 + frac * (final_volume_m3 - v0_m3);
                     let dv_dt = (final_volume_m3 - v0_m3) / squeeze_duration_s;
                     (v, dv_dt)
@@ -299,49 +306,52 @@ pub fn simulate_bellows(cfg: &BellowsConfig) -> Result<BellowsResult, String> {
     let back_p = Pressure::new(pb).map_err(|e| e.reason().to_owned())?;
     let isothermal = matches!(cfg.closure, Closure::RigidIsothermal);
 
-    // Evaluate instantaneous derivatives (dm/dt, dT/dt, dW_bdry/dt, dH_out/dt, dQ_in/dt, dI/dt)
+    // Evaluate instantaneous derivatives (dm/dt, dT/dt, dW_bdry/dt, dH_out/dt, dQ_in/dt, dI/dt, dm_out/dt)
     // plus diagnostics (p, area, q, thrust).
-    let eval_rhs =
-        |t_s: f64, m: f64, temp: f64| -> Result<([f64; 6], f64, f64, f64, f64), String> {
-            let (vol, dv_dt) = cfg.trajectory.evaluate(v0, t_s);
-            if !(m.is_finite() && m > 0.0 && temp.is_finite() && temp > 0.0 && vol > 0.0) {
-                return Err("bellows_state_non_positive".to_owned());
-            }
-            let p = m * r_gas * temp / vol;
-            let (q, area, thrust) = if p > pb {
-                let stag = Stagnation::new(
-                    Pressure::new(p).map_err(|e| e.reason().to_owned())?,
-                    Temperature::new(temp).map_err(|e| e.reason().to_owned())?,
-                    gas_const,
-                    gamma_q,
-                )
-                .map_err(|e| e.reason().to_owned())?;
-                let inp = Request::new(stag, back_p, cfg.area_law, cfg.discharge_coefficient);
-                let flow = evaluate_flow(&inp).map_err(|e| e.reason().to_owned())?;
-                (
-                    flow.mass_flow_kg_per_s,
-                    flow.effective_area_m2,
-                    flow.thrust_n,
-                )
-            } else {
-                (0.0, cfg.area_law.prescribed_area().get(), 0.0)
-            };
-            let dm_dt = -q;
-            let dw_dt = p * dv_dt;
-            let dh_dt = cp * temp * q;
-            let (dt_dt, dq_dt) = if isothermal {
-                (0.0, dw_dt + r_gas * temp * q)
-            } else {
-                (-(dw_dt + r_gas * temp * q) / (m * cv), 0.0)
-            };
-            Ok((
-                [dm_dt, dt_dt, dw_dt, dh_dt, dq_dt, thrust],
-                p,
-                area,
-                q,
-                thrust,
-            ))
+    let eval_rhs = |t_s: f64,
+                    m: f64,
+                    temp: f64,
+                    left_limit: bool|
+     -> Result<([f64; 7], f64, f64, f64, f64), String> {
+        let (vol, dv_dt) = cfg.trajectory.evaluate_limit(v0, t_s, left_limit);
+        if !(m.is_finite() && m > 0.0 && temp.is_finite() && temp > 0.0 && vol > 0.0) {
+            return Err("bellows_state_non_positive".to_owned());
+        }
+        let p = m * r_gas * temp / vol;
+        let (q, area, thrust) = if p > pb {
+            let stag = Stagnation::new(
+                Pressure::new(p).map_err(|e| e.reason().to_owned())?,
+                Temperature::new(temp).map_err(|e| e.reason().to_owned())?,
+                gas_const,
+                gamma_q,
+            )
+            .map_err(|e| e.reason().to_owned())?;
+            let inp = Request::new(stag, back_p, cfg.area_law, cfg.discharge_coefficient);
+            let flow = evaluate_flow(&inp).map_err(|e| e.reason().to_owned())?;
+            (
+                flow.mass_flow_kg_per_s,
+                flow.effective_area_m2,
+                flow.thrust_n,
+            )
+        } else {
+            (0.0, cfg.area_law.prescribed_area().get(), 0.0)
         };
+        let dm_dt = -q;
+        let dw_dt = p * dv_dt;
+        let dh_dt = cp * temp * q;
+        let (dt_dt, dq_dt) = if isothermal {
+            (0.0, dw_dt + r_gas * temp * q)
+        } else {
+            (-(dw_dt + r_gas * temp * q) / (m * cv), 0.0)
+        };
+        Ok((
+            [dm_dt, dt_dt, dw_dt, dh_dt, dq_dt, thrust, q],
+            p,
+            area,
+            q,
+            thrust,
+        ))
+    };
 
     let dt = cfg.max_duration_s / cfg.steps as f64;
     let motion_end = cfg.trajectory.motion_duration_s();
@@ -349,8 +359,8 @@ pub fn simulate_bellows(cfg: &BellowsConfig) -> Result<BellowsResult, String> {
     let sample_stride = (cfg.steps / 128).max(1);
 
     let mut t = 0.0_f64;
-    let mut y = [m0, t0, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64];
-    let (_, p_init, a_init, q_init, f_init) = eval_rhs(0.0, m0, t0)?;
+    let mut y = [m0, t0, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64];
+    let (_, p_init, a_init, q_init, f_init) = eval_rhs(0.0, m0, t0, false)?;
     let mut peak_p = p_init;
     let mut peak_t = t0;
     let mut peak_q = q_init;
@@ -384,38 +394,67 @@ pub fn simulate_bellows(cfg: &BellowsConfig) -> Result<BellowsResult, String> {
                 continue;
             }
             sub_dt = h;
-            let (k1, _, _, _, _) = eval_rhs(t_start, y[0], y[1])?;
+            let pre_corner = motion_end > 0.0 && t_start < motion_end - 1e-15;
+            let (vol_pre, _) = cfg.trajectory.evaluate(v0, t_start);
+            let p_pre = y[0] * r_gas * y[1] / vol_pre;
+            let (k1, _, _, _, _) = eval_rhs(t_start, y[0], y[1], false)?;
             let (k2, _, _, _, _) = eval_rhs(
                 t_start + 0.5 * sub_dt,
                 y[0] + 0.5 * sub_dt * k1[0],
                 y[1] + 0.5 * sub_dt * k1[1],
+                pre_corner,
             )?;
             let (k3, _, _, _, _) = eval_rhs(
                 t_start + 0.5 * sub_dt,
                 y[0] + 0.5 * sub_dt * k2[0],
                 y[1] + 0.5 * sub_dt * k2[1],
+                pre_corner,
             )?;
             let (k4, _, _, _, _) = eval_rhs(
                 t_start + sub_dt,
                 y[0] + sub_dt * k3[0],
                 y[1] + sub_dt * k3[1],
+                pre_corner,
             )?;
-            for i in 0..6 {
-                y[i] += (sub_dt / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+            let mut dy = [0.0_f64; 7];
+            for i in 0..7 {
+                dy[i] = (sub_dt / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+            }
+            // Event-clamp post-motion discharge overshoot across the one-way equilibrium
+            // manifold p = pb (never clamps genuine sub-ambient expansion when wall moves).
+            let mut frac = 1.0_f64;
+            if !pre_corner && p_pre > pb {
+                let p_post = (y[0] + dy[0]) * r_gas * (y[1] + dy[1]) / vol_pre;
+                if p_post < pb {
+                    let target_mt = pb * vol_pre / r_gas;
+                    let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+                    for _ in 0..48 {
+                        let mid = 0.5 * (lo + hi);
+                        if (y[0] + mid * dy[0]) * (y[1] + mid * dy[1]) > target_mt {
+                            lo = mid;
+                        } else {
+                            hi = mid;
+                        }
+                    }
+                    frac = 0.5 * (lo + hi);
+                }
+            }
+            for i in 0..7 {
+                y[i] += frac * dy[i];
             }
             if !y.iter().all(|v| v.is_finite()) || y[0] <= 0.0 || y[1] <= 0.0 {
                 return Err("bellows_integrator_non_finite".to_owned());
             }
-            t = t_start + sub_dt;
+            t = t_start + frac * sub_dt;
         }
 
         let (vol, _) = cfg.trajectory.evaluate(v0, t);
-        let (_, p, area, q, thrust) = eval_rhs(t, y[0], y[1])?;
+        let (_, p, area, q, thrust) = eval_rhs(t, y[0], y[1], false)?;
         peak_p = peak_p.max(p);
         peak_t = peak_t.max(y[1]);
         peak_q = peak_q.max(q);
 
-        let done_now = t >= motion_end && (p - pb) <= eq_tol;
+        let done_now = t >= motion_end && (p - pb).abs() <= eq_tol;
         if step % sample_stride == 0 || done_now || step == cfg.steps {
             samples.push(BellowsSample {
                 time_s: t,
@@ -440,14 +479,15 @@ pub fn simulate_bellows(cfg: &BellowsConfig) -> Result<BellowsResult, String> {
     let h_out = y[3];
     let q_in = y[4];
     let impulse = y[5];
-    let m_out = m0 - m_end;
+    let m_out = y[6];
     let u_end = m_end * cv * t_end;
     let energy_residual = (u_end - u0) - (q_in - w_bdry - h_out);
     let mass_residual = (m_end + m_out) - m0;
     let rho_amb = pb / (r_gas * t0);
     let emitted_ambient_ml = (m_out / rho_amb) * 1e6;
     let vf = cfg.trajectory.final_volume_m3(v0);
-    let analytical_identity_ml = (v0 * cfg.initial_overpressure_pa / pb + (v0 - vf)) * 1e6;
+    let analytical_identity_ml =
+        ((v0 * cfg.initial_overpressure_pa / pb + (v0 - vf)) * 1e6).max(0.0);
 
     Ok(BellowsResult {
         model_id: "continuum.moving-boundary-bellows/v1",

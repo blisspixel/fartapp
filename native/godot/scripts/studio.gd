@@ -161,7 +161,8 @@ func _ready() -> void:
 	add_child(file)
 	if DisplayServer.has_method("set_system_theme_change_callback"):
 		DisplayServer.set_system_theme_change_callback(_palette)
-	designer.setup(self)
+	if not designer.setup(self):
+		return
 	_setup_settings_panel()
 	_palette()
 	_refresh()
@@ -787,8 +788,8 @@ func _spectrogram_probe_text(audio_dur: float) -> String:
 	var db := float(best_val) - 80.0
 	var tp_part := ""
 	if current.has("intersample_true_peak_dbfs"):
-		tp_part = "   ·   4× TP %.1f dBFS" % float(current.intersample_true_peak_dbfs)
-	return "Peak %.0f Hz · %.0f dBFS%s" % [hz, db, tp_part]
+		tp_part = " · TP %.1f" % float(current.intersample_true_peak_dbfs)
+	return "%.0f Hz (%.0f dBFS)%s" % [hz, db, tp_part]
 
 func _lab() -> void:
 	if map_mode:
@@ -818,7 +819,7 @@ func _lab() -> void:
 	_box(350, 467, 888, 190)
 	var audio_dur := float(current.samples) / 48000.0
 	_text(374, 495, "Synthesized sound", 16, ink, true)
-	_text(535, 495, "PCM16 · 48 kHz · %s" % _spectrogram_probe_text(audio_dur), 12, muted)
+	_text(548, 495, "48 kHz · %s" % _spectrogram_probe_text(audio_dur), 12, muted)
 	_text(960, 495, "−80", 12, muted)
 	for i in 95:
 		draw_line(Vector2(991 + i, 490), Vector2(991 + i, 483), _heat(float(i) / 94.0))
@@ -1086,13 +1087,13 @@ func _relay() -> void:
 func _capture(name: String) -> void:
 	await get_tree().process_frame
 	if DisplayServer.get_name() != "headless" and OS.has_environment("LAB_SCREEN_DIR"):
-		var screen_dir := OS.get_environment("LAB_SCREEN_DIR")
-		if Library.export_dir_allowed(screen_dir):
+		var dest := OS.get_environment("LAB_SCREEN_DIR").path_join(name + ".png")
+		if Library.export_allowed(dest, "png"):
 			await RenderingServer.frame_post_draw
 			var tex := get_viewport().get_texture()
 			var img: Image = tex.get_image() if tex != null else null
 			if img != null:
-				img.save_png(screen_dir.path_join(name + ".png"))
+				img.save_png(dest)
 
 func _expect(cond: bool, msg: String) -> void:
 	if not cond:

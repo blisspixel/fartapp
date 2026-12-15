@@ -624,19 +624,20 @@ impl FartArchive {
                 #[cfg(windows)]
                 {
                     let mut last_err = None;
-                    for attempt in 0..8u64 {
+                    for attempt in 0..16u64 {
                         match fs::rename(&temp_path, destination) {
                             Ok(()) => {
                                 last_err = None;
                                 break;
                             }
                             Err(e)
-                                if e.kind() == std::io::ErrorKind::PermissionDenied
-                                    && attempt < 7 =>
+                                if (e.kind() == std::io::ErrorKind::PermissionDenied
+                                    || matches!(e.raw_os_error(), Some(5 | 32 | 33)))
+                                    && attempt < 15 =>
                             {
                                 last_err = Some(e);
                                 std::thread::sleep(std::time::Duration::from_millis(
-                                    10 * (attempt + 1),
+                                    15 * (attempt + 1),
                                 ));
                             }
                             Err(e) => {
