@@ -7,19 +7,19 @@ Design a puff, hear it, then try to keep a seed courier in orbit around a very s
 
 ## Install
 
-The [rc.10 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.10) includes the desktop app, terminal lab and both command-line tools.
+The [rc.11 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.11) includes the desktop app, terminal lab and both command-line tools.
 These commands run a versioned installer in your user account. It checks both downloads against the release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.10/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.11/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.10/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.11/scripts/install.ps1)))
 ```
 
 [Review the installers, verify provenance or install manually](docs/INSTALL.md).
@@ -41,7 +41,7 @@ Open **F.A.R.T. Lab** in your Mac user Applications folder, run `~/.local/bin/fa
 
 [See the orbital experiment](docs/LAB.md#send-a-parcel)
 
-Prefer the terminal? Run `fart tui --live` (presets `1`–`5`, live off-grid `set V A Cd Pa`, `d` Explorer/Lab/Research depth, and `w` world profiles), `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record, RK4 valve energy ledger, aeroacoustic decomposition, and 4× BS.1770-5 intersample true-peak-checked WAV.
+Prefer the terminal? Run `fart tui --live` (presets `1`–`5`, live off-grid `set V A Cd Pa`, `d` Explorer/Lab/Research depth, `w` world profiles, `u` multiverse constants, and `n` De Laval aerospace nozzles), `fart tui --dock` to investigate a suspicious maintenance ticket, or `fart bench 100 1 0.8 930 --wav puff.wav` to get the numerical record, RK4 valve energy ledger, aeroacoustic decomposition, and 4× BS.1770-5 intersample true-peak-checked WAV.
 
 Want research-grade analysis?
 
@@ -53,8 +53,9 @@ Want research-grade analysis?
 - **Worlds, characters, 3-depth workbench & equations:** Run `fart profile worlds`, `fart profile eval mars-jezero`, `fart profile depth research 150 1 0.8 930 --pin 75 0.5 0.8 930`, `fart profile mystery ...`, or `fart profile equations gharib` (also exposed via read-only MCP tools `world_profile_eval` and `equation_lookup`).
 - **Offline field time-series, planetary channels & streaming scale:** Run `fart data harmonic` (with resumable checkpoints and held-out folds), `fart data channels` (brightness vs inferred surface temperature with coverage gating), `fart data scale --rows 1000000 --partitions 16 --workers 4`, `fart data worker-bench`, or `fart bench stats gauge_pa < vent.csv` ([CSV guide](docs/research/DATA.md)).
 - **Scientific calculator, nonlinear fitting & local worker:** Run `fart calc convert 930 Pa_g Pa --ambient-pa 101325` (exact rational factors + absolute/gauge/interval frame guards), `fart calc propagate` (JCGM 100:2008 correlated GUM covariance), `fart calc roots 2.0 --gamma 1.4` (all subsonic & supersonic Mach-area branches), `fart calc interval`, `fart calc fit` (Levenberg-Marquardt trace fitting with `Cd * A` rank-deficiency error-bar withholding and 1σ/2σ prediction bands), or `fart worker` (persistent bounded cancellable JSON-lines local worker). Read-only MCP tools `calc_convert`, `calc_roots`, and `universe_eval` expose unit conversion, multi-branch root finding, and multiverse constant checks to agents.
-- **Multiverse fundamental constants & real-physics soundboard:** Run `fart universe eval` (defaults to Earth Sea Level CODATA SI, or tune `c`, `k_B`, `h`, `G`, `N_A`, ambient gas, and gravity across Earth, Mars, Moon vacuum, Titan, CERN LHC Cryo-He UHV beamline, Gamow slow-light, High-G, and Hot-Boltzmann universes with Planck scales, Knudsen rarefaction, quantum degeneracy, and relativistic `c/sqrt(3)` causality guards), `fart universe compare`, or `fart universe soundboard` / `fart quick --preset squeaker|whoopee|trombone|bubble-tuba|rocket-pfft|stealth-poot` (6 real-physics two-mass valve oscillator clips with zero pre-recorded audio).
+- **Multiverse fundamental constants, planetary voices & real-physics soundboard:** Run `fart universe eval` (defaults to Earth Sea Level CODATA SI, or tune `c`, `k_B`, `h`, `G`, `N_A`, ambient gas, and gravity across Earth, Mars, Moon vacuum, Titan, CERN LHC Cryo-He UHV beamline, Gamow slow-light, High-G, and Hot-Boltzmann universes with Planck scales, Knudsen rarefaction, quantum degeneracy, and relativistic `c/sqrt(3)` causality guards), `fart universe compare`, `fart universe voices` (same chamber across Earth, Everest, Mars, Titan, and exact `0 dB` Moon vacuum silence), or `fart universe soundboard` / `fart quick --preset squeaker|whoopee|trombone|bubble-tuba|rocket-pfft|stealth-poot` (6 real-physics two-mass valve oscillator clips with zero pre-recorded audio).
+- **Aerospace De Laval nozzles, normal shocks, real-gas Z & orbital propulsion:** Run `fart propulsion nozzle shock-inside-bell` (or `sea-level-methalox-booster`, `vacuum-methalox-upper`, `nuclear-thermal-h2`, `cern-cryo-he-venturi` across all 6 converging-diverging regimes with Rankine-Hugoniot normal shocks, Prandtl-Meyer expansion fans, `I_sp`, `c*`, `C_F`, and 33-station axial Mach profiles), `fart propulsion realgas co2 --temp-k 330 --pressure-pa 7000000` (Redlich-Kwong cubic EOS compressibility `Z`), or `fart propulsion mission earth --dry-kg 10000 --prop-kg 30000 --isp 380` (Tsiolkovsky & Keplerian Hohmann transfers; also exposed via MCP `propulsion_nozzle` and worker `eval_nozzle`/`eval_mission`).
 
-The desktop includes 784 bench settings, 972 valve designs, an **Explorer / Lab / Research** depth switcher (with a keyboard-navigable sample data table and **Copy Worksheet** export), a **Worlds** lab (`Page 8`: **Multiverse Fundamental Constants** defaulting to Earth CODATA SI, **Playable Real-Physics Soundboard** with an animated all-ages cartoon character when Humor is on and a clean biology-neutral oscillator schematic when Humor is off, and **3.0 Native Enclosure** modes with No-Occurrence conformance and off-grid input validation), and a top-right **gear-icon Settings** drawer (keeping **Humor & Fun Mode**, Theme, Cividis/Viridis/Magma colormaps, Reduced Motion, and Workbench Depth cleanly out of the top menu bar). The sound is synthesized and the moon is fictional. There is no biological calibration.
+The desktop includes 784 bench settings, 972 valve designs, an **Explorer / Lab / Research** depth switcher (with a keyboard-navigable sample data table and **Copy Worksheet** export), enhanced **Flight** orbital visuals (`Pe`/`Ap` markers, eccentricity, velocity vector, launch plume), a **Worlds** lab (`Page 8`: **Multiverse Fundamental Constants** defaulting to Earth CODATA SI, **Playable Real-Physics Soundboard + 5 Planetary Voices** with live 64-bar waveform envelope and animated all-ages cartoon character when Humor is on vs clean biology-neutral schematic when Humor is off, a Mach-colored 33-station **De Laval Nozzle & Hohmann Orbital** cutaway, and **3.0 Native Enclosure** modes with No-Occurrence conformance and off-grid validation), and a top-right **gear-icon Settings** drawer (keeping **Humor & Fun Mode**, System/Light/Dark/WCAG AAA High Contrast themes, Cividis/Viridis/Magma colormaps, Reduced Motion, +12% Large Text, and Workbench Depth cleanly out of the top menu bar). The sound is synthesized and the moon is fictional. There is no biological calibration.
 
 [Lab guide](docs/LAB.md) · [Pier 9](docs/DOCK.md) · [CLI and TUI handbook](docs/HANDBOOK.md) · [Agent tools](docs/AGENT_INTEGRATION.md) · [Research index](docs/research/README.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

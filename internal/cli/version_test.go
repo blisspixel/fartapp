@@ -21,14 +21,14 @@ func TestFormatVersion(t *testing.T) {
 		},
 		{
 			name:     "module version and revision",
-			module:   "v0.9.0-rc.10",
+			module:   "v0.9.0-rc.11",
 			revision: sha,
-			want:     "fartapp v0.9.0-rc.10 commit 0123456789ab\n",
+			want:     "fartapp v0.9.0-rc.11 commit 0123456789ab\n",
 		},
 		{
 			name:   "module version only",
-			module: "v0.9.0-rc.10",
-			want:   "fartapp v0.9.0-rc.10\n",
+			module: "v0.9.0-rc.11",
+			want:   "fartapp v0.9.0-rc.11\n",
 		},
 		{
 			name:     "local development build keeps the release tag and revision",
@@ -47,9 +47,9 @@ func TestFormatVersion(t *testing.T) {
 		},
 		{
 			name:     "blank revision is omitted",
-			module:   "v0.9.0-rc.10",
+			module:   "v0.9.0-rc.11",
 			revision: "   ",
-			want:     "fartapp v0.9.0-rc.10\n",
+			want:     "fartapp v0.9.0-rc.11\n",
 		},
 		{
 			name:     "short revision is kept",
@@ -66,9 +66,9 @@ func TestFormatVersion(t *testing.T) {
 		{
 			name:     "commit stamp with the module version",
 			commit:   "deadbeef",
-			module:   "v0.9.0-rc.10",
+			module:   "v0.9.0-rc.11",
 			revision: sha,
-			want:     "fartapp v0.9.0-rc.10 commit deadbeef\n",
+			want:     "fartapp v0.9.0-rc.11 commit deadbeef\n",
 		},
 		{
 			name:    "whitespace stamps are unset",

@@ -13,6 +13,48 @@ from pathlib import Path
 MAX_RESPONSE_BYTES = 1024 * 1024
 
 
+def get_process_rss_mib(pid):
+    """Best-effort OS peak/current RSS for the worker child process in MiB."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+                _fields_ = [
+                    ("cb", wintypes.DWORD),
+                    ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                ]
+
+            hproc = ctypes.windll.kernel32.OpenProcess(0x0400 | 0x0010, False, pid)
+            if hproc:
+                try:
+                    counters = PROCESS_MEMORY_COUNTERS()
+                    counters.cb = ctypes.sizeof(counters)
+                    if ctypes.windll.psapi.GetProcessMemoryInfo(
+                        hproc, ctypes.byref(counters), counters.cb
+                    ):
+                        return round(counters.PeakWorkingSetSize / (1024.0 * 1024.0), 2)
+                finally:
+                    ctypes.windll.kernel32.CloseHandle(hproc)
+        elif Path(f"/proc/{pid}/status").is_file():
+            for line in Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines():
+                if line.startswith("VmHWM:"):
+                    kb = int(line.split()[1])
+                    return round(kb / 1024.0, 2)
+    except OSError:
+        return None
+    return None
+
+
 def send_req(proc, payload):
     line = json.dumps(payload, separators=(",", ":")) + "\n"
     t0 = time.perf_counter()
@@ -132,6 +174,37 @@ def benchmark_worker(binary, iterations=20):
         if roots.get("result", {}).get("branch_count") != 2:
             raise RuntimeError(f"expected 2 Mach-area branches: {roots}")
 
+        # Wave 9/10 Multiverse, De Laval Nozzle, and Hohmann Mission timings
+        univ_resp, univ_ms = send_req(
+            proc, {"schema": "fart.worker-request/v1", "seq": 106, "op": "eval_universe", "universe": "earth-standard"}
+        )
+        if univ_resp.get("status") != "ok":
+            raise RuntimeError(f"eval_universe failed: {univ_resp}")
+
+        noz_resp, noz_ms = send_req(
+            proc, {"schema": "fart.worker-request/v1", "seq": 107, "op": "eval_nozzle", "scenario": "shock-inside-bell"}
+        )
+        if noz_resp.get("status") != "ok" or noz_resp.get("result", {}).get("regime", {}).get("id") != "shock-inside-nozzle":
+            raise RuntimeError(f"eval_nozzle failed: {noz_resp}")
+
+        mis_resp, mis_ms = send_req(
+            proc,
+            {
+                "schema": "fart.worker-request/v1",
+                "seq": 108,
+                "op": "eval_mission",
+                "body": "earth",
+                "dry_mass_kg": 10000.0,
+                "propellant_mass_kg": 30000.0,
+                "specific_impulse_s": 380.0,
+                "thrust_n": 1000000.0,
+            },
+        )
+        if mis_resp.get("status") != "ok" or not mis_resp.get("result", {}).get("transfer", {}).get("transfer_feasible"):
+            raise RuntimeError(f"eval_mission failed: {mis_resp}")
+
+        peak_rss_mib = get_process_rss_mib(proc.pid)
+
         proc.stdin.write(json.dumps({"schema": "fart.worker-request/v1", "seq": 999, "op": "shutdown"}) + "\n")
         proc.stdin.flush()
         rc = proc.wait(timeout=10)
@@ -166,6 +239,10 @@ def benchmark_worker(binary, iterations=20):
         "max_eval_ms": round(sorted_ms[-1], 3),
         "invalid_reject_ms": round(bad_ms, 3),
         "recovery_eval_ms": round(rec_ms, 3),
+        "universe_eval_ms": round(univ_ms, 3),
+        "nozzle_eval_ms": round(noz_ms, 3),
+        "mission_eval_ms": round(mis_ms, 3),
+        "peak_rss_mib": peak_rss_mib,
         "invalid_recovery_verified": True,
         "cancellation_verified": True,
         "no_occurrence_conformance_verified": True,
