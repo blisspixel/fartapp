@@ -9,16 +9,18 @@ For valve design or a summit experiment, use the matching Rust `fart` binary.
 See [the designer](../../docs/DESIGNER.md) for the seven numerical arguments.
 Start with `fart bench design` and change one parameter at a time, or use
 `fart bench solve --uncertainty`, `fart bench bellows`, `fart bench spectrum`,
-`fart bench fit`, `fart bench worksheet`, `fart calc`, `fart worker`,
+`fart bench fit`, `fart bench worksheet`, `fart calc`, `fart universe`, `fart worker`,
 `fart profile`, and `fart data` for moving-boundary thermodynamics,
 Parseval-verified spectral analysis, four-clock identifiability, declarative DAG
 notebooks, exact rational unit conversion with gauge/absolute guards, correlated
 GUM propagation, multi-branch root finding, Levenberg-Marquardt trace fitting,
+multiverse fundamental-constant exploration (Earth CODATA SI default + CERN
+Knudsen/quantum/relativistic causality checks), real-physics soundboard presets,
 curated world/character profiles, offline harmonic/channel field data analysis
 with checkpoints, and parallel streaming scale checks. A configured MCP host can
 call `valve_design` (with optional `include_audio`), `bench_worksheet`,
-`equation_lookup`, `world_profile_eval`, `calc_convert`, or `calc_roots` (all
-read-only).
+`equation_lookup`, `world_profile_eval`, `calc_convert`, `calc_roots`, or
+`universe_eval` (all read-only).
 Preserve the replay values, WAV digest, units, atmosphere, model limits and
 record digest. Do not turn body shape into fitted physiological parameters.
 Use only new output paths in the requested location. For a movie, check that
@@ -83,9 +85,9 @@ operations return 0. Failures return 1; input/model failures can still produce
 structured JSON on stdout. Usage or output failures can instead write stderr.
 Do not replace a refused input with a default case to make the command succeed.
 
-For native Rust workflows, the `fart` executable exposes all 44 commands in `parity.tsv` (zero Go-only CLI gaps):
+For native Rust workflows, the `fart` executable exposes all 45 commands in `parity.tsv` (zero Go-only CLI gaps):
 bounded local sessions (`play run`, `play replay`, `play reconstruct`),
-stateless/coupled physics & calculation (`bench`, `calc`, `profile`, `data`, `vent`, `dock`, `reservoir`, `restriction`, `walk`, `reference`,
+stateless/coupled physics & calculation (`bench`, `calc`, `universe`, `profile`, `data`, `vent`, `dock`, `reservoir`, `restriction`, `walk`, `reference`,
 `law`, `scenario`, `assurance`, `evidence`, `quickplay`, `completion`,
 `field`, `surrogate`, `model`, `capability`, `expand`), certified `.fart`
 archives (`archive`), procedural acoustics (`quick`, `symphony`, `radio`),
