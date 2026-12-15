@@ -87,11 +87,12 @@ fn bare_invocation_version_and_foreign_commands_are_explicit() {
     assert!(text.contains("fart v0.9.0-rc.9 commit unknown"), "{text}");
 
     let (code, stdout, stderr) = run(&["law"], b"");
-    assert_eq!(code, 2);
+    assert_eq!(code, 1);
     assert!(stdout.is_empty());
-    assert_eq!(
-        String::from_utf8(stderr).unwrap(),
-        "'law' is available in the Go oracle CLI: fartapp law list\n"
+    assert!(
+        String::from_utf8(stderr)
+            .unwrap()
+            .contains("usage: fart law <list|inspect>")
     );
 
     let (code, stdout, stderr) = run(&["nope"], b"");

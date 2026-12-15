@@ -18,15 +18,20 @@ Core physics & metrology:
   surrogate    Query the bounded ML surrogate (17-field card + OOD gate).
   model        List, inspect, or compare versioned models in the registry.
   capability   Inspect law-context capabilities without Earth defaults.
+  law          List or inspect built-in candidate law contexts & axes.
+  scenario     Validate a bounded scenario-probe document without realization.
+  assurance    Inspect declared engineering invariants from the registry.
   expand       Run multiphase, chemistry, extreme-regime, G5 & Apocalypse.
 
 Play, worlds, sound & artifacts:
   dock         Investigate the missing docking signal.
   bench        Solve a custom puff with traces, spectrum and recoil.
+  calc         Exact rational units, GUM propagation, roots, intervals & fit.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
   quick        Run ordinary ref:rp1:v1 acoustics, procedural audio, & presets.
+  quickplay    Run a synthetic walk preset (1-5) with deterministic account.
   broadcast    Generate seeded .fartshow episodes across 7 locale packs.
   chill        Stream calm, scoreless offline Lab worlds.
   freestyle    Sweep parameters or run Everyday & Wind Tunnel challenges.
@@ -39,20 +44,20 @@ Play, worlds, sound & artifacts:
 
 Sessions, archives, agents & surfaces:
   play         Run, replay, or reconstruct a bounded local experiment.
+  evidence     Capture, inspect, verify, replay, or reconstruct .fartevidence.
   archive      Capture, inspect, verify, replay, migrate, or export .fart.
   ask          Compile prose into a dry-run proposal and receipt.
+  worker       Run the persistent bounded JSON-lines local Rust worker.
   mcp          Expose the MCP 2026-07-28 stdio JSON-RPC adapter.
   a2a          Inspect the A2A 1.0 Agent Card, tasks, & spectator view.
   tui          Launch the 2.0 htop-style Terminal Lab (fart-tui).
   enclosure    Inspect or automate the 3.0 Native Enclosure (fart-gdext).
   doctor       Run offline Lab self-diagnosis & Explorer/Lab/Research views.
   config       Show config or generate shell completions & ROFF manpage.
+  completion   Print shell completions (bash, zsh, fish, powershell).
   update       Run offline TUF anti-rollback update verification.
   version      Print the release tag and commit.
   help         Show command help without reading inputs.
-
-Also in the Go oracle CLI (fartapp): law, scenario, evidence,
-assurance, quickplay, and completion. Exit status 2 names that CLI.
 
 Start here:
   fart 3
@@ -534,6 +539,14 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("bench")] | [Some("bench"), _] => Some(BENCH),
         [Some("profile")] | [Some("profile"), _] => Some(PROFILE),
         [Some("data")] | [Some("data"), _] => Some(DATA),
+        [Some("calc")] | [Some("calc"), _] => Some(CALC),
+        [Some("worker")] => Some(WORKER),
+        [Some("law")] | [Some("law"), _] => Some(LAW),
+        [Some("scenario")] | [Some("scenario"), _] => Some(SCENARIO),
+        [Some("evidence")] | [Some("evidence"), _] => Some(EVIDENCE),
+        [Some("assurance")] | [Some("assurance"), _] => Some(ASSURANCE),
+        [Some("quickplay")] => Some(QUICKPLAY),
+        [Some("completion")] => Some(COMPLETION),
         [Some("vent")] => Some(VENT),
         [Some("quick")] => Some(QUICK),
         [Some("broadcast")] => Some(BROADCAST),
@@ -639,4 +652,84 @@ Examples:
   fart data scale --rows 100000 --partitions 8 --workers 4
   fart data worker-bench --iterations 10
 Returns JSON. Never mutates source files.
+";
+
+pub(super) const CALC: &str = "\
+Wave 8 scientific calculator: exact rational units, GUM propagation, multi-branch roots, and nonlinear trace fitting
+
+Usage:
+  fart calc units
+  fart calc convert <VALUE> <FROM_UNIT> <TO_UNIT> [--sigma S] [--ambient-pa P] [--ambient-sigma S]
+  fart calc propagate [JSON_PATH|-]
+  fart calc roots <AREA_RATIO> [--gamma 1.4]
+  fart calc interval --target-ms MS [--half-width-ms DT] [--unknown volume_ml|area_mm2|cd|overpressure_pa] [--min LO --max HI]
+  fart calc fit <CSV_PATH|-> [--observable gauge_pressure_pa|mass_flow_kg_s] [--free area,pressure] [--guess V,A,CD,PA] [--holdout-after S]
+
+Examples:
+  fart calc convert 1 atm Pa
+  fart calc convert 930 Pa_g Pa --ambient-pa 101325
+  fart calc roots 2.0 --gamma 1.4
+  fart calc interval --target-ms 79 --half-width-ms 1.0 --unknown area_mm2
+Returns deterministic JSON. Refuses gauge/absolute or temperature-interval mixing without explicit reference frames.
+";
+
+pub(super) const WORKER: &str = "\
+Persistent bounded JSON-lines local Rust worker for headless clients and Godot desktop
+
+Usage:
+  fart worker
+
+Protocol (one JSON object per line on stdin, one response per line on stdout):
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":1,\"op\":\"ping\"}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":2,\"op\":\"eval_bench\",\"volume_ml\":125,\"area_mm2\":1.2,\"cd\":0.78,\"overpressure_pa\":1100}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":3,\"op\":\"eval_world\",\"world_id\":\"mars-jezero\"}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":4,\"op\":\"enclosure_frame\",\"mode\":\"no-occurrence\"}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":5,\"op\":\"calc_mach_area\",\"area_ratio\":2.0,\"gamma\":1.4}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":6,\"op\":\"cancel\",\"target_seq\":7}
+  {\"schema\":\"fart.worker-request/v1\",\"seq\":7,\"op\":\"shutdown\"}
+";
+
+pub(super) const LAW: &str = "\
+F.A.R.T. Lab candidate law catalog
+
+Usage:
+  fart law list [--format text|json]
+  fart law inspect <law-context-id[@version]> [--format text|json]
+";
+
+pub(super) const SCENARIO: &str = "\
+F.A.R.T. Lab experimental scenario-document probe
+
+Usage:
+  fart scenario validate <scenario.json|-> [--format text|json]
+";
+
+pub(super) const EVIDENCE: &str = "\
+Retain and inspect a walk evidence carrier (.fartevidence)
+
+Usage:
+  fart evidence capture <case.json|-> --output <record.fartevidence> [--format text|json]
+  fart evidence <inspect|verify|replay|reconstruct> <record.fartevidence|-> [--format text|json]
+";
+
+pub(super) const ASSURANCE: &str = "\
+Inspect declared engineering invariants and their evidence references
+
+Usage:
+  fart assurance list [--format text|json]
+  fart assurance inspect <invariant-id> [--format text|json]
+";
+
+pub(super) const QUICKPLAY: &str = "\
+Run one synthetic walk preset and print a short account
+
+Usage:
+  fart quickplay [1-5] [--seed <integer>] [--format text|json]
+";
+
+pub(super) const COMPLETION: &str = "\
+Print a shell completion script for fart
+
+Usage:
+  fart completion <bash|zsh|fish|powershell>
 ";

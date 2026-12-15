@@ -30,11 +30,11 @@ pub const ASSURANCE_LIST_SCHEMA: &str = "fart.assurance-list/v0alpha1";
 pub const ASSURANCE_INSPECTION_SCHEMA: &str = "fart.assurance-inspection/v0alpha1";
 
 /// Law catalog list schema.
-pub const LAW_LIST_SCHEMA: &str = "fart.law-catalog-list/v0alpha1";
+pub const LAW_LIST_SCHEMA: &str = "fart.law-context-list/v0alpha1";
 /// Law context inspection schema.
 pub const LAW_INSPECTION_SCHEMA: &str = "fart.law-context-inspection/v0alpha1";
 /// Capability report schema inside law inspection.
-pub const LAW_CAPABILITY_REPORT_SCHEMA: &str = "fart.capability-report/v0alpha1";
+pub const LAW_CAPABILITY_REPORT_SCHEMA: &str = "fart.law-capability-report/v0alpha1";
 
 /// Scenario probe input schema.
 pub const SCENARIO_DOCUMENT_SCHEMA: &str = "fart.scenario-probe/v0alpha1";
@@ -69,7 +69,9 @@ fn load_assurance_invariants() -> Result<Vec<Value>, String> {
     if arr.is_empty() {
         return Err("embedded assurance registry has no invariants".to_owned());
     }
-    Ok(arr.clone())
+    let mut out = arr.clone();
+    out.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    Ok(out)
 }
 
 /// Render `assurance list` in JSON or concise English text.
@@ -263,7 +265,7 @@ fn built_in_law_inspections() -> Vec<Value> {
                     "description": "Biology-neutral candidate context for continuum discharge models under declared Earth conditions; no solver is implemented yet."
                 }],
                 "structural_modules": earth_modules,
-                "context_extension_roles": ["emitter", "interface", "exterior", "payload"]
+                "extension_roles": ["emitter", "interface", "exterior", "payload"]
             },
             "capability_report": {
                 "schema": LAW_CAPABILITY_REPORT_SCHEMA,
@@ -1238,11 +1240,19 @@ pub fn evidence_decode(encoded: &[u8]) -> Result<EvidenceRecord, String> {
     if document(&request, Limits::RESERVOIR).is_err() {
         return Err("invalid_archive: authored request is invalid JSON".to_owned());
     }
-    // If the report explicitly recorded a Rust-style canonical input_digest, verify exact match.
+    let impl_rev = rep_val
+        .get("implementation_revision")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if let Some(explicit_in) = rep_val.get("input_digest").and_then(Value::as_str) {
-        let computed = canonical_bytes_digest(&request)?;
-        if explicit_in != computed {
-            return Err("invalid_archive: authored request binding mismatch".to_owned());
+        if explicit_in.len() != 64 || !explicit_in.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("invalid_archive: malformed input_digest".to_owned());
+        }
+        if !impl_rev.starts_with("go-oracle.") {
+            let computed = canonical_bytes_digest(&request)?;
+            if explicit_in != computed {
+                return Err("invalid_archive: authored request binding mismatch".to_owned());
+            }
         }
     }
 

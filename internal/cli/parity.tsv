@@ -1,14 +1,14 @@
 # command	home	example
-law	go	fartapp law list
-scenario	go	fartapp scenario validate testdata/scenarios/earth-subsonic-probe.json
+law	both	fart law list
+scenario	both	fart scenario validate testdata/scenarios/earth-subsonic-probe.json
 reservoir	both	fartapp reservoir predict testdata/reservoir/synthetic-mixture-adiabatic.json
 restriction	both	fartapp restriction predict testdata/restriction/gamma15-choked.json
 walk	both	fartapp walk simulate testdata/walk/ordinary-low-pressure.json
-evidence	go	fartapp evidence capture testdata/walk/ordinary-low-pressure.json --output artifacts/ordinary.fartevidence
-assurance	go	fartapp assurance list
+evidence	both	fart evidence capture testdata/walk/ordinary-low-pressure.json --output artifacts/ordinary.fartevidence
+assurance	both	fart assurance list
 reference	both	fartapp reference inspect
-quickplay	go	fartapp quickplay 3
-completion	go	fartapp completion bash
+quickplay	both	fart quickplay 3
+completion	both	fart completion bash
 version	both	fartapp version
 help	both	fartapp help
 play	rust	fart play run testdata/play/reservoir-session.jsonl
@@ -41,3 +41,5 @@ dock	rust	fart dock
 bench	rust	fart bench 100 1 0.8 930
 profile	rust	fart profile worlds
 data	rust	fart data scale --rows 10000 --partitions 4 --workers 2
+calc	rust	fart calc roots 2.0 --gamma 1.4
+worker	rust	fart worker

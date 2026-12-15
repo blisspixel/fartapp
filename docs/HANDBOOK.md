@@ -137,16 +137,16 @@ commands leave an existing file unchanged unless `--force` is also given.
 
 | Command | Go `fartapp` | Rust `fart` | Status |
 | --- | --- | --- | --- |
-| law | yes | no | Go oracle |
-| scenario | yes | no | Go oracle |
+| law | yes | yes | both |
+| scenario | yes | yes | both |
 | reservoir | yes | yes | both |
 | restriction | yes | yes | both |
 | walk | yes | yes | both |
-| evidence | yes | no | Go oracle |
-| assurance | yes | no | Go oracle |
+| evidence | yes | yes | both |
+| assurance | yes | yes | both |
 | reference | yes | yes | both |
-| quickplay | yes | no | Go oracle |
-| completion | yes | no | Go oracle |
+| quickplay | yes | yes | both |
+| completion | yes | yes | both |
 | version | yes | yes | both |
 | help | yes | yes | both |
 | play | no | yes | Rust CLI |
@@ -159,6 +159,8 @@ commands leave an existing file unchanged unless `--force` is also given.
 | bench | no | yes | [Designer](DESIGNER.md), [bench and missions](LAB.md), [solve one unknown](research/NUMERICAL_METHODS.md), [CSV statistics](research/DATA.md) |
 | profile | no | yes | Saved world/character profiles, three-depth workbench, mystery/duet handoff, offline equation reference |
 | data | no | yes | Uneven-time harmonic WLS, planetary radiometer channels, hidden-trace puzzle, parallel streaming scale, worker latency bench |
+| calc | no | yes | Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, LM trace fitting |
+| worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
 | chill | no | yes | Rust CLI |

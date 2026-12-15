@@ -8,6 +8,7 @@ mod restriction;
 mod wave10;
 mod wave11;
 mod wave12;
+mod wave13;
 mod wave3;
 mod wave4;
 mod wave5;
@@ -176,6 +177,30 @@ pub fn run(
     if args.first().is_some_and(|arg| arg == "data") {
         return wave12::run_data_cmd(&args[1..], stdout, stderr);
     }
+    if args.first().is_some_and(|arg| arg == "calc") {
+        return wave13::run_calc_cmd(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "worker") {
+        return wave13::run_worker_cmd(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "law") {
+        return wave13::run_law_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "scenario") {
+        return wave13::run_scenario_cmd(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "evidence") {
+        return wave13::run_evidence_cmd(&args[1..], stdin, stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "assurance") {
+        return wave13::run_assurance_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "quickplay") {
+        return wave13::run_quickplay_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "completion") {
+        return wave13::run_completion_cmd(&args[1..], stdout, stderr);
+    }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);
     }
@@ -216,9 +241,6 @@ pub fn run(
         } else {
             1
         };
-    }
-    if let Some(hint) = catalog::go_oracle_hint(&args[0]) {
-        return diagnostic_code(stderr, &hint, 2);
     }
     if args.len() != 1 {
         if args

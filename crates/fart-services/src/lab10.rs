@@ -418,6 +418,46 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "harmonic channels puzzle scale worker-bench equations",
             "Offline field harmonic WLS with checkpoints, planetary channels, streaming scale, and worker bench.",
         ),
+        (
+            "calc",
+            "units convert propagate roots interval fit",
+            "Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, and LM trace fitting.",
+        ),
+        (
+            "worker",
+            "",
+            "Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients.",
+        ),
+        (
+            "law",
+            "list inspect",
+            "Inspect built-in candidate law contexts and eight capability axes.",
+        ),
+        (
+            "scenario",
+            "validate",
+            "Validate a bounded fart.scenario-probe/v0alpha1 document without realization.",
+        ),
+        (
+            "evidence",
+            "capture inspect verify replay reconstruct",
+            "Capture, verify, replay, and reconstruct .fartevidence carriers.",
+        ),
+        (
+            "assurance",
+            "list inspect",
+            "Inspect declared engineering invariants from the canonical registry.",
+        ),
+        (
+            "quickplay",
+            "1 2 3 4 5",
+            "Run a synthetic laboratory walk preset and print a short account.",
+        ),
+        (
+            "completion",
+            "bash zsh fish powershell",
+            "Print a shell completion script for fart.",
+        ),
         ("version", "", "Print the release tag and commit."),
         ("help", "", "Show command help without reading inputs."),
     ];
