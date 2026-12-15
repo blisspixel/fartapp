@@ -60,6 +60,7 @@ var pattern := [0, 0, 0]
 var status := ""
 var check := false
 var designer := preload("res://scripts/designer.gd").new()
+var enclosure := preload("res://scripts/enclosure.gd").new()
 var response := ResponseMap.new()
 var map_mode := false
 var chart := Rect2(417, 248, 796, 154)
@@ -112,14 +113,17 @@ func _ready() -> void:
 	add_child(speaker)
 	speaker.volume_db = -14
 	for i in TABS.size():
-		_btn("tab" + str(i), TABS[i], Rect2(241 + i * 91, 20, 88, 38), _page.bind(i))
-	_btn("scale", "Scale", Rect2(696, 20, 66, 38), _page.bind(6))
-	_btn("library", "Replays", Rect2(766, 20, 86, 38), _page.bind(5))
-	_btn("designer", "Designer", Rect2(856, 20, 98, 38), _page.bind(7))
-	_btn("depth", "Depth: Lab", Rect2(966, 20, 144, 38), _depth_next)
+		_btn("tab" + str(i), TABS[i], Rect2(228 + i * 76, 20, 73, 38), _page.bind(i))
+	_btn("scale", "Scale", Rect2(610, 20, 58, 38), _page.bind(6))
+	_btn("library", "Replays", Rect2(672, 20, 76, 38), _page.bind(5))
+	_btn("designer", "Designer", Rect2(752, 20, 82, 38), _page.bind(7))
+	_btn("enclosure", "Enclosure", Rect2(838, 20, 92, 38), _page.bind(8))
+	controls.enclosure.accessibility_name = "Open 3.0 Native Enclosure and World Profiles stage"
+	controls.enclosure.tooltip_text = "Reference Enclosure, Tiled Chamber, No-Occurrence conformance, Chill Mode, Worlds, and off-grid validation."
+	_btn("depth", "Depth: Lab", Rect2(942, 20, 148, 38), _depth_next)
 	controls.depth.accessibility_name = "Cycle workbench depth between Explorer, Lab, and Research"
 	controls.depth.tooltip_text = "Switch between Explorer, Lab, and Research on the same pinned run (D)."
-	_btn("settings", "Settings", Rect2(1118, 20, 122, 38), _toggle_settings)
+	_btn("settings", "Settings", Rect2(1098, 20, 142, 38), _toggle_settings)
 	controls.settings.accessibility_name = "Open lab settings"
 	controls.settings.tooltip_text = "Theme, humor captions, scientific colormap, and reduced motion."
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
@@ -181,6 +185,8 @@ func _ready() -> void:
 	if DisplayServer.has_method("set_system_theme_change_callback"):
 		DisplayServer.set_system_theme_change_callback(_palette)
 	if not designer.setup(self):
+		return
+	if not enclosure.setup(self):
 		return
 	_setup_settings_panel()
 	_palette()
@@ -421,6 +427,7 @@ func _sync() -> void:
 		sb.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 9, 2))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			sb.add_theme_color_override(state, s_text)
+	enclosure.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
@@ -437,11 +444,12 @@ func _sync() -> void:
 		slider.visible = page < 2
 	for id in controls:
 		var b: Button = controls[id]
-		var nav: bool = id.begins_with("tab") or id in ["settings", "library", "scale", "designer"]
+		var nav: bool = id.begins_with("tab") or id in ["settings", "library", "scale", "designer", "enclosure"]
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
 			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
+			or (page == 8 and id.begins_with("enc_"))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
 			or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
@@ -454,7 +462,9 @@ func _sync() -> void:
 		if not b.visible:
 			continue
 		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
-		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "settings" and settings_open) or is_preset
+		var is_enc_mode: bool = id == "enc_mode" + str(enclosure.mode_index)
+		var is_enc_world: bool = id == "enc_world" + str(enclosure.world_index)
+		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "enclosure" and page == 8) or (id == "settings" and settings_open) or is_preset or is_enc_mode or is_enc_world
 		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if nav else panel))
 		var text := paper if primary else ink
@@ -720,7 +730,7 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_D and focus is ItemList:
 		return
 	if event.keycode == KEY_F6:
-		_page((page + 1) % 8)
+		_page((page + 1) % 9)
 	elif page == 7:
 		match event.keycode:
 			KEY_SPACE: designer.play()
@@ -865,6 +875,10 @@ func _draw() -> void:
 	_line(0, 78, 1280)
 	if page == 7:
 		designer.draw(self)
+		return
+	if page == 8:
+		enclosure.draw(self)
+		_text(42, 779, status if status else "3.0 Native Enclosure & Worlds   /   F6 cycles views", 13, muted)
 		return
 	if page < 2:
 		_sidebar()
@@ -1472,6 +1486,34 @@ func _smoke() -> void:
 	for i in 4:
 		designer.preset(i)
 		_expect(designer.motion.size() > 0, "designer preset %d motion non-empty" % i)
+	# Verify Page 8: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, Worlds, and Off-Grid validation.
+	_page(8)
+	await get_tree().process_frame
+	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7, "enclosure bundle loaded 7 modes and 7 worlds")
+	enclosure.select_mode(1) # Tiled Chamber
+	await get_tree().process_frame
+	_expect(bool(enclosure.active_frame().get("spatial_room_active", false)), "tiled chamber room active")
+	enclosure.select_mode(2) # No-Occurrence Conformance
+	await get_tree().process_frame
+	_expect(not bool(enclosure.active_frame().get("spatial_room_active", true)) and not bool(enclosure.active_frame().get("audio_active", true)), "no-occurrence refuses room and audio fabrication")
+	enclosure.select_mode(3) # Chill Mode
+	enclosure.toggle_no_flashing()
+	enclosure.toggle_no_flashing()
+	enclosure.toggle_chill_mute()
+	enclosure.toggle_chill_mute()
+	enclosure.select_mode(4) # Broadcast staging
+	await get_tree().process_frame
+	var b_stg: Variant = enclosure.active_frame().get("staging", null)
+	_expect(b_stg is Dictionary and not bool(b_stg.get("native_only_narrative_truth", true)), "broadcast staging preserves provenance without native-only truth")
+	enclosure.select_world(2) # Mars Jezero
+	_expect(bool(enclosure.active_world().get("physics", {}).get("initially_choked", false)), "mars jezero choked")
+	enclosure.select_world(5) # Moon vacuum
+	_expect(bool(enclosure.active_world().get("physics", {}).get("vacuum_silence", false)), "moon vacuum enforces silence")
+	enclosure.run_offgrid_valid()
+	_expect(not enclosure.worker_is_error, "valid off-grid request accepted")
+	enclosure.run_offgrid_invalid()
+	_expect(enclosure.worker_is_error and enclosure.worker_detail.contains("volume_ml"), "invalid off-grid request produces field explanation")
+	await _capture("Enclosure")
 	_page(5)
 	await library._smoke()
 	first.stream = null
