@@ -1,9 +1,12 @@
 extends RefCounted
-## Page 8: 3.0 Native Reference Enclosure, Worlds Physics Lab, and Off-Grid Validation.
-## Presentation only. Every frame, caption, accessibility node, world evaluation,
-## and Mach-area branch comes directly from fart-gdext / fart-services via res://enclosure.json.
-## Never spawns arbitrary sibling executables (zero OS.execute / zero TOCTOU).
+## Page 8: Multiverse Fundamental Constants Lab (Earth CODATA SI default),
+## Playable Real-Physics Soundboard & Kid-Friendly Character Stage (gated by Humor
+## inside the Gear Settings panel), and 3.0 Native Reference Enclosure.
+## Presentation only. Every constant, Planck scale, CERN dimensionless ledger,
+## soundboard PCM16 clip, and enclosure frame comes directly from Rust via res://enclosure.json.
+## Zero OS.execute / zero unverified subprocess execution.
 
+const SUBTAB_LABELS = ["Multiverse", "Soundboard", "Enclosure"]
 const MODE_LABELS = [
 	"Reference",
 	"Tiled Chamber",
@@ -12,15 +15,6 @@ const MODE_LABELS = [
 	"Broadcast",
 	"Freestyle",
 	"Campaign",
-]
-const WORLD_LABELS = [
-	"Earth",
-	"Everest",
-	"Mars Jezero",
-	"Titan",
-	"Venus 55km",
-	"Moon Vac",
-	"ISS Cabin",
 ]
 const ALLOWED_MODES = [
 	"reference",
@@ -31,24 +25,23 @@ const ALLOWED_MODES = [
 	"freestyle",
 	"campaign",
 ]
-const ALLOWED_WORLDS = [
-	"earth-sea-level",
-	"everest-8849m",
-	"mars-jezero",
-	"titan-surface",
-	"venus-55km",
-	"moon-vacuum",
-	"iss-cabin",
-]
 
 var bundle := {}
 var modes := []
 var worlds := []
+var universes := []
+var soundboard_presets := []
 var mach_area := {}
+
+var subtab := 0 # 0 = Multiverse (Earth default), 1 = Soundboard / Fun Lab, 2 = 3.0 Enclosure
+var universe_index := 0 # 0 = earth-standard (CODATA SI default)
+var sound_index := 0
 var mode_index := 0
-var world_index := 0
 var no_flashing := true
 var chill_muted := false
+var fun_anim_t := 0.0
+var fun_anim_active := false
+
 var worker_status := "Idle — select Valid Off-Grid Check or Test Invalid Input."
 var worker_detail := "Verified continuous domain: 50..200 mL · 0.5..2.0 mm² · Cd 0.6..0.9 · 350..4200 Pa."
 var worker_is_error := false
@@ -69,49 +62,101 @@ func setup(studio) -> bool:
 	var raw_modes: Variant = bundle.get("modes", null)
 	var raw_worlds: Variant = bundle.get("worlds", null)
 	var raw_mach: Variant = bundle.get("mach_area", null)
+	var raw_univ: Variant = bundle.get("universes", null)
+	var raw_sb: Variant = bundle.get("soundboard", null)
 	if not (raw_modes is Array) or not (raw_worlds is Array) or not (raw_mach is Dictionary):
 		push_error("Invalid res://enclosure.json structure; rebuild with scripts/prepare_desktop.py")
+		studio.get_tree().quit(3)
+		return false
+	if not (raw_univ is Array) or not (raw_sb is Dictionary):
+		push_error("Missing multiverse/soundboard in res://enclosure.json; rebuild with scripts/prepare_desktop.py")
+		studio.get_tree().quit(3)
+		return false
+	var raw_sb_presets: Variant = (raw_sb as Dictionary).get("presets", null)
+	if not (raw_sb_presets is Array):
+		push_error("Invalid soundboard presets in res://enclosure.json")
 		studio.get_tree().quit(3)
 		return false
 	modes = raw_modes
 	worlds = raw_worlds
 	mach_area = raw_mach
-	if modes.size() != 7 or worlds.size() != 7:
+	universes = raw_univ
+	soundboard_presets = raw_sb_presets
+	if modes.size() != 7 or worlds.size() != 7 or universes.size() < 8 or soundboard_presets.size() != 6:
 		push_error("Rebuild res://enclosure.json with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
 		return false
+
+	# Sub-tab switcher at top of Page 8 left column (y = 104)
+	for t in SUBTAB_LABELS.size():
+		studio._btn(
+			"enc_sub" + str(t),
+			SUBTAB_LABELS[t],
+			Rect2(40 + t * 88, 102, 84, 34),
+			select_subtab.bind(t)
+		)
+		studio.controls["enc_sub" + str(t)].accessibility_name = "Switch Worlds section to " + SUBTAB_LABELS[t]
+
+	# Sub-tab 0: 12 Universe & Fundamental Constant buttons (8 curated + 4 custom constant probes)
+	for i in mini(universes.size(), 12):
+		var u_entry: Variant = universes[i]
+		var lbl: String = str((u_entry as Dictionary).get("short_label", "Univ " + str(i))) if u_entry is Dictionary else ("Univ " + str(i))
+		studio._btn(
+			"enc_univ" + str(i),
+			lbl,
+			Rect2(40 + (i % 2) * 134, 178 + floori(float(i) / 2.0) * 40, 126, 34),
+			select_universe.bind(i)
+		)
+		studio.controls["enc_univ" + str(i)].accessibility_name = "Select universe " + lbl
+	studio._btn("enc_univ_reset", "Reset Earth SI", Rect2(40, 666, 126, 36), select_universe.bind(0))
+	studio.controls.enc_univ_reset.accessibility_name = "Reset universe to Earth Sea Level CODATA SI default"
+	studio._btn("enc_univ_copy", "Copy CLI", Rect2(174, 666, 126, 36), copy_cli)
+
+	# Sub-tab 1: 6 Playable Real-Physics Soundboard presets + Play + Copy CLI
+	for i in soundboard_presets.size():
+		var p_entry: Variant = soundboard_presets[i]
+		var title: String = str((p_entry as Dictionary).get("fun_title", "Sound " + str(i))) if p_entry is Dictionary else ("Sound " + str(i))
+		studio._btn(
+			"enc_snd" + str(i),
+			title,
+			Rect2(40, 178 + i * 50, 260, 42),
+			play_soundboard.bind(i)
+		)
+		studio.controls["enc_snd" + str(i)].accessibility_name = "Play real-physics sound preset " + title
+	studio._btn("enc_snd_play", "Play Again", Rect2(40, 502, 260, 42), play_active_sound)
+	studio.controls.enc_snd_play.accessibility_name = "Replay selected real-physics soundboard preset"
+	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 556, 260, 36), copy_cli)
+
+	# Sub-tab 2: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
 	for i in MODE_LABELS.size():
 		studio._btn(
 			"enc_mode" + str(i),
 			MODE_LABELS[i],
-			Rect2(40 + (i % 2) * 134, 146 + floori(float(i) / 2.0) * 40, 126, 34),
+			Rect2(40 + (i % 2) * 134, 178 + floori(float(i) / 2.0) * 40, 126, 34),
 			select_mode.bind(i)
 		)
 		studio.controls["enc_mode" + str(i)].accessibility_name = "Enclosure mode " + MODE_LABELS[i]
-	for i in WORLD_LABELS.size():
-		studio._btn(
-			"enc_world" + str(i),
-			WORLD_LABELS[i],
-			Rect2(40 + (i % 2) * 134, 356 + floori(float(i) / 2.0) * 40, 126, 34),
-			select_world.bind(i)
-		)
-		studio.controls["enc_world" + str(i)].accessibility_name = "World profile " + WORLD_LABELS[i]
-	studio._btn("enc_offgrid_ok", "Valid Off-Grid Check", Rect2(40, 566, 260, 38), run_offgrid_valid)
+	studio._btn("enc_offgrid_ok", "Valid Off-Grid Check", Rect2(40, 388, 260, 38), run_offgrid_valid)
 	studio.controls.enc_offgrid_ok.accessibility_name = "Validate continuous off-grid request at 123.5 mL, 1.15 mm2, Cd 0.77, 1450 Pa"
-	studio._btn("enc_offgrid_bad", "Test Invalid Input", Rect2(40, 612, 260, 38), run_offgrid_invalid)
+	studio._btn("enc_offgrid_bad", "Test Invalid Input", Rect2(40, 434, 260, 38), run_offgrid_invalid)
 	studio.controls.enc_offgrid_bad.accessibility_name = "Test out-of-domain input validation explanations"
-	studio._btn("enc_chill_flash", "No Flashing: On", Rect2(40, 666, 126, 36), toggle_no_flashing)
-	studio._btn("enc_chill_mute", "Audio: Active", Rect2(174, 666, 126, 36), toggle_chill_mute)
-	studio._btn("enc_copy_cli", "Copy CLI", Rect2(40, 710, 260, 36), copy_cli)
+	studio._btn("enc_chill_flash", "No Flashing: On", Rect2(40, 492, 126, 36), toggle_no_flashing)
+	studio._btn("enc_chill_mute", "Audio: Active", Rect2(174, 492, 126, 36), toggle_chill_mute)
+	studio._btn("enc_copy_cli", "Copy CLI", Rect2(40, 540, 260, 36), copy_cli)
 	return true
 
-func select_mode(idx: int) -> void:
-	mode_index = clampi(idx, 0, modes.size() - 1)
+func select_subtab(idx: int) -> void:
+	subtab = clampi(idx, 0, SUBTAB_LABELS.size() - 1)
 	if host:
 		host._sync()
 
-func select_world(idx: int) -> void:
-	world_index = clampi(idx, 0, worlds.size() - 1)
+func select_universe(idx: int) -> void:
+	universe_index = clampi(idx, 0, universes.size() - 1)
+	if host:
+		host._sync()
+
+func select_mode(idx: int) -> void:
+	mode_index = clampi(idx, 0, modes.size() - 1)
 	if host:
 		host._sync()
 
@@ -130,10 +175,49 @@ func active_frame() -> Dictionary:
 		return modes[mode_index]
 	return {}
 
-func active_world() -> Dictionary:
-	if world_index >= 0 and world_index < worlds.size() and worlds[world_index] is Dictionary:
-		return worlds[world_index]
+func active_universe() -> Dictionary:
+	if universe_index >= 0 and universe_index < universes.size() and universes[universe_index] is Dictionary:
+		return universes[universe_index]
 	return {}
+
+func active_sound() -> Dictionary:
+	if sound_index >= 0 and sound_index < soundboard_presets.size() and soundboard_presets[sound_index] is Dictionary:
+		return soundboard_presets[sound_index]
+	return {}
+
+func play_soundboard(idx: int) -> void:
+	sound_index = clampi(idx, 0, soundboard_presets.size() - 1)
+	play_active_sound()
+
+func play_active_sound() -> void:
+	var preset: Dictionary = active_sound()
+	if preset.is_empty() or not host:
+		return
+	fun_anim_t = 0.0
+	fun_anim_active = true
+	if host.sound and not chill_muted:
+		var raw_b64: String = str(preset.get("pcm_base64", ""))
+		if raw_b64.length() > 0:
+			var pcm: PackedByteArray = Marshalls.base64_to_raw(raw_b64)
+			var clip := AudioStreamWAV.new()
+			clip.format = AudioStreamWAV.FORMAT_16_BITS
+			clip.mix_rate = int(preset.get("sample_rate_hz", 48000))
+			clip.data = pcm
+			host.speaker.stop()
+			host.speaker.stream = clip
+			host.speaker.play()
+	host._sync()
+
+func tick(delta: float) -> void:
+	if not fun_anim_active:
+		return
+	var speed: float = 0.55 if (host and host.reduced_motion) else 1.0
+	fun_anim_t += delta * speed
+	if fun_anim_t >= 1.1:
+		fun_anim_t = 0.0
+		fun_anim_active = false
+	if host:
+		host.queue_redraw()
 
 func validate_offgrid(v_ml: float, a_mm2: float, cd: float, p_pa: float) -> Array:
 	var issues := []
@@ -173,58 +257,321 @@ func _safe_token(raw: String, allowlist: Array, fallback: String) -> String:
 	return raw if raw in allowlist else fallback
 
 func copy_cli() -> void:
-	var f := active_frame()
-	var w := active_world()
-	var cli_mode := _safe_token(str(f.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
-	var w_meta: Variant = w.get("world", {})
-	var raw_wid := str(w_meta.get("id", "earth-sea-level")) if w_meta is Dictionary else "earth-sea-level"
-	var wid := _safe_token(raw_wid, ALLOWED_WORLDS, "earth-sea-level")
-	var cmd := "fart enclosure inspect --mode %s && fart profile eval %s" % [cli_mode, wid]
+	var cmd: String = "fart universe eval earth-standard"
+	if subtab == 0:
+		var u: Dictionary = active_universe()
+		var raw_cmd: String = str(u.get("cli_example", "fart universe eval earth-standard"))
+		if raw_cmd.begins_with("fart universe eval ") and raw_cmd.length() <= 160:
+			cmd = raw_cmd
+	elif subtab == 1:
+		var p: Dictionary = active_sound()
+		var pid: String = str(p.get("id", "whoopee"))
+		var allowed_pids := ["squeaker", "whoopee", "trombone", "bubble-tuba", "rocket-pfft", "stealth-poot"]
+		cmd = "fart quick --preset %s --format json" % _safe_token(pid, allowed_pids, "whoopee")
+	else:
+		var f: Dictionary = active_frame()
+		var cli_mode: String = _safe_token(str(f.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
+		cmd = "fart enclosure inspect --mode %s" % cli_mode
 	DisplayServer.clipboard_set(cmd)
 	if host:
 		host.status = cmd + "   copied"
 		host.queue_redraw()
 
+func control_visible(id: String) -> bool:
+	if id.begins_with("enc_sub"):
+		return true
+	if subtab == 0:
+		return id.begins_with("enc_univ")
+	if subtab == 1:
+		return id.begins_with("enc_snd")
+	return id.begins_with("enc_mode") or id in ["enc_offgrid_ok", "enc_offgrid_bad", "enc_chill_flash", "enc_chill_mute", "enc_copy_cli"]
+
+func control_active(id: String) -> bool:
+	if id == "enc_sub" + str(subtab):
+		return true
+	if subtab == 0 and id == "enc_univ" + str(universe_index):
+		return true
+	if subtab == 1 and id == "enc_snd" + str(sound_index):
+		return true
+	if subtab == 2 and id == "enc_mode" + str(mode_index):
+		return true
+	return false
+
 func sync_controls(s) -> void:
 	s.controls.enc_chill_flash.text = "No Flashing: " + ("On" if no_flashing else "Off")
 	s.controls.enc_chill_mute.text = "Audio: " + ("Muted" if chill_muted else "Active")
+	for i in soundboard_presets.size():
+		var p: Dictionary = soundboard_presets[i] if soundboard_presets[i] is Dictionary else {}
+		var label: String = str(p.get("fun_title", "Sound")) if s.humor else str(p.get("science_title", "Preset"))
+		s.controls["enc_snd" + str(i)].text = _clip(label, 24)
+	s.controls.enc_snd_play.text = "Play Funny Sound!" if s.humor else "Synthesize & Play"
 
 func _clip(txt: String, max_chars: int) -> String:
 	if txt.length() > max_chars:
 		return txt.left(max_chars - 3) + "..."
 	return txt
 
-func draw(s) -> void:
-	var frame := active_frame()
-	var w_eval := active_world()
-	if frame.is_empty() or w_eval.is_empty():
-		return
-	var w_meta: Dictionary = w_eval.get("world", {}) if w_eval.get("world", null) is Dictionary else {}
-	var w_phys: Dictionary = w_eval.get("physics", {}) if w_eval.get("physics", null) is Dictionary else {}
-	var cli_mode := _safe_token(str(frame.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
+func _sci(v: float) -> String:
+	return String.num_scientific(v)
 
-	# Left column headers
+func draw(s) -> void:
 	s.draw_line(Vector2(324, 78), Vector2(324, 756), s.faint)
-	s._text(42, 128, "Enclosure Modes", 19, s.ink, true)
-	s._text(42, 338, "World Profiles", 19, s.ink, true)
-	s._text(42, 548, "Off-Grid Validation", 17, s.ink, true)
+	if subtab == 0:
+		_draw_multiverse(s)
+	elif subtab == 1:
+		_draw_soundboard(s)
+	else:
+		_draw_enclosure(s)
+
+func _draw_multiverse(s) -> void:
+	var ev: Dictionary = active_universe()
+	if ev.is_empty():
+		return
+	var u_meta: Dictionary = ev.get("universe", {}) if ev.get("universe", null) is Dictionary else {}
+	var consts: Dictionary = u_meta.get("constants", {}) if u_meta.get("constants", null) is Dictionary else {}
+	var planck: Dictionary = ev.get("planck_scales", {}) if ev.get("planck_scales", null) is Dictionary else {}
+	var thermo: Dictionary = ev.get("derived_thermodynamics", {}) if ev.get("derived_thermodynamics", null) is Dictionary else {}
+	var dimless: Dictionary = ev.get("dimensionless_groups", {}) if ev.get("dimensionless_groups", null) is Dictionary else {}
+	var valid: Dictionary = ev.get("validity", {}) if ev.get("validity", null) is Dictionary else {}
+	var bd_var: Variant = ev.get("blowdown", null)
+	var bd: Dictionary = bd_var if bd_var is Dictionary else {}
+
+	s._text(42, 164, "Worlds & Multiverse Presets", 17, s.ink, true)
+	s._text(42, 728, "Default: Earth Sea Level (CODATA SI)", 12, s.muted)
+	s._text(42, 748, "Tune c, kB, h, G, NA via CLI/MCP", 12, s.muted)
+
+	# Top-right card: Fundamental Constants & Planck Natural Units
+	s._box(348, 102, 892, 304)
+	var title: String = str(u_meta.get("display_name", "Earth Sea Level"))
+	var cls: String = str(u_meta.get("classification", ""))
+	s._text(372, 134, _clip("Multiverse Lab   /   %s   [%s]" % [title, cls], 84), 19, s.ink, true)
+
+	var c_val: float = float(consts.get("speed_of_light_m_s", 299792458.0))
+	var kb_val: float = float(consts.get("boltzmann_j_k", 1.380649e-23))
+	var h_val: float = float(consts.get("planck_j_s", 6.62607015e-34))
+	var g_val: float = float(consts.get("gravitational_const_m3_kg_s2", 6.6743e-11))
+	var na_val: float = float(consts.get("avogadro_per_mol", 6.02214076e23))
+	var r_univ: float = float(thermo.get("universal_gas_constant_j_mol_k", 8.31446))
+	var r_s: float = float(thermo.get("specific_gas_constant_j_kg_k", 287.05))
+
+	# Left column inside top-right card: Tunable Fundamental Constants
+	s._text(372, 168, "Fundamental Constants (SI / Tuned)", 14, s.ink, true)
+	s._text(372, 194, "c   = %s m/s" % _sci(c_val), 13, s.ink)
+	s._text(372, 216, "k_B = %s J/K" % _sci(kb_val), 13, s.ink)
+	s._text(372, 238, "h   = %s J·s" % _sci(h_val), 13, s.ink)
+	s._text(372, 260, "G   = %s m³/(kg·s²)" % _sci(g_val), 13, s.ink)
+	s._text(372, 282, "N_A = %s mol⁻¹" % _sci(na_val), 13, s.ink)
+	s._text(372, 308, "Derived R_univ = %.4f J/(mol·K)  ·  R_s = %.2f J/(kg·K)" % [r_univ, r_s], 13, s.accent, true)
+
+	# Right column inside top-right card: Planck Natural Scales & Gas Ambient
+	s._text(792, 168, "Planck Natural Units & Ambient State", 14, s.ink, true)
+	s._text(792, 194, "Planck length l_P = %s m" % _sci(float(planck.get("planck_length_m", 0.0))), 13, s.ink)
+	s._text(792, 216, "Planck time   t_P = %s s" % _sci(float(planck.get("planck_time_s", 0.0))), 13, s.ink)
+	s._text(792, 238, "Planck mass   m_P = %s kg" % _sci(float(planck.get("planck_mass_kg", 0.0))), 13, s.ink)
+	s._text(792, 260, "Planck temp   T_P = %s K" % _sci(float(planck.get("planck_temperature_k", 0.0))), 13, s.ink)
+	var p_amb: float = float(u_meta.get("ambient_pressure_pa", 0.0))
+	var t_amb: float = float(u_meta.get("ambient_temperature_k", 293.15))
+	var g_loc: float = float(u_meta.get("gravity_m_s2", 9.80665))
+	s._text(792, 284, "Ambient: %s Pa · %.2f K · g = %.2f m/s²" % [_sci(p_amb), t_amb, g_loc], 13, s.muted)
+	var a_snd: float = float(thermo.get("classical_sound_speed_m_s", 0.0))
+	var a_max: float = float(thermo.get("relativistic_sound_ceiling_m_s", 0.0))
+	s._text(792, 308, "Sound a = %.1f m/s  (causal c/√3 = %s)" % [a_snd, _sci(a_max)], 13, s.ink)
+
+	var gas_lbl: String = str(u_meta.get("gas_label", ""))
+	var nonclaim: String = _clip(str(u_meta.get("nonclaim", "")), 106)
+	s._text(372, 344, _clip("Gas: %s  ·  γ = %.3f  ·  M = %.5f kg/mol" % [gas_lbl, float(u_meta.get("gamma", 1.4)), float(u_meta.get("molar_mass_kg_mol", 0.029))], 106), 13, s.muted)
+	s._text(372, 368, "Scope: " + nonclaim, 12, s.muted)
+	s._text(372, 392, _clip("CLI: " + str(ev.get("cli_example", "fart universe eval earth-standard")), 106), 12, s.accent, true)
+
+	# Bottom-right card: CERN Dimensionless Ledger & Continuum Validity
+	s._box(348, 424, 892, 326)
+	var cont_ok: bool = bool(valid.get("continuum_solver_valid", false))
+	var ac_ok: bool = bool(valid.get("acoustic_medium_valid", false))
+	var kn_reg: String = str(dimless.get("knudsen_regime", "unknown")).to_upper()
+	var rel_reg: String = str(dimless.get("relativistic_regime", "classical")).to_upper()
+	var badge: String = "CONTINUUM VALID" if cont_ok else "CONTINUUM WITHHELD (BOUNDARY EXCEEDED)"
+	s._text(372, 456, "CERN Dimensionless & Validity Ledger   /   " + badge, 17, s.ink if cont_ok else s.accent, true)
+
+	var kn_var: Variant = dimless.get("knudsen_number", null)
+	var kn_txt: String = _sci(float(kn_var)) if kn_var != null else "∞ (vacuum)"
+	var re_val: float = float(dimless.get("reynolds_number", 0.0))
+	var fr_var: Variant = dimless.get("froude_number", null)
+	var fr_txt: String = "%.1f" % float(fr_var) if fr_var != null else "∞ (0g)"
+	var beta_val: float = float(dimless.get("relativistic_beta", 0.0))
+	var lor_var: Variant = dimless.get("lorentz_gamma", null)
+	var lor_txt: String = "%.6f" % float(lor_var) if lor_var != null else "undefined (v>=c)"
+	var q_deg: float = float(thermo.get("quantum_degeneracy", 0.0))
+	var l_th: float = float(thermo.get("thermal_de_broglie_m", 0.0))
+
+	s._text(372, 490, "Knudsen Kn = %s [%s]   ·   Reynolds Re = %s   ·   Froude Fr = %s" % [kn_txt, kn_reg, _sci(re_val), fr_txt], 13, s.ink)
+	s._text(372, 516, "Relativistic β = v/c = %s   ·   Lorentz γ_L = %s   [%s]" % [_sci(beta_val), lor_txt, rel_reg], 13, s.ink)
+	s._text(372, 542, "Thermal de Broglie λ_th = %s m   ·   Quantum degeneracy n·λ_th³ = %s" % [_sci(l_th), _sci(q_deg)], 13, s.ink)
+	s._text(372, 568, "Acoustic medium: %s   ·   Dynamic viscosity μ = %s Pa·s" % ["active" if ac_ok else "NONE (silent)", _sci(float(thermo.get("dynamic_viscosity_pa_s", 0.0)))], 13, s.muted)
+
+	s._line(372, 588, 1216)
+	if cont_ok and not bd.is_empty():
+		var t99_v: Variant = bd.get("t99_s", null)
+		var t99_s: String = "%.2f ms" % (float(t99_v) * 1000.0) if t99_v != null else "n/a"
+		var mach0: float = float(bd.get("initial_mach", 0.0))
+		var recoil: float = float(bd.get("recoil_impulse_n_s", 0.0))
+		var hz_v: Variant = bd.get("helmholtz_hz", null)
+		var hz_s: String = "%.1f Hz" % float(hz_v) if hz_v != null else "silent"
+		var choked: bool = bool(bd.get("initially_choked", false))
+		s._text(372, 618, "Coupled Continuum Blowdown Solution (100 mL · 1.0 mm² · Cd 0.80)", 14, s.ink, true)
+		s._text(372, 646, "t99 = %s  ·  Initial Mach = %.3f (%s)  ·  Helmholtz = %s" % [t99_s, mach0, "CHOKED" if choked else "subsonic", hz_s], 14, s.accent if choked else s.ink, true)
+		s._text(372, 674, "Recoil impulse = %s N·s  ·  Mass residual = %s kg  ·  Emitted mass = %s kg" % [_sci(recoil), _sci(float(bd.get("mass_residual_kg", 0.0))), _sci(float(bd.get("emitted_mass_kg", 0.0)))], 13, s.muted)
+	else:
+		s._text(372, 618, "Continuum Blowdown Intentionally Withheld — Physical Boundary Exceeded", 15, s.accent, true)
+		s._text(372, 646, "F.A.R.T. Lab refuses to fabricate Navier-Stokes/Euler results outside continuum, classical, or causal regimes.", 13, s.ink)
+
+	var raw_notes: Variant = valid.get("notes", [])
+	var notes: Array = raw_notes if raw_notes is Array else []
+	if notes.size() > 0:
+		s._text(372, 704, "Diagnostic: " + _clip(str(notes[0]), 98), 12, s.accent, true)
+	else:
+		var sha: String = str(ev.get("record_sha256", "")).left(24)
+		s._text(372, 704, "All continuum, classical, and relativistic causality checks satisfied  ·  SHA-256: " + sha, 12, s.muted)
+	s._text(372, 730, "Use `fart universe eval --c ... --kb ... --h ... --g ... --na ...` to explore any custom universe offline.", 12, s.muted)
+
+func _draw_soundboard(s) -> void:
+	var p: Dictionary = active_sound()
+	if p.is_empty():
+		return
+	var fun_on: bool = bool(s.humor)
+	s._text(42, 164, "Funny Soundboard!" if fun_on else "Acoustic Presets (SI)", 17, s.ink, true)
+	s._text(42, 622, "Toggle Humor in the top-right", 12, s.muted)
+	s._text(42, 642, "Settings gear icon to switch", 12, s.muted)
+	s._text(42, 662, "between Kid Fun & Pure SI Lab.", 12, s.muted)
+
+	# Top-right stage card: Cartoon Character (when Humor ON) vs Valve Oscillator Schematic (when Humor OFF)
+	s._box(348, 102, 892, 344)
+	var heading: String = str(p.get("fun_title", "Sound")) if fun_on else str(p.get("science_title", "Preset"))
+	s._text(372, 134, ("Fun Sound Lab   /   " if fun_on else "Two-Mass Acoustic Synthesis   /   ") + heading, 20, s.ink, true)
+
+	var stage_rect := Rect2(372, 152, 844, 212)
+	s.draw_style_box(s._style(s.paper, s.faint, 12, 1), stage_rect)
+
+	var bounce: float = sin(fun_anim_t * 22.0) * exp(-fun_anim_t * 3.8) if (fun_anim_active and not s.reduced_motion) else 0.0
+	var recoil_shift: float = -22.0 * sin(minf(fun_anim_t * 4.5, PI)) if (fun_anim_active and not s.reduced_motion) else 0.0
+	var puff_t: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if fun_anim_active else 0.0
+
+	if fun_on:
+		# Charming, wholesome, all-ages cartoon cheek-balloon / astro-buddy character reacting to real physics!
+		var cx: float = 610.0 + recoil_shift
+		var cy: float = 258.0
+		var rx: float = 48.0 + bounce * 7.0
+		var ry: float = 52.0 - bounce * 6.0
+		var body_col: Color = Color("f6b89e") if not s.dark else Color("d99379")
+		var style_id: String = str(p.get("character_style", "cheek-balloon"))
+		if style_id == "whoopee-cushion":
+			body_col = Color("e86d6d")
+		elif style_id == "astro-butt":
+			body_col = Color("c5d4e8")
+		elif style_id == "bubble-cloud":
+			body_col = Color("7fc8e8")
+		elif style_id == "ninja-puff":
+			body_col = Color("8a8f9e")
+		# Two bouncy cartoon cheeks / balloon lobes
+		s.draw_circle(Vector2(cx - 24.0, cy), rx * 0.78, body_col)
+		s.draw_circle(Vector2(cx + 24.0, cy), rx * 0.78, body_col)
+		s.draw_arc(Vector2(cx - 24.0, cy), rx * 0.78, 0.0, TAU, 36, s.ink, 2.2, true)
+		s.draw_arc(Vector2(cx + 24.0, cy), rx * 0.78, 0.0, TAU, 36, s.ink, 2.2, true)
+		# Cute rocket helmet rim for Space Rocket Pfft
+		if style_id == "astro-butt":
+			s.draw_arc(Vector2(cx, cy - 10.0), 62.0, PI * 1.1, PI * 1.9, 28, s.accent, 3.0, true)
+		# Expressive googly eyes (wide-eyed during puff!)
+		var eye_r: float = 11.0 if fun_anim_active else 9.0
+		for ex in [-22.0, 22.0]:
+			s.draw_circle(Vector2(cx + ex, cy - 12.0), eye_r, Color.WHITE)
+			s.draw_arc(Vector2(cx + ex, cy - 12.0), eye_r, 0.0, TAU, 24, s.ink, 1.8, true)
+			s.draw_circle(Vector2(cx + ex + (3.0 if fun_anim_active else 1.5), cy - 12.0), 4.2, s.ink)
+		# Cute rosy cheeks + surprised "O" mouth when puffing, big grin at rest
+		if fun_anim_active:
+			s.draw_circle(Vector2(cx, cy + 16.0), 8.5, s.ink)
+			s.draw_circle(Vector2(cx, cy + 16.0), 5.0, s.accent)
+		else:
+			s.draw_arc(Vector2(cx, cy + 10.0), 14.0, 0.2, PI - 0.2, 20, s.ink, 2.2, true)
+		# Comical wavy toot-cloud & rings puffing out to the right!
+		var cloud_base_x: float = cx + 76.0
+		var puffs: int = 4 if fun_anim_active else 2
+		for k in puffs:
+			var prog: float = fmod(puff_t + float(k) * 0.22, 1.0) if fun_anim_active else (0.25 + float(k) * 0.35)
+			var px: float = cloud_base_x + prog * 230.0
+			var py: float = cy + sin(prog * 9.0 + float(k)) * 18.0
+			var pr: float = 12.0 + prog * 24.0
+			var alpha: float = clampf(1.0 - prog * 0.78, 0.15, 0.85)
+			var puff_col := Color(Color("9ad98c" if not s.dark else "85d479"), alpha)
+			s.draw_circle(Vector2(px, py), pr, puff_col)
+			s.draw_arc(Vector2(px, py), pr, 0.0, TAU, 24, Color(s.ink, alpha * 0.6), 1.4, true)
+		if fun_anim_active:
+			s._text(cloud_base_x + 42.0, cy - 42.0, "PFFFT!!" if style_id != "whoopee-cushion" else "BRAAAAP!!", 22, s.accent, true)
+		else:
+			s._text(cloud_base_x + 16.0, cy - 36.0, "Click any sound button on the left!", 14, s.muted, true)
+	else:
+		# Biology-neutral scientific schematic when Humor is OFF
+		s.draw_rect(Rect2(440, 204, 150, 104), s.soft)
+		s.draw_rect(Rect2(440, 204, 150, 104), s.ink, false, 2.0)
+		s._text(468, 252, "Reservoir V", 14, s.ink, true)
+		s._text(468, 274, "%.0f mL" % float(p.get("volume_ml", 100.0)), 13, s.muted)
+		s.draw_line(Vector2(590, 256), Vector2(680, 256), s.ink, 3.0)
+		s.draw_rect(Rect2(680, 224, 34, 64), s.accent)
+		s._text(648, 210, "2-Mass Valve (k1=%.0f N/m)" % float(p.get("stiffness_k1_n_m", 72.0)), 12, s.ink, true)
+		for ring in 4:
+			var rad: float = 28.0 + float(ring) * 28.0 + (puff_t * 22.0 if fun_anim_active else 0.0)
+			s.draw_arc(Vector2(736, 256), rad, -0.7, 0.7, 24, s.accent, 2.0, true)
+		s._text(896, 250, "Monopole Radiator (r = 1.0 m)", 14, s.ink, true)
+		s._text(896, 274, "48 kHz PCM16 · 4x True-Peak Limited", 12, s.muted)
+
+	var caption: String = str(p.get("fun_caption", "")) if fun_on else str(p.get("science_caption", ""))
+	s._text(372, 396, _clip(caption, 104), 14, s.ink, true)
+	s._text(372, 424, "100% real-physics Rust synthesis (two-mass valve oscillator + monopole radiator) — zero pre-recorded MP3s!", 12, s.muted)
+
+	# Bottom-right card: The Real Science Behind the Sound
+	s._box(348, 464, 892, 286)
+	s._text(372, 496, "The Real Physics Inside This Sound   /   Transparent Patch over ref:rp1:v1", 17, s.ink, true)
+	var v_ml: float = float(p.get("volume_ml", 100.0))
+	var a_mm2: float = float(p.get("area_mm2", 1.0))
+	var dp_pa: float = float(p.get("overpressure_pa", 930.0))
+	var k1: float = float(p.get("stiffness_k1_n_m", 72.0))
+	var m_mg: float = float(p.get("valve_mass_mg", 110.0))
+	var f0: float = float(p.get("fundamental_hz", 0.0))
+	var dur_ms: float = float(p.get("elapsed_s", 0.0)) * 1000.0
+	var ke_j: float = float(p.get("jet_kinetic_energy_j", 0.0))
+	var peak_db: float = float(p.get("true_peak_dbfs", -1.0))
+	var sha: String = str(p.get("record_sha256", "")).left(28)
+
+	s._text(372, 534, "Volume: %.0f mL   ·   Aperture: %.2f mm²   ·   Overpressure: %.0f Pa" % [v_ml, a_mm2, dp_pa], 14, s.ink)
+	s._text(372, 562, "Valve Stiffness k1: %.1f N/m   ·   Valve Mass: %.2f mg   ·   Flutter Fundamental: %.1f Hz" % [k1, m_mg, f0], 14, s.accent, true)
+	s._text(372, 590, "Discharge Duration: %.1f ms   ·   Jet Kinetic Energy: %s J   ·   4× True Peak: %.2f dBFS" % [dur_ms, _sci(ke_j), peak_db], 14, s.ink)
+	s._line(372, 616, 1216)
+	s._text(372, 646, "Why it sounds this way:", 14, s.ink, true)
+	s._text(372, 672, "Light, stiff valves (high k1 / small mass) oscillate fast -> high squeak. Heavy, floppy valves -> low rumble!", 13, s.muted)
+	s._text(372, 700, "Physics+Audio SHA-256: %s   ·   CLI: fart quick --preset %s" % [sha, str(p.get("id", "whoopee"))], 12, s.accent, true)
+	s._text(372, 724, "Turning Humor off in the top-right ⚙ Settings removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
+
+func _draw_enclosure(s) -> void:
+	var frame: Dictionary = active_frame()
+	if frame.is_empty():
+		return
+	var cli_mode: String = _safe_token(str(frame.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
+
+	s._text(42, 164, "3.0 Enclosure Modes", 17, s.ink, true)
+	s._text(42, 372, "Off-Grid Validation", 16, s.ink, true)
 
 	# Top-right card: Synchronized 3.0 Native Enclosure Stage
-	s._box(348, 102, 892, 332)
+	s._box(348, 102, 892, 344)
 	var mode_title: String = MODE_LABELS[mode_index]
-	var rev := int(frame.get("presentation_revision", 0))
+	var rev: int = int(frame.get("presentation_revision", 0))
 	s._text(372, 134, "3.0 Native Enclosure   /   %s   (rev %d)" % [mode_title, rev], 19, s.ink, true)
 
-	var room_on := bool(frame.get("spatial_room_active", false))
-	var audio_on := bool(frame.get("audio_active", false)) and not chill_muted
+	var room_on: bool = bool(frame.get("spatial_room_active", false))
+	var audio_on: bool = bool(frame.get("audio_active", false)) and not chill_muted
 	var digest_var: Variant = frame.get("source_physics_digest", null)
-	var digest_str := "none (no-occurrence conformance)" if digest_var == null else str(digest_var).left(28)
+	var digest_str: String = "none (no-occurrence conformance)" if digest_var == null else str(digest_var).left(28)
 
-	# Visual stage pane (left half of top-right card: x=372..736, y=150..326)
 	var stage_rect := Rect2(372, 150, 364, 176)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), stage_rect)
 	if cli_mode == "no-occurrence":
-		# Deliberately draw ZERO room, ZERO emitter, ZERO waveform!
 		s._text(394, 198, "CONFORMANCE: NO OCCURRENCE", 16, s.accent, true)
 		s._text(394, 226, "spatial_room_active = false", 14, s.ink)
 		s._text(394, 248, "audio_active = false", 14, s.ink)
@@ -246,7 +593,7 @@ func draw(s) -> void:
 	elif cli_mode == "chill":
 		s._text(394, 190, "Calm Scoreless Stream (Chill Mode)", 15, s.ink, true)
 		s.draw_rect(Rect2(394, 212, 320, 14), s.soft)
-		var bar_frac := 0.55 if s.reduced_motion else 0.68
+		var bar_frac: float = 0.55 if s.reduced_motion else 0.68
 		s.draw_rect(Rect2(394, 212, 320.0 * bar_frac, 14), s.accent)
 		s._text(394, 254, "Reduced Motion: %s  ·  No Flashing: %s" % ["On" if s.reduced_motion else "Off", "On" if no_flashing else "Off"], 13, s.ink)
 		s._text(394, 278, "Audio: %s  ·  Display Sleep Allowed: Yes" % ("Muted" if chill_muted else "Gentle"), 13, s.muted)
@@ -260,20 +607,19 @@ func draw(s) -> void:
 		s._text(544, 220, "Calibrated orifice -> observer", 12, s.muted)
 		var stg: Variant = frame.get("staging", null)
 		if stg is Dictionary:
-			var l1 := _clip("Stage: %s · %s" % [str(stg.get("spatial_stage", "")), str(stg.get("character_cue", ""))], 46)
-			var l2 := _clip("Exhibit: %s (truth=false)" % str(stg.get("replay_exhibit_ref", "")), 46)
+			var l1: String = _clip("Stage: %s · %s" % [str((stg as Dictionary).get("spatial_stage", "")), str((stg as Dictionary).get("character_cue", ""))], 46)
+			var l2: String = _clip("Exhibit: %s (truth=false)" % str((stg as Dictionary).get("replay_exhibit_ref", "")), 46)
 			s._text(388, 286, l1, 12, s.ink)
 			s._text(388, 308, l2, 12, s.muted)
 		else:
 			s._text(388, 300, "Biology-neutral Reference Enclosure (SI)", 12, s.muted)
 
-	# Right half of top-right card: Source-linked captions & accessibility nodes (x=754..1224)
 	s._text(756, 168, "Source-Linked Captions & Provenance", 14, s.ink, true)
 	s._text(756, 192, "Room: %s   ·   Audio: %s" % ["active" if room_on else "off", "active" if audio_on else "off"], 13, s.ink)
 	s._text(756, 214, "Digest: %s" % digest_str, 12, s.muted)
 	var raw_caps: Variant = frame.get("captions", [])
 	var captions: Array = raw_caps if raw_caps is Array else []
-	var cy := 240
+	var cy: int = 240
 	for i in mini(captions.size(), 3):
 		s._text(756, cy, "• " + _clip(str(captions[i]), 58), 12, s.ink)
 		cy += 22
@@ -282,47 +628,25 @@ func draw(s) -> void:
 	var a11y_count: int = a11y_tree.size() if a11y_tree.size() > 0 else int(frame.get("accessibility_nodes", 0))
 	s._text(756, 314, "Accessibility tree: %d semantic nodes synced to rev %d" % [a11y_count, rev], 12, s.accent, true)
 
-	# Projection disclaimer footer inside top-right card
-	var proj := _clip(str(frame.get("projection_label", "")), 106)
+	var proj: String = _clip(str(frame.get("projection_label", "")), 106)
 	s._text(372, 356, "Projection: " + proj, 12, s.muted)
 	var stg_box: Variant = frame.get("staging", null)
 	if stg_box is Dictionary:
-		s._text(372, 380, _clip("Translation card: %s   ·   Callback: %s" % [str(stg_box.get("translation_card_ref", "")), str(stg_box.get("callback_ref", ""))], 108), 12, s.ink)
+		s._text(372, 382, _clip("Translation card: %s   ·   Callback: %s" % [str((stg_box as Dictionary).get("translation_card_ref", "")), str((stg_box as Dictionary).get("callback_ref", ""))], 108), 12, s.ink)
 	else:
 		var raw_branches: Variant = mach_area.get("branches", [])
 		var branches: Array = raw_branches if raw_branches is Array else []
 		if branches.size() == 2:
-			s._text(372, 380, "Isentropic Mach-Area (A/A*=2.0, γ=1.4): subsonic Ma %.4f  |  supersonic Ma %.4f (neither chosen silently)" % [float(branches[0].get("mach", 0.0)), float(branches[1].get("mach", 0.0))], 12, s.ink)
-	s._text(372, 412, "CLI: fart enclosure inspect --mode %s" % cli_mode, 12, s.accent, true)
+			s._text(372, 382, "Isentropic Mach-Area (A/A*=2.0, γ=1.4): subsonic Ma %.4f  |  supersonic Ma %.4f (neither chosen silently)" % [float(branches[0].get("mach", 0.0)), float(branches[1].get("mach", 0.0))], 12, s.ink)
+	s._text(372, 416, "CLI: fart enclosure inspect --mode %s" % cli_mode, 12, s.accent, true)
 
-	# Bottom-right card: Planetary Worlds Lab + Off-Grid Validation Telemetry
-	s._box(348, 452, 892, 298)
-	var w_name := str(w_meta.get("display_name", WORLD_LABELS[world_index]))
-	var w_class := str(w_meta.get("classification", ""))
-	s._text(372, 484, _clip("World Profile   /   %s   [%s]" % [w_name, w_class], 86), 18, s.ink, true)
-	var p_amb := float(w_meta.get("ambient_pressure_pa", 0.0))
-	var t_amb := float(w_meta.get("ambient_temperature_k", 0.0))
-	var gas := str(w_meta.get("gas_label", ""))
-	var c_snd := float(w_meta.get("sound_speed_m_s", 0.0))
-	s._text(372, 514, "Ambient: %.1f Pa · %.1f K · %s · Sound speed: %.1f m/s" % [p_amb, t_amb, gas, c_snd], 14, s.ink)
-
-	var choked := bool(w_phys.get("initially_choked", false))
-	var vac := bool(w_phys.get("vacuum_silence", false))
-	var t99_var: Variant = w_phys.get("t_99_s", null)
-	var t99_txt: String = "%.2f ms" % (float(t99_var) * 1000.0) if t99_var != null else "n/a"
-	var imp := float(w_phys.get("recoil_impulse_n_s", 0.0))
-	var hz_var: Variant = w_phys.get("helmholtz_hz", null)
-	var hz_txt: String = "%.1f Hz" % float(hz_var) if hz_var != null else "silent (vacuum)"
-	var regime_txt: String = "VACUUM SILENCE (no medium)" if vac else ("SONIC CHOKED" if choked else "SUBSONIC")
-	s._text(372, 542, "Regime: %s   ·   t99: %s   ·   Recoil: %s N·s   ·   Helmholtz: %s" % [regime_txt, t99_txt, String.num_scientific(imp), hz_txt], 14, s.accent if (vac or choked) else s.ink, true)
-
-	var nonclaim := _clip(str(w_eval.get("nonclaim", "")), 108)
-	s._text(372, 570, "Scope: " + nonclaim, 12, s.muted)
-
-	# Off-grid validation strip inside bottom-right card
-	s._line(372, 594, 1216)
-	s._text(372, 622, "Off-Grid Domain Validation   /   Zero silent clamping (headless Rust CLI / worker)", 14, s.ink, true)
-	s._text(372, 652, _clip(worker_status, 92), 14, s.accent if worker_is_error else s.ink, true)
-	s._text(372, 678, _clip(worker_detail, 108), 12, s.muted)
-	s._text(372, 712, "Calc & Worker CLI:  fart calc roots 2.0 --gamma 1.4   ·   fart calc convert 930 Pa_g Pa --ambient-pa 101325", 12, s.muted)
-	s._text(372, 734, "Offline verified Rust services · Zero network · Zero unverified subprocess execution", 12, s.muted)
+	# Bottom-right card: Off-Grid Domain Validation & Dual-Branch Reference
+	s._box(348, 464, 892, 286)
+	s._text(372, 498, "Off-Grid Domain Validation   /   Zero silent clamping (headless Rust CLI / worker)", 16, s.ink, true)
+	s._text(372, 536, _clip(worker_status, 92), 15, s.accent if worker_is_error else s.ink, true)
+	s._text(372, 566, _clip(worker_detail, 108), 13, s.muted)
+	s._line(372, 600, 1216)
+	s._text(372, 632, "Wolfram-Grade CLI & Persistent Worker Commands:", 14, s.ink, true)
+	s._text(372, 660, "• fart calc convert 930 Pa_g Pa --ambient-pa 101325 --sigma 3 --ambient-sigma 4", 12, s.muted)
+	s._text(372, 684, "• fart calc roots 2.0 --gamma 1.4   |   fart universe compare earth-standard gamow-low-c", 12, s.muted)
+	s._text(372, 708, "• fart worker   (bounded persistent JSON-lines Rust engine, zero unverified subprocesses)", 12, s.muted)
