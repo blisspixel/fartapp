@@ -99,20 +99,21 @@ fn next_flag_val<'a>(
     }
     *i += 1;
     let Some(raw) = args.get(*i).and_then(|s| s.to_str()) else {
-        return Err(format!("{flag} requires a value"));
+        return Err(format!("{} requires a value", sanitize_token(flag)));
     };
     Ok(raw)
 }
 
 fn parse_f64_arg(raw: &str, name: &str) -> Result<f64, String> {
+    let safe_name = sanitize_token(name);
     let v: f64 = raw.parse().map_err(|_| {
         format!(
-            "invalid {name} '{}': expected finite number",
+            "invalid {safe_name} '{}': expected finite number",
             sanitize_token(raw)
         )
     })?;
     if !v.is_finite() {
-        return Err(format!("{name} must be finite"));
+        return Err(format!("{safe_name} must be finite"));
     }
     Ok(v)
 }
@@ -1238,7 +1239,9 @@ pub(super) fn run_universe_cmd(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    if args.is_empty() || matches!(args[0].to_str(), Some("-h" | "--help")) {
+    if args.is_empty()
+        || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help" | "help")))
+    {
         return output(help::UNIVERSE.as_bytes(), stdout, stderr);
     }
     let Some(sub) = args[0].to_str() else {
@@ -1284,22 +1287,26 @@ pub(super) fn run_universe_cmd(
 }
 
 fn run_universe_eval(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    if args
-        .iter()
-        .any(|a| matches!(a.to_str(), Some("-h" | "--help")))
-    {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
         return output(help::UNIVERSE.as_bytes(), stdout, stderr);
     }
     let mut preset = "earth-standard".to_owned();
     let mut saw_preset = false;
     let mut ov = UniverseOverrides::default();
     let mut bench = [100.0_f64, 1.0, 0.80, 930.0];
+    let mut bench_set = [false; 4];
+    let mut end_opts = false;
     let mut i = 0usize;
     while i < args.len() {
         let Some(tok) = args[i].to_str() else {
             return diagnostic(stderr, "universe eval: invalid UTF-8 argument\n");
         };
-        if !tok.starts_with('-') {
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
             if saw_preset {
                 return diagnostic(
                     stderr,
@@ -1312,33 +1319,134 @@ fn run_universe_eval(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn
             continue;
         }
         let (flag, inline) = split_flag_inline(tok);
+        let is_known_flag = matches!(
+            flag,
+            "--c"
+                | "--kb"
+                | "--h"
+                | "--g"
+                | "--na"
+                | "--ambient-pa"
+                | "--ambient-k"
+                | "--molar-mass"
+                | "--gamma"
+                | "--gravity"
+                | "--diameter"
+                | "--volume-ml"
+                | "--area-mm2"
+                | "--cd"
+                | "--overpressure-pa"
+        );
+        if !is_known_flag {
+            return diagnostic(
+                stderr,
+                &format!("universe eval: unknown option '{}'\n", sanitize_token(flag)),
+            );
+        }
         let val =
             match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
                 Ok(v) => v,
                 Err(e) => return diagnostic(stderr, &format!("universe eval: {e}\n")),
             };
+        let dup_err = |f: &str, err: &mut dyn Write| -> u8 {
+            diagnostic(err, &format!("universe eval: duplicate {f}\n"))
+        };
         match flag {
-            "--c" => ov.speed_of_light_m_s = Some(val),
-            "--kb" => ov.boltzmann_j_k = Some(val),
-            "--h" => ov.planck_j_s = Some(val),
-            "--g" => ov.gravitational_const_m3_kg_s2 = Some(val),
-            "--na" => ov.avogadro_per_mol = Some(val),
-            "--ambient-pa" => ov.ambient_pressure_pa = Some(val),
-            "--ambient-k" => ov.ambient_temperature_k = Some(val),
-            "--molar-mass" => ov.molar_mass_kg_mol = Some(val),
-            "--gamma" => ov.gamma = Some(val),
-            "--gravity" => ov.gravity_m_s2 = Some(val),
-            "--diameter" => ov.molecular_diameter_m = Some(val),
-            "--volume-ml" => bench[0] = val,
-            "--area-mm2" => bench[1] = val,
-            "--cd" => bench[2] = val,
-            "--overpressure-pa" => bench[3] = val,
-            _ => {
-                return diagnostic(
-                    stderr,
-                    &format!("universe eval: unknown option '{}'\n", sanitize_token(flag)),
-                );
+            "--c" => {
+                if ov.speed_of_light_m_s.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.speed_of_light_m_s = Some(val);
             }
+            "--kb" => {
+                if ov.boltzmann_j_k.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.boltzmann_j_k = Some(val);
+            }
+            "--h" => {
+                if ov.planck_j_s.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.planck_j_s = Some(val);
+            }
+            "--g" => {
+                if ov.gravitational_const_m3_kg_s2.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.gravitational_const_m3_kg_s2 = Some(val);
+            }
+            "--na" => {
+                if ov.avogadro_per_mol.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.avogadro_per_mol = Some(val);
+            }
+            "--ambient-pa" => {
+                if ov.ambient_pressure_pa.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.ambient_pressure_pa = Some(val);
+            }
+            "--ambient-k" => {
+                if ov.ambient_temperature_k.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.ambient_temperature_k = Some(val);
+            }
+            "--molar-mass" => {
+                if ov.molar_mass_kg_mol.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.molar_mass_kg_mol = Some(val);
+            }
+            "--gamma" => {
+                if ov.gamma.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.gamma = Some(val);
+            }
+            "--gravity" => {
+                if ov.gravity_m_s2.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.gravity_m_s2 = Some(val);
+            }
+            "--diameter" => {
+                if ov.molecular_diameter_m.is_some() {
+                    return dup_err(flag, stderr);
+                }
+                ov.molecular_diameter_m = Some(val);
+            }
+            "--volume-ml" => {
+                if bench_set[0] {
+                    return dup_err(flag, stderr);
+                }
+                bench[0] = val;
+                bench_set[0] = true;
+            }
+            "--area-mm2" => {
+                if bench_set[1] {
+                    return dup_err(flag, stderr);
+                }
+                bench[1] = val;
+                bench_set[1] = true;
+            }
+            "--cd" => {
+                if bench_set[2] {
+                    return dup_err(flag, stderr);
+                }
+                bench[2] = val;
+                bench_set[2] = true;
+            }
+            "--overpressure-pa" => {
+                if bench_set[3] {
+                    return dup_err(flag, stderr);
+                }
+                bench[3] = val;
+                bench_set[3] = true;
+            }
+            _ => unreachable!("flag validated above"),
         }
         i += 1;
     }
@@ -1352,10 +1460,7 @@ fn run_universe_eval(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn
 }
 
 fn run_universe_compare(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
-    if args
-        .iter()
-        .any(|a| matches!(a.to_str(), Some("-h" | "--help")))
-    {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
         return output(help::UNIVERSE.as_bytes(), stdout, stderr);
     }
     if args.len() != 2 {

@@ -110,6 +110,13 @@ impl UniverseOverrides {
         if self.any_set() {
             spec.classification = "multiverse-custom".to_owned();
             spec.display_name = format!("{} (Custom Constants)", base.display_name);
+            spec.nonclaim = "Custom fundamental-constant / ambient continuum probe; validity gates apply strictly and no empirical calibration is claimed.".to_owned();
+            if self.molar_mass_kg_mol.is_some() || self.gamma.is_some() {
+                spec.gas_label = format!(
+                    "Custom ideal gas (gamma = {:.3}, M = {:.5} kg/mol)",
+                    spec.gamma, spec.molar_mass_kg_mol
+                );
+            }
         }
         spec
     }
@@ -142,7 +149,7 @@ fn spec_json(s: &UniverseSpec) -> Value {
     })
 }
 
-fn eval_to_value(ev: &UniverseEvaluation) -> Value {
+fn eval_to_value(ev: &UniverseEvaluation) -> Result<Value, String> {
     let bd = ev.blowdown.as_ref().map(|b| {
         json!({
             "t99_s": b.t99_s,
@@ -215,9 +222,10 @@ fn eval_to_value(ev: &UniverseEvaluation) -> Value {
         }),
     );
     obj.insert("blowdown".into(), bd.unwrap_or(Value::Null));
-    let canon = to_canonical_json(&Value::Object(obj.clone())).unwrap_or_default();
+    let canon = to_canonical_json(&Value::Object(obj.clone()))
+        .map_err(|e| format!("canonicalize universe report failed: {e}"))?;
     obj.insert("record_sha256".into(), json!(sha256_hex(canon.as_bytes())));
-    Value::Object(obj)
+    Ok(Value::Object(obj))
 }
 
 /// List all 8 curated universe presets (defaulting to `earth-standard` CODATA SI).
@@ -263,7 +271,7 @@ pub fn universe_eval_json(
     })?;
     let spec = overrides.apply_to(&base);
     let ev = evaluate_universe(&spec, bench[0], bench[1], bench[2], bench[3])?;
-    Ok(eval_to_value(&ev).to_string())
+    Ok(eval_to_value(&ev)?.to_string())
 }
 
 /// Compare two universes side-by-side with exact dimensionless & scale ratios.
@@ -300,8 +308,8 @@ pub fn universe_compare_json(id_a: &str, id_b: &str, bench: [f64; 4]) -> Result<
 
     Ok(json!({
         "schema": UNIVERSE_COMPARE_SCHEMA,
-        "a": eval_to_value(&ev_a),
-        "b": eval_to_value(&ev_b),
+        "a": eval_to_value(&ev_a)?,
+        "b": eval_to_value(&ev_b)?,
         "ratios_b_over_a": {
             "sound_speed": ratio(ev_b.classical_sound_speed_m_s, ev_a.classical_sound_speed_m_s),
             "universal_gas_constant": ratio(ev_b.universal_gas_constant_j_mol_k, ev_a.universal_gas_constant_j_mol_k),
@@ -352,7 +360,7 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
             science_title: "High-Overpressure Pitch Sweep",
             character_style: "brass-cheek",
             fun_caption: "BWAAA-OOMP! High starting pressure drops fast like a cartoon slide trombone!",
-            science_caption: "200 mL cavity, 2600 Pa initial gauge pressure, strong adiabatic pitch glide.",
+            science_caption: "200 mL cavity, 2600 Pa initial gauge pressure, fast isothermal pressure decay.",
         },
         EntryMeta {
             preset: AcousticPreset::BubbleTuba,
@@ -416,6 +424,7 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
             "elapsed_s": rep.accurate_elapsed_s,
             "jet_kinetic_energy_j": rep.exterior.jet_kinetic_energy_j,
             "true_peak_dbfs": rep.listening.true_peak_dbfs,
+            "intersample_true_peak_dbfs": rep.listening.intersample_true_peak_dbfs,
             "sample_rate_hz": rep.listening.sample_rate_hz,
             "samples": sample_count,
             "pcm_base64": base64_encode(pcm_bytes),

@@ -6,7 +6,34 @@ extends RefCounted
 ## soundboard PCM16 clip, and enclosure frame comes directly from Rust via res://enclosure.json.
 ## Zero OS.execute / zero unverified subprocess execution.
 
-const SUBTAB_LABELS = ["Multiverse", "Soundboard", "Enclosure"]
+const SUBTAB_LABELS = ["Multiverse", "Sounds", "Enclosure"]
+const ALLOWED_UNIVERSES = [
+	"earth-standard",
+	"mars-jezero",
+	"moon-vacuum",
+	"titan-cryo",
+	"cern-lhc-beamline",
+	"gamow-low-c",
+	"heavy-gravity-super-earth",
+	"hot-boltzmann-2x",
+]
+const ALLOWED_UNIVERSE_FLAGS = [
+	"--c",
+	"--kb",
+	"--h",
+	"--g",
+	"--na",
+	"--ambient-pa",
+	"--ambient-k",
+	"--molar-mass",
+	"--gamma",
+	"--gravity",
+	"--diameter",
+	"--volume-ml",
+	"--area-mm2",
+	"--cd",
+	"--overpressure-pa",
+]
 const MODE_LABELS = [
 	"Reference",
 	"Tiled Chamber",
@@ -87,14 +114,15 @@ func setup(studio) -> bool:
 		studio.get_tree().quit(3)
 		return false
 
-	# Sub-tab switcher at top of Page 8 left column (y = 104)
+	# Sub-tab switcher at top of Page 8 left column (y = 102, comfortably clear of x = 324 divider)
 	for t in SUBTAB_LABELS.size():
 		studio._btn(
 			"enc_sub" + str(t),
 			SUBTAB_LABELS[t],
-			Rect2(40 + t * 88, 102, 84, 34),
+			Rect2(36 + t * 90, 102, 86, 34),
 			select_subtab.bind(t)
 		)
+		studio.controls["enc_sub" + str(t)].add_theme_font_size_override("font_size", 13)
 		studio.controls["enc_sub" + str(t)].accessibility_name = "Switch Worlds section to " + SUBTAB_LABELS[t]
 
 	# Sub-tab 0: 12 Universe & Fundamental Constant buttons (8 curated + 4 custom constant probes)
@@ -123,8 +151,11 @@ func setup(studio) -> bool:
 			play_soundboard.bind(i)
 		)
 		studio.controls["enc_snd" + str(i)].accessibility_name = "Play real-physics sound preset " + title
-	studio._btn("enc_snd_play", "Play Again", Rect2(40, 502, 260, 42), play_active_sound)
+	studio._btn("enc_snd_play", "Play Again", Rect2(40, 502, 152, 42), play_active_sound)
 	studio.controls.enc_snd_play.accessibility_name = "Replay selected real-physics soundboard preset"
+	studio._btn("enc_snd_audio", "Sound: Off", Rect2(200, 502, 100, 42), toggle_soundboard_audio)
+	studio.controls.enc_snd_audio.add_theme_font_size_override("font_size", 13)
+	studio.controls.enc_snd_audio.accessibility_name = "Toggle soundboard audio playback on or off"
 	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 556, 260, 36), copy_cli)
 
 	# Sub-tab 2: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
@@ -147,7 +178,11 @@ func setup(studio) -> bool:
 
 func select_subtab(idx: int) -> void:
 	subtab = clampi(idx, 0, SUBTAB_LABELS.size() - 1)
+	fun_anim_active = false
+	fun_anim_t = 0.0
 	if host:
+		host.speaker.stop()
+		host.status = ""
 		host._sync()
 
 func select_universe(idx: int) -> void:
@@ -167,8 +202,23 @@ func toggle_no_flashing() -> void:
 
 func toggle_chill_mute() -> void:
 	chill_muted = not chill_muted
+	if chill_muted and host:
+		host.speaker.stop()
 	if host:
 		host._sync()
+
+func toggle_soundboard_audio() -> void:
+	if not host:
+		return
+	if chill_muted:
+		chill_muted = false
+		if not host.sound:
+			host._audio()
+		else:
+			host.status = "Audio active — click any sound preset to listen."
+			host._sync()
+		return
+	host._audio()
 
 func active_frame() -> Dictionary:
 	if mode_index >= 0 and mode_index < modes.size() and modes[mode_index] is Dictionary:
@@ -195,17 +245,24 @@ func play_active_sound() -> void:
 		return
 	fun_anim_t = 0.0
 	fun_anim_active = true
-	if host.sound and not chill_muted:
+	if not host.sound:
+		host.status = "Audio is off — click Sound: Off (or press M) to hear the synthesized sound."
+	elif chill_muted:
+		host.status = "Audio is muted — click Sound: Off to unmute and hear the synthesized sound."
+	else:
 		var raw_b64: String = str(preset.get("pcm_base64", ""))
-		if raw_b64.length() > 0:
+		if raw_b64.length() > 0 and raw_b64.length() <= 2_097_152:
 			var pcm: PackedByteArray = Marshalls.base64_to_raw(raw_b64)
-			var clip := AudioStreamWAV.new()
-			clip.format = AudioStreamWAV.FORMAT_16_BITS
-			clip.mix_rate = int(preset.get("sample_rate_hz", 48000))
-			clip.data = pcm
-			host.speaker.stop()
-			host.speaker.stream = clip
-			host.speaker.play()
+			if pcm.size() >= 2 and (pcm.size() % 2) == 0:
+				var clip := AudioStreamWAV.new()
+				clip.format = AudioStreamWAV.FORMAT_16_BITS
+				clip.mix_rate = clampi(int(_num(preset, "sample_rate_hz", 48000.0)), 8000, 96000)
+				clip.data = pcm
+				host.speaker.stop()
+				host.speaker.stream = clip
+				host.speaker.play()
+				var safe_id: String = _safe_token(str(preset.get("id", "whoopee")), ["squeaker", "whoopee", "trombone", "bubble-tuba", "rocket-pfft", "stealth-poot"], "whoopee")
+				host.status = "Playing 48 kHz real-physics synthesis (%s)." % safe_id
 	host._sync()
 
 func tick(delta: float) -> void:
@@ -256,13 +313,38 @@ func run_offgrid_invalid() -> void:
 func _safe_token(raw: String, allowlist: Array, fallback: String) -> String:
 	return raw if raw in allowlist else fallback
 
+func _safe_float_token(raw: String) -> String:
+	if raw.is_empty() or raw.length() > 32 or not raw.is_valid_float():
+		return ""
+	var fv: float = float(raw)
+	if not is_finite(fv):
+		return ""
+	for ch_i in raw.length():
+		var c: String = raw.substr(ch_i, 1)
+		if not ("0123456789eE.+-".contains(c)):
+			return ""
+	return raw
+
+func _safe_universe_cli(ev: Dictionary) -> String:
+	var u_meta: Dictionary = ev.get("universe", {}) if ev.get("universe", null) is Dictionary else {}
+	var uid: String = _safe_token(str(u_meta.get("id", "earth-standard")), ALLOWED_UNIVERSES, "earth-standard")
+	var parts: Array[String] = ["fart", "universe", "eval", uid]
+	var raw_example: String = str(ev.get("cli_example", ""))
+	var toks: PackedStringArray = raw_example.split(" ", false)
+	var k: int = 4
+	while k + 1 < toks.size() and parts.size() < 24:
+		var flg: String = toks[k]
+		var safe_val: String = _safe_float_token(toks[k + 1])
+		if flg in ALLOWED_UNIVERSE_FLAGS and not safe_val.is_empty():
+			parts.append(flg)
+			parts.append(safe_val)
+		k += 2
+	return " ".join(parts)
+
 func copy_cli() -> void:
 	var cmd: String = "fart universe eval earth-standard"
 	if subtab == 0:
-		var u: Dictionary = active_universe()
-		var raw_cmd: String = str(u.get("cli_example", "fart universe eval earth-standard"))
-		if raw_cmd.begins_with("fart universe eval ") and raw_cmd.length() <= 160:
-			cmd = raw_cmd
+		cmd = _safe_universe_cli(active_universe())
 	elif subtab == 1:
 		var p: Dictionary = active_sound()
 		var pid: String = str(p.get("id", "whoopee"))
@@ -300,19 +382,52 @@ func control_active(id: String) -> bool:
 func sync_controls(s) -> void:
 	s.controls.enc_chill_flash.text = "No Flashing: " + ("On" if no_flashing else "Off")
 	s.controls.enc_chill_mute.text = "Audio: " + ("Muted" if chill_muted else "Active")
+	var audio_ready: bool = bool(s.sound) and not chill_muted
+	s.controls.enc_snd_audio.text = "Sound: " + ("On" if audio_ready else "Off")
+	s.controls.enc_snd_audio.accessibility_name = "Soundboard audio " + ("on" if audio_ready else "off")
 	for i in soundboard_presets.size():
 		var p: Dictionary = soundboard_presets[i] if soundboard_presets[i] is Dictionary else {}
 		var label: String = str(p.get("fun_title", "Sound")) if s.humor else str(p.get("science_title", "Preset"))
-		s.controls["enc_snd" + str(i)].text = _clip(label, 24)
-	s.controls.enc_snd_play.text = "Play Funny Sound!" if s.humor else "Synthesize & Play"
+		var btn: Button = s.controls["enc_snd" + str(i)]
+		btn.text = _clip(label, 24)
+		btn.accessibility_name = ("Play sound preset " if s.humor else "Synthesize acoustic preset ") + _clip(label, 48)
+	s.controls.enc_snd_play.text = "Play Sound!" if s.humor else "Synthesize"
+	s.controls.enc_snd_play.accessibility_name = "Play selected real-physics acoustic preset"
+
+func _num(d: Dictionary, key: String, fallback: float = 0.0) -> float:
+	var v: Variant = d.get(key, null)
+	if (v is int or v is float) and is_finite(float(v)):
+		return float(v)
+	return fallback
 
 func _clip(txt: String, max_chars: int) -> String:
-	if txt.length() > max_chars:
-		return txt.left(max_chars - 3) + "..."
-	return txt
+	var clean := ""
+	for i in txt.length():
+		var code: int = txt.unicode_at(i)
+		if code < 32 or (code >= 127 and code <= 159) or (code >= 0x202A and code <= 0x202E) or (code >= 0x2066 and code <= 0x2069):
+			clean += " "
+		else:
+			clean += txt.substr(i, 1)
+	if clean.length() > max_chars:
+		return clean.left(max_chars - 3) + "..."
+	return clean
 
 func _sci(v: float) -> String:
-	return String.num_scientific(v)
+	if not is_finite(v):
+		return "n/a"
+	if v == 0.0:
+		return "0"
+	var av: float = absf(v)
+	if av >= 0.01 and av < 10000.0:
+		return "%.3f" % v if av < 10.0 else ("%.2f" % v if av < 1000.0 else "%.1f" % v)
+	var exp_f: float = log(av) / log(10.0)
+	var exp_i: int = floori(exp_f)
+	var mant: float = av / pow(10.0, float(exp_i))
+	if mant >= 9.995:
+		mant /= 10.0
+		exp_i += 1
+	var sign_s: String = "-" if v < 0.0 else ""
+	return "%s%.3fe%+d" % [sign_s, mant, exp_i]
 
 func draw(s) -> void:
 	s.draw_line(Vector2(324, 78), Vector2(324, 756), s.faint)
@@ -346,13 +461,13 @@ func _draw_multiverse(s) -> void:
 	var cls: String = str(u_meta.get("classification", ""))
 	s._text(372, 134, _clip("Multiverse Lab   /   %s   [%s]" % [title, cls], 84), 19, s.ink, true)
 
-	var c_val: float = float(consts.get("speed_of_light_m_s", 299792458.0))
-	var kb_val: float = float(consts.get("boltzmann_j_k", 1.380649e-23))
-	var h_val: float = float(consts.get("planck_j_s", 6.62607015e-34))
-	var g_val: float = float(consts.get("gravitational_const_m3_kg_s2", 6.6743e-11))
-	var na_val: float = float(consts.get("avogadro_per_mol", 6.02214076e23))
-	var r_univ: float = float(thermo.get("universal_gas_constant_j_mol_k", 8.31446))
-	var r_s: float = float(thermo.get("specific_gas_constant_j_kg_k", 287.05))
+	var c_val: float = _num(consts, "speed_of_light_m_s", 299792458.0)
+	var kb_val: float = _num(consts, "boltzmann_j_k", 1.380649e-23)
+	var h_val: float = _num(consts, "planck_j_s", 6.62607015e-34)
+	var g_val: float = _num(consts, "gravitational_const_m3_kg_s2", 6.6743e-11)
+	var na_val: float = _num(consts, "avogadro_per_mol", 6.02214076e23)
+	var r_univ: float = _num(thermo, "universal_gas_constant_j_mol_k", 8.31446)
+	var r_s: float = _num(thermo, "specific_gas_constant_j_kg_k", 287.05)
 
 	# Left column inside top-right card: Tunable Fundamental Constants
 	s._text(372, 168, "Fundamental Constants (SI / Tuned)", 14, s.ink, true)
@@ -361,27 +476,27 @@ func _draw_multiverse(s) -> void:
 	s._text(372, 238, "h   = %s J·s" % _sci(h_val), 13, s.ink)
 	s._text(372, 260, "G   = %s m³/(kg·s²)" % _sci(g_val), 13, s.ink)
 	s._text(372, 282, "N_A = %s mol⁻¹" % _sci(na_val), 13, s.ink)
-	s._text(372, 308, "Derived R_univ = %.4f J/(mol·K)  ·  R_s = %.2f J/(kg·K)" % [r_univ, r_s], 13, s.accent, true)
+	s._text(372, 308, "R_univ = %.3f J/(mol·K) · R_s = %.1f J/(kg·K)" % [r_univ, r_s], 13, s.accent, true)
 
 	# Right column inside top-right card: Planck Natural Scales & Gas Ambient
 	s._text(792, 168, "Planck Natural Units & Ambient State", 14, s.ink, true)
-	s._text(792, 194, "Planck length l_P = %s m" % _sci(float(planck.get("planck_length_m", 0.0))), 13, s.ink)
-	s._text(792, 216, "Planck time   t_P = %s s" % _sci(float(planck.get("planck_time_s", 0.0))), 13, s.ink)
-	s._text(792, 238, "Planck mass   m_P = %s kg" % _sci(float(planck.get("planck_mass_kg", 0.0))), 13, s.ink)
-	s._text(792, 260, "Planck temp   T_P = %s K" % _sci(float(planck.get("planck_temperature_k", 0.0))), 13, s.ink)
-	var p_amb: float = float(u_meta.get("ambient_pressure_pa", 0.0))
-	var t_amb: float = float(u_meta.get("ambient_temperature_k", 293.15))
-	var g_loc: float = float(u_meta.get("gravity_m_s2", 9.80665))
+	s._text(792, 194, "Planck length l_P = %s m" % _sci(_num(planck, "planck_length_m", 0.0)), 13, s.ink)
+	s._text(792, 216, "Planck time   t_P = %s s" % _sci(_num(planck, "planck_time_s", 0.0)), 13, s.ink)
+	s._text(792, 238, "Planck mass   m_P = %s kg" % _sci(_num(planck, "planck_mass_kg", 0.0)), 13, s.ink)
+	s._text(792, 260, "Planck temp   T_P = %s K" % _sci(_num(planck, "planck_temperature_k", 0.0)), 13, s.ink)
+	var p_amb: float = _num(u_meta, "ambient_pressure_pa", 0.0)
+	var t_amb: float = _num(u_meta, "ambient_temperature_k", 293.15)
+	var g_loc: float = _num(u_meta, "gravity_m_s2", 9.80665)
 	s._text(792, 284, "Ambient: %s Pa · %.2f K · g = %.2f m/s²" % [_sci(p_amb), t_amb, g_loc], 13, s.muted)
-	var a_snd: float = float(thermo.get("classical_sound_speed_m_s", 0.0))
-	var a_max: float = float(thermo.get("relativistic_sound_ceiling_m_s", 0.0))
-	s._text(792, 308, "Sound a = %.1f m/s  (causal c/√3 = %s)" % [a_snd, _sci(a_max)], 13, s.ink)
+	var a_snd: float = _num(thermo, "classical_sound_speed_m_s", 0.0)
+	var a_max: float = _num(thermo, "relativistic_sound_ceiling_m_s", 0.0)
+	s._text(792, 308, "Sound a = %s m/s  (c/√3 = %s)" % [_sci(a_snd), _sci(a_max)], 13, s.ink)
 
 	var gas_lbl: String = str(u_meta.get("gas_label", ""))
 	var nonclaim: String = _clip(str(u_meta.get("nonclaim", "")), 106)
-	s._text(372, 344, _clip("Gas: %s  ·  γ = %.3f  ·  M = %.5f kg/mol" % [gas_lbl, float(u_meta.get("gamma", 1.4)), float(u_meta.get("molar_mass_kg_mol", 0.029))], 106), 13, s.muted)
+	s._text(372, 344, _clip("Gas: %s  ·  γ = %.3f  ·  M = %.5f kg/mol" % [gas_lbl, _num(u_meta, "gamma", 1.4), _num(u_meta, "molar_mass_kg_mol", 0.029)], 106), 13, s.muted)
 	s._text(372, 368, "Scope: " + nonclaim, 12, s.muted)
-	s._text(372, 392, _clip("CLI: " + str(ev.get("cli_example", "fart universe eval earth-standard")), 106), 12, s.accent, true)
+	s._text(372, 392, _clip("CLI: " + _safe_universe_cli(ev), 106), 12, s.accent, true)
 
 	# Bottom-right card: CERN Dimensionless Ledger & Continuum Validity
 	s._box(348, 424, 892, 326)
@@ -393,45 +508,49 @@ func _draw_multiverse(s) -> void:
 	s._text(372, 456, "CERN Dimensionless & Validity Ledger   /   " + badge, 17, s.ink if cont_ok else s.accent, true)
 
 	var kn_var: Variant = dimless.get("knudsen_number", null)
-	var kn_txt: String = _sci(float(kn_var)) if kn_var != null else "∞ (vacuum)"
-	var re_val: float = float(dimless.get("reynolds_number", 0.0))
+	var kn_txt: String = _sci(float(kn_var)) if ((kn_var is int or kn_var is float) and is_finite(float(kn_var))) else "∞ (vacuum)"
+	var re_val: float = _num(dimless, "reynolds_number", 0.0)
 	var fr_var: Variant = dimless.get("froude_number", null)
-	var fr_txt: String = "%.1f" % float(fr_var) if fr_var != null else "∞ (0g)"
-	var beta_val: float = float(dimless.get("relativistic_beta", 0.0))
+	var fr_txt: String = "%.1f" % float(fr_var) if ((fr_var is int or fr_var is float) and is_finite(float(fr_var))) else "∞ (0g)"
+	var beta_val: float = _num(dimless, "relativistic_beta", 0.0)
 	var lor_var: Variant = dimless.get("lorentz_gamma", null)
-	var lor_txt: String = "%.6f" % float(lor_var) if lor_var != null else "undefined (v>=c)"
-	var q_deg: float = float(thermo.get("quantum_degeneracy", 0.0))
-	var l_th: float = float(thermo.get("thermal_de_broglie_m", 0.0))
+	var lor_txt: String = "%.6f" % float(lor_var) if ((lor_var is int or lor_var is float) and is_finite(float(lor_var))) else ("withheld (v>=c)" if beta_val >= 0.999999 else "withheld (a>=c/√3)")
+	var q_deg: float = _num(thermo, "quantum_degeneracy", 0.0)
+	var l_th: float = _num(thermo, "thermal_de_broglie_m", 0.0)
 
 	s._text(372, 490, "Knudsen Kn = %s [%s]   ·   Reynolds Re = %s   ·   Froude Fr = %s" % [kn_txt, kn_reg, _sci(re_val), fr_txt], 13, s.ink)
 	s._text(372, 516, "Relativistic β = v/c = %s   ·   Lorentz γ_L = %s   [%s]" % [_sci(beta_val), lor_txt, rel_reg], 13, s.ink)
 	s._text(372, 542, "Thermal de Broglie λ_th = %s m   ·   Quantum degeneracy n·λ_th³ = %s" % [_sci(l_th), _sci(q_deg)], 13, s.ink)
-	s._text(372, 568, "Acoustic medium: %s   ·   Dynamic viscosity μ = %s Pa·s" % ["active" if ac_ok else "NONE (silent)", _sci(float(thermo.get("dynamic_viscosity_pa_s", 0.0)))], 13, s.muted)
+	s._text(372, 568, "Acoustic medium: %s   ·   Dynamic viscosity μ = %s Pa·s" % ["active" if ac_ok else "NONE (silent)", _sci(_num(thermo, "dynamic_viscosity_pa_s", 0.0))], 13, s.muted)
 
 	s._line(372, 588, 1216)
 	if cont_ok and not bd.is_empty():
 		var t99_v: Variant = bd.get("t99_s", null)
-		var t99_s: String = "%.2f ms" % (float(t99_v) * 1000.0) if t99_v != null else "n/a"
-		var mach0: float = float(bd.get("initial_mach", 0.0))
-		var recoil: float = float(bd.get("recoil_impulse_n_s", 0.0))
+		var t99_s: String = "%.2f ms" % (float(t99_v) * 1000.0) if ((t99_v is int or t99_v is float) and is_finite(float(t99_v))) else "n/a"
+		var mach0: float = _num(bd, "initial_mach", 0.0)
+		var recoil: float = _num(bd, "recoil_impulse_n_s", 0.0)
 		var hz_v: Variant = bd.get("helmholtz_hz", null)
-		var hz_s: String = "%.1f Hz" % float(hz_v) if hz_v != null else "silent"
+		var hz_s: String = "%.1f Hz" % float(hz_v) if ((hz_v is int or hz_v is float) and is_finite(float(hz_v))) else "silent"
 		var choked: bool = bool(bd.get("initially_choked", false))
 		s._text(372, 618, "Coupled Continuum Blowdown Solution (100 mL · 1.0 mm² · Cd 0.80)", 14, s.ink, true)
 		s._text(372, 646, "t99 = %s  ·  Initial Mach = %.3f (%s)  ·  Helmholtz = %s" % [t99_s, mach0, "CHOKED" if choked else "subsonic", hz_s], 14, s.accent if choked else s.ink, true)
-		s._text(372, 674, "Recoil impulse = %s N·s  ·  Mass residual = %s kg  ·  Emitted mass = %s kg" % [_sci(recoil), _sci(float(bd.get("mass_residual_kg", 0.0))), _sci(float(bd.get("emitted_mass_kg", 0.0)))], 13, s.muted)
+		s._text(372, 674, "Recoil impulse = %s N·s  ·  Mass residual = %s kg  ·  Emitted mass = %s kg" % [_sci(recoil), _sci(_num(bd, "mass_residual_kg", 0.0)), _sci(_num(bd, "emitted_mass_kg", 0.0))], 13, s.muted)
 	else:
 		s._text(372, 618, "Continuum Blowdown Intentionally Withheld — Physical Boundary Exceeded", 15, s.accent, true)
 		s._text(372, 646, "F.A.R.T. Lab refuses to fabricate Navier-Stokes/Euler results outside continuum, classical, or causal regimes.", 13, s.ink)
 
 	var raw_notes: Variant = valid.get("notes", [])
 	var notes: Array = raw_notes if raw_notes is Array else []
-	if notes.size() > 0:
+	if notes.size() == 1:
 		s._text(372, 704, "Diagnostic: " + _clip(str(notes[0]), 98), 12, s.accent, true)
+		s._text(372, 730, "Use `fart universe eval --c ... --kb ... --h ... --g ... --na ...` to explore any custom universe offline.", 12, s.muted)
+	elif notes.size() >= 2:
+		s._text(372, 702, "Diagnostic 1: " + _clip(str(notes[0]), 96), 12, s.accent, true)
+		s._text(372, 724, "Diagnostic 2: " + _clip(str(notes[1]), 96), 12, s.accent, true)
 	else:
-		var sha: String = str(ev.get("record_sha256", "")).left(24)
+		var sha: String = _clip(str(ev.get("record_sha256", "")), 24)
 		s._text(372, 704, "All continuum, classical, and relativistic causality checks satisfied  ·  SHA-256: " + sha, 12, s.muted)
-	s._text(372, 730, "Use `fart universe eval --c ... --kb ... --h ... --g ... --na ...` to explore any custom universe offline.", 12, s.muted)
+		s._text(372, 730, "Use `fart universe eval --c ... --kb ... --h ... --g ... --na ...` to explore any custom universe offline.", 12, s.muted)
 
 func _draw_soundboard(s) -> void:
 	var p: Dictionary = active_sound()
@@ -460,7 +579,6 @@ func _draw_soundboard(s) -> void:
 		var cx: float = 610.0 + recoil_shift
 		var cy: float = 258.0
 		var rx: float = 48.0 + bounce * 7.0
-		var ry: float = 52.0 - bounce * 6.0
 		var body_col: Color = Color("f6b89e") if not s.dark else Color("d99379")
 		var style_id: String = str(p.get("character_style", "cheek-balloon"))
 		if style_id == "whoopee-cushion":
@@ -512,10 +630,10 @@ func _draw_soundboard(s) -> void:
 		s.draw_rect(Rect2(440, 204, 150, 104), s.soft)
 		s.draw_rect(Rect2(440, 204, 150, 104), s.ink, false, 2.0)
 		s._text(468, 252, "Reservoir V", 14, s.ink, true)
-		s._text(468, 274, "%.0f mL" % float(p.get("volume_ml", 100.0)), 13, s.muted)
+		s._text(468, 274, "%.0f mL" % _num(p, "volume_ml", 100.0), 13, s.muted)
 		s.draw_line(Vector2(590, 256), Vector2(680, 256), s.ink, 3.0)
 		s.draw_rect(Rect2(680, 224, 34, 64), s.accent)
-		s._text(648, 210, "2-Mass Valve (k1=%.0f N/m)" % float(p.get("stiffness_k1_n_m", 72.0)), 12, s.ink, true)
+		s._text(648, 210, "2-Mass Valve (k1=%.0f N/m)" % _num(p, "stiffness_k1_n_m", 72.0), 12, s.ink, true)
 		for ring in 4:
 			var rad: float = 28.0 + float(ring) * 28.0 + (puff_t * 22.0 if fun_anim_active else 0.0)
 			s.draw_arc(Vector2(736, 256), rad, -0.7, 0.7, 24, s.accent, 2.0, true)
@@ -529,16 +647,16 @@ func _draw_soundboard(s) -> void:
 	# Bottom-right card: The Real Science Behind the Sound
 	s._box(348, 464, 892, 286)
 	s._text(372, 496, "The Real Physics Inside This Sound   /   Transparent Patch over ref:rp1:v1", 17, s.ink, true)
-	var v_ml: float = float(p.get("volume_ml", 100.0))
-	var a_mm2: float = float(p.get("area_mm2", 1.0))
-	var dp_pa: float = float(p.get("overpressure_pa", 930.0))
-	var k1: float = float(p.get("stiffness_k1_n_m", 72.0))
-	var m_mg: float = float(p.get("valve_mass_mg", 110.0))
-	var f0: float = float(p.get("fundamental_hz", 0.0))
-	var dur_ms: float = float(p.get("elapsed_s", 0.0)) * 1000.0
-	var ke_j: float = float(p.get("jet_kinetic_energy_j", 0.0))
-	var peak_db: float = float(p.get("true_peak_dbfs", -1.0))
-	var sha: String = str(p.get("record_sha256", "")).left(28)
+	var v_ml: float = _num(p, "volume_ml", 100.0)
+	var a_mm2: float = _num(p, "area_mm2", 1.0)
+	var dp_pa: float = _num(p, "overpressure_pa", 930.0)
+	var k1: float = _num(p, "stiffness_k1_n_m", 72.0)
+	var m_mg: float = _num(p, "valve_mass_mg", 110.0)
+	var f0: float = _num(p, "fundamental_hz", 0.0)
+	var dur_ms: float = _num(p, "elapsed_s", 0.0) * 1000.0
+	var ke_j: float = _num(p, "jet_kinetic_energy_j", 0.0)
+	var peak_db: float = _num(p, "intersample_true_peak_dbfs", _num(p, "true_peak_dbfs", -1.0))
+	var sha: String = _clip(str(p.get("record_sha256", "")), 28)
 
 	s._text(372, 534, "Volume: %.0f mL   ·   Aperture: %.2f mm²   ·   Overpressure: %.0f Pa" % [v_ml, a_mm2, dp_pa], 14, s.ink)
 	s._text(372, 562, "Valve Stiffness k1: %.1f N/m   ·   Valve Mass: %.2f mg   ·   Flutter Fundamental: %.1f Hz" % [k1, m_mg, f0], 14, s.accent, true)
@@ -546,8 +664,9 @@ func _draw_soundboard(s) -> void:
 	s._line(372, 616, 1216)
 	s._text(372, 646, "Why it sounds this way:", 14, s.ink, true)
 	s._text(372, 672, "Light, stiff valves (high k1 / small mass) oscillate fast -> high squeak. Heavy, floppy valves -> low rumble!", 13, s.muted)
-	s._text(372, 700, "Physics+Audio SHA-256: %s   ·   CLI: fart quick --preset %s" % [sha, str(p.get("id", "whoopee"))], 12, s.accent, true)
-	s._text(372, 724, "Turning Humor off in the top-right ⚙ Settings removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
+	var safe_pid: String = _safe_token(str(p.get("id", "whoopee")), ["squeaker", "whoopee", "trombone", "bubble-tuba", "rocket-pfft", "stealth-poot"], "whoopee")
+	s._text(372, 700, "Physics+Audio SHA-256: %s   ·   CLI: fart quick --preset %s" % [sha, safe_pid], 12, s.accent, true)
+	s._text(372, 724, "Turning Humor off in the top-right Settings menu removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
 
 func _draw_enclosure(s) -> void:
 	var frame: Dictionary = active_frame()
@@ -636,8 +755,8 @@ func _draw_enclosure(s) -> void:
 	else:
 		var raw_branches: Variant = mach_area.get("branches", [])
 		var branches: Array = raw_branches if raw_branches is Array else []
-		if branches.size() == 2:
-			s._text(372, 382, "Isentropic Mach-Area (A/A*=2.0, γ=1.4): subsonic Ma %.4f  |  supersonic Ma %.4f (neither chosen silently)" % [float(branches[0].get("mach", 0.0)), float(branches[1].get("mach", 0.0))], 12, s.ink)
+		if branches.size() == 2 and branches[0] is Dictionary and branches[1] is Dictionary:
+			s._text(372, 382, "Isentropic Mach-Area (A/A*=2.0, γ=1.4): subsonic Ma %.4f  |  supersonic Ma %.4f (neither chosen silently)" % [_num(branches[0], "mach", 0.0), _num(branches[1], "mach", 0.0)], 12, s.ink)
 	s._text(372, 416, "CLI: fart enclosure inspect --mode %s" % cli_mode, 12, s.accent, true)
 
 	# Bottom-right card: Off-Grid Domain Validation & Dual-Branch Reference

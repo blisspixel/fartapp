@@ -258,3 +258,108 @@ fn six_playful_soundboard_presets_synthesize_real_safe_physics_audio() {
         "expected squeaker ({f_squeaker} Hz) >> whoopee ({f_whoopee} Hz)"
     );
 }
+
+#[test]
+fn round5_multiverse_numerical_edge_cases_and_exact_physical_contracts() {
+    // 1. High pressure-ratio continuum blowdowns must converge without AccuracyNotAchieved.
+    for (p_amb, dp) in [
+        (1_000.0, 500_000.0),
+        (610.0, 200_000.0),
+        (2_000.0, 300_000.0),
+    ] {
+        let mut spec = find_universe("earth-standard").unwrap();
+        spec.ambient_pressure_pa = p_amb;
+        let ev = evaluate_universe(&spec, 100.0, 1.0, 0.80, dp).unwrap();
+        assert!(
+            ev.continuum_solver_valid,
+            "expected continuum valid at p_amb={p_amb}, dp={dp}"
+        );
+        let bd = ev.blowdown.as_ref().unwrap();
+        assert!(
+            bd.t99_s.is_some_and(|t| t > 0.0 && t.is_finite()),
+            "missing finite t99 at p_amb={p_amb}, dp={dp}"
+        );
+        assert!(bd.initially_choked);
+        assert!(
+            (bd.initial_mach - 1.0).abs() < 1e-6,
+            "choked throat Mach must be 1.0, got {}",
+            bd.initial_mach
+        );
+    }
+
+    // 2. Tiny excess-pressure fraction at high ambient pressure must not collapse to 1 step
+    // and obeys the exact isothermal small-dp scaling law t99 ~ 1 / sqrt(p_amb) (~5.29 ms at 100 atm).
+    let mut dense = find_universe("earth-standard").unwrap();
+    dense.ambient_pressure_pa = 1e7;
+    let ev_dense = evaluate_universe(&dense, 100.0, 1.0, 0.80, 930.0).unwrap();
+    let bd_dense = ev_dense.blowdown.as_ref().unwrap();
+    let expected_dense_t99 = 0.05255 / (1e7_f64 / 101_325.0).sqrt();
+    assert!(
+        bd_dense
+            .t99_s
+            .is_some_and(|t| ((t - expected_dense_t99) / expected_dense_t99).abs() < 0.02),
+        "expected multi-step t99 ~ {expected_dense_t99:.6} s for dense ambient, got {:?}",
+        bd_dense.t99_s
+    );
+    let ev_tiny_dp = evaluate_universe(&dense, 100.0, 1.0, 0.80, 10.0).unwrap();
+    assert!(
+        ev_tiny_dp
+            .blowdown
+            .as_ref()
+            .unwrap()
+            .t99_s
+            .is_some_and(|t| t > 0.0 && t.is_finite())
+    );
+
+    // 3. Mars Jezero choked initial_mach == 1.0 and Earth thin-plate Helmholtz frequency (~176.4 Hz).
+    let mars = find_universe("mars-jezero").unwrap();
+    let ev_mars = evaluate_universe(&mars, 100.0, 1.0, 0.80, 930.0).unwrap();
+    let bd_mars = ev_mars.blowdown.as_ref().unwrap();
+    assert!(bd_mars.initially_choked);
+    assert!((bd_mars.initial_mach - 1.0).abs() < 1e-6);
+
+    let earth = find_universe("earth-standard").unwrap();
+    let ev_earth = evaluate_universe(&earth, 100.0, 1.0, 0.80, 930.0).unwrap();
+    let f_h = ev_earth.blowdown.as_ref().unwrap().helmholtz_hz.unwrap();
+    assert!(
+        (f_h - 176.4).abs() < 1.0,
+        "expected flanged thin-plate Helmholtz ~176.4 Hz, got {f_h}"
+    );
+
+    // 4. Gamow slow-light default (930 Pa) triggers RelativisticCorrectionRequired via a_class / c > 0.05.
+    let gamow = find_universe("gamow-low-c").unwrap();
+    let ev_gamow_def = evaluate_universe(&gamow, 100.0, 1.0, 0.80, 930.0).unwrap();
+    assert_eq!(
+        ev_gamow_def.relativistic_regime,
+        RelativisticRegime::RelativisticCorrectionRequired
+    );
+    assert!(
+        ev_gamow_def
+            .validity_notes
+            .iter()
+            .any(|n| n.contains("a/c ="))
+    );
+
+    // 5. Subnormal gravity produces finite froude_number without inf/NaN; ultra-tiny pressure yields None MFP/Kn.
+    let mut sub_g = earth.clone();
+    sub_g.gravity_m_s2 = 1e-321;
+    let ev_sub_g = evaluate_universe(&sub_g, 100.0, 1.0, 0.80, 930.0).unwrap();
+    assert!(ev_sub_g.froude_number.is_some_and(f64::is_finite));
+
+    let mut tiny_p = earth.clone();
+    tiny_p.ambient_pressure_pa = 1e-315;
+    let ev_tiny_p = evaluate_universe(&tiny_p, 100.0, 1.0, 0.80, 930.0).unwrap();
+    assert_eq!(ev_tiny_p.knudsen_regime, KnudsenRegime::FreeMolecular);
+    assert!(ev_tiny_p.mean_free_path_m.is_none());
+    assert!(ev_tiny_p.knudsen_number.is_none());
+    assert!(!ev_tiny_p.continuum_solver_valid);
+
+    // 6. Quantum-degenerate gas disables classical acoustic_medium_valid too.
+    let mut quant = earth;
+    quant.constants.planck_j_s = 1e-30;
+    quant.ambient_temperature_k = 1.0;
+    quant.ambient_pressure_pa = 500_000.0;
+    let ev_q = evaluate_universe(&quant, 100.0, 1.0, 0.80, 100_000.0).unwrap();
+    assert!(!ev_q.continuum_solver_valid);
+    assert!(!ev_q.acoustic_medium_valid);
+}

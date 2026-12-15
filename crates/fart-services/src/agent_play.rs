@@ -740,7 +740,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"},
                 {"name": "calc_convert", "inputSchema":{"type":"object","additionalProperties":false,"required":["value","from","to"],"properties":{"value":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"sigma":{"type":"number"},"ambient_pa":{"type":"number"},"ambient_sigma_pa":{"type":"number"}}}, "description": "Exact rational SI/aerospace unit conversion with gauge/absolute and temperature-interval frame guards"},
                 {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"},
-                {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"}
+                {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"molecular_diameter_m":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1094,6 +1094,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                         "molar_mass_kg_mol",
                         "gamma",
                         "gravity_m_s2",
+                        "molecular_diameter_m",
                         "volume_ml",
                         "area_mm2",
                         "cd",
@@ -1143,7 +1144,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                                 molar_mass_kg_mol: opt_num("molar_mass_kg_mol")?,
                                 gamma: opt_num("gamma")?,
                                 gravity_m_s2: opt_num("gravity_m_s2")?,
-                                molecular_diameter_m: None,
+                                molecular_diameter_m: opt_num("molecular_diameter_m")?,
                             };
                             let bench = [
                                 opt_num("volume_ml")?.unwrap_or(100.0),

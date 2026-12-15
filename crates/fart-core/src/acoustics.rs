@@ -109,7 +109,7 @@ pub enum AcousticPreset {
     Trombone,
     /// Heavy damped low-frequency wobble (220 mL, 1.8 mm^2, heavy valve mass).
     BubbleTuba,
-    /// High-pressure sonic choked hiss + snappy recoil impulse (120 mL, 3800 Pa).
+    /// High-overpressure energetic subsonic jet + snappy recoil impulse (120 mL, 3800 Pa).
     RocketPfft,
     /// Gentle whispery subsonic puff (65 mL, 380 Pa soft overpressure).
     StealthPoot,

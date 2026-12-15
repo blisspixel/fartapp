@@ -156,11 +156,111 @@ fn cli_universe_list_eval_compare_soundboard_and_worker_mcp_integration() {
         assert_ne!(run_cli(bad, b"").0, 0, "expected failure for {:?}", bad);
     }
     for ok_help in [
-        &["universe", "list", "--help"][..],
+        &["universe", "help"][..],
+        &["universe", "list", "--help"],
         &["universe", "eval", "--help"],
         &["universe", "compare", "--help"],
         &["universe", "soundboard", "--help"],
     ] {
         assert_eq!(run_cli(ok_help, b"").0, 0);
     }
+
+    // 7. Round 5 CLI & service hardening regressions:
+    // - Unknown option with ANSI escape is rejected immediately & sanitized on stderr.
+    let (c_ansi, _, e_ansi) = run_cli(&["universe", "eval", "--bad\x1b[31mflag", "123"], b"");
+    assert_ne!(c_ansi, 0);
+    assert!(e_ansi.contains("unknown option"));
+    assert!(
+        !e_ansi.contains('\x1b'),
+        "raw ANSI escape leaked to stderr: {e_ansi:?}"
+    );
+    // - Duplicate flags are rejected; `--help bogus` is rejected; `--` ends flags.
+    for bad_r5 in [
+        &["universe", "--help", "bogus"][..],
+        &["universe", "eval", "--help", "--bogus"],
+        &["universe", "compare", "--help", "extra"],
+        &["universe", "eval", "--c", "1000", "--c", "2000"],
+        &[
+            "universe",
+            "eval",
+            "--volume-ml",
+            "100",
+            "--volume-ml",
+            "120",
+        ],
+        &["universe", "eval", "--", "-unknown"],
+    ] {
+        assert_ne!(
+            run_cli(bad_r5, b"").0,
+            0,
+            "expected failure for {:?}",
+            bad_r5
+        );
+    }
+    // - Custom overrides refresh gas_label & nonclaim so Earth labels are not left stale.
+    assert!(
+        custom["universe"]["nonclaim"]
+            .as_str()
+            .unwrap()
+            .contains("Custom")
+    );
+    assert!(
+        custom["universe"]["gas_label"]
+            .as_str()
+            .unwrap()
+            .contains("Custom")
+    );
+    // - Soundboard exports intersample_true_peak_dbfs and accurate isothermal Trombone caption.
+    let presets_arr = sb["presets"].as_array().unwrap();
+    for p in presets_arr {
+        assert!(p["intersample_true_peak_dbfs"].as_f64().is_some());
+    }
+    let trombone = presets_arr.iter().find(|p| p["id"] == "trombone").unwrap();
+    assert!(
+        trombone["science_caption"]
+            .as_str()
+            .unwrap()
+            .contains("isothermal")
+    );
+    // - `fart quick --preset whoopee` emits custom preset humor caption (not fallback "Reference Pfft").
+    let whoopee_cap = qv["humor"]["caption"].as_str().unwrap();
+    assert!(whoopee_cap.contains("floppy") && !whoopee_cap.contains("Reference Pfft"));
+    // - Worker `eval_universe` accepts `molecular_diameter_m` override.
+    let w_diam = concat!(
+        r#"{"schema":"fart.worker-request/v1","seq":1,"op":"eval_universe","universe":"earth-standard","molecular_diameter_m":5e-10}"#,
+        "\n",
+        r#"{"schema":"fart.worker-request/v1","seq":2,"op":"shutdown"}"#,
+        "\n",
+    );
+    let (cwd, owd, ewd) = run_cli(&["worker"], w_diam.as_bytes());
+    assert_eq!(cwd, 0, "{ewd}");
+    let wd_val: Value = serde_json::from_str(owd.lines().next().unwrap()).unwrap();
+    assert_eq!(wd_val["status"], "ok");
+    assert!(
+        (wd_val["result"]["universe"]["molecular_diameter_m"]
+            .as_f64()
+            .unwrap()
+            - 5e-10)
+            .abs()
+            < 1e-18
+    );
+
+    // - MCP `universe_eval` accepts `molecular_diameter_m` override as well.
+    let mcp_req = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"universe_eval","arguments":{"universe":"earth-standard","molecular_diameter_m":4.5e-10}}}"#,
+        "\n",
+    );
+    let (cmcp, omcp, emcp) = run_cli(&["mcp", "stdio"], mcp_req.as_bytes());
+    assert_eq!(cmcp, 0, "{emcp}");
+    let mcp_val: Value = serde_json::from_str(omcp.lines().next().unwrap()).unwrap();
+    let mcp_body: Value =
+        serde_json::from_str(mcp_val["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert!(
+        (mcp_body["universe"]["molecular_diameter_m"]
+            .as_f64()
+            .unwrap()
+            - 4.5e-10)
+            .abs()
+            < 1e-18
+    );
 }

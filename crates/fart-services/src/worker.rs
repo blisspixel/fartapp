@@ -640,6 +640,7 @@ impl WorkerSession {
                 "molar_mass_kg_mol",
                 "gamma",
                 "gravity_m_s2",
+                "molecular_diameter_m",
                 "volume_ml",
                 "area_mm2",
                 "cd",
@@ -689,7 +690,7 @@ impl WorkerSession {
                 molar_mass_kg_mol: opt_f64("molar_mass_kg_mol")?,
                 gamma: opt_f64("gamma")?,
                 gravity_m_s2: opt_f64("gravity_m_s2")?,
-                molecular_diameter_m: None,
+                molecular_diameter_m: opt_f64("molecular_diameter_m")?,
             };
             let bench = [
                 opt_f64("volume_ml")?.unwrap_or(100.0),

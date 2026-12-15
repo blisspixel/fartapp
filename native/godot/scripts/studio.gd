@@ -29,6 +29,7 @@ var settings_panel := Panel.new()
 var settings_title := Label.new()
 var settings_sub := Label.new()
 var settings_controls := {}
+var gear_icon: ImageTexture
 var sample_table := ItemList.new()
 var page := 0
 var mission := 0
@@ -210,7 +211,7 @@ func _setup_settings_panel() -> void:
 	settings_title.add_theme_font_size_override("font_size", 17)
 	settings_title.add_theme_font_override("font", bold)
 	settings_panel.add_child(settings_title)
-	settings_sub.text = "Presentation & Humor preferences · Physics unchanged"
+	settings_sub.text = "Theme, humor & motion · Physics unchanged"
 	settings_sub.position = Vector2(20, 39)
 	settings_sub.size = Vector2(314, 20)
 	settings_sub.add_theme_font_size_override("font_size", 12)
@@ -287,6 +288,7 @@ func _palette() -> void:
 	ink = Color("f3f3f2" if dark else "1a1a19")
 	muted = Color("ababaa" if dark else "61615f")
 	accent = Color("ffb473" if dark else "a33e0e")
+	gear_icon = _gear_icon(ink)
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
 	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
 	settings_title.add_theme_color_override("font_color", ink)
@@ -435,7 +437,7 @@ func _sync() -> void:
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.settings.text = "×" if settings_open else ""
-	controls.settings.icon = null if settings_open else _gear_icon(ink)
+	controls.settings.icon = null if settings_open else gear_icon
 	controls.depth.text = "Depth: " + DEPTHS[depth_mode]
 	settings_panel.visible = settings_open and page != 5
 	sample_table.visible = page == 0 and depth_mode == 2 and not map_mode
@@ -767,6 +769,15 @@ func _input(event: InputEvent) -> void:
 			KEY_M: _audio()
 			KEY_COMMA, KEY_PERIOD: designer.seek(designer.elapsed * 48000.0 / float(designer.row.samples) + (0.005 if event.keycode == KEY_PERIOD else -0.005))
 			_: return
+	elif page == 8:
+		match event.keycode:
+			KEY_M: _audio()
+			KEY_SPACE:
+				if enclosure.subtab == 1:
+					enclosure.play_active_sound()
+				else:
+					return
+			_: return
 	elif page == 0 and not map_mode and event.keycode in [KEY_COMMA, KEY_PERIOD]:
 		_seek(phase + (0.01 if event.keycode == KEY_PERIOD else -0.01))
 	elif page < 2:
@@ -908,7 +919,7 @@ func _draw() -> void:
 		return
 	if page == 8:
 		enclosure.draw(self)
-		_text(42, 779, status if status else "3.0 Native Enclosure & Worlds   /   F6 cycles views", 13, muted)
+		_text(42, 779, status if status else "Worlds & Multiverse Lab   /   M Sound   Space Play   F6 View", 13, muted)
 		return
 	if page < 2:
 		_sidebar()
@@ -1527,18 +1538,27 @@ func _smoke() -> void:
 	enclosure.select_universe(4) # CERN LHC Cryo-He UHV
 	await get_tree().process_frame
 	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "cern lhc uhv withholds continuum blowdown")
+	enclosure.select_universe(5) # Slow Light c (relativistic warning)
+	await get_tree().process_frame
+	_expect(str(enclosure.active_universe().get("dimensionless_groups", {}).get("relativistic_regime", "")) == "relativistic-correction-required", "gamow-low-c flags relativistic-correction-required")
 	enclosure.select_universe(8) # c=200 causality violation
 	await get_tree().process_frame
 	_expect(str(enclosure.active_universe().get("dimensionless_groups", {}).get("relativistic_regime", "")) == "causality-violation", "c=200 flags causality-violation")
+	enclosure.select_universe(11) # Quantum degenerate h
+	await get_tree().process_frame
+	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "quantum degeneracy withholds continuum blowdown")
 	enclosure.select_universe(0) # Reset to Earth SI
-	# Sub-tab 1: Playable Real-Physics Soundboard (Humor ON cartoon vs Humor OFF schematic)
+	# Sub-tab 1: Playable Real-Physics Soundboard (Humor ON cartoon vs Humor OFF schematic + real audio stream)
 	enclosure.select_subtab(1)
 	await get_tree().process_frame
 	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows playful soundboard titles")
+	_audio() # Enable sound to verify real PCM16 soundboard stream synthesis
 	enclosure.play_soundboard(1) # Classic Whoopee
 	await get_tree().process_frame
+	_expect(speaker.stream != null and speaker.stream.get_length() > 0.0, "soundboard decodes and loads real 48 kHz PCM16 clip")
+	_audio() # Restore sound off
 	_jokes() # Flip Humor OFF via Settings toggle
-	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker"), "humor off switches soundboard to biology-neutral titles")
+	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker") and not controls.enc_snd0.accessibility_name.contains("Squeaker"), "humor off switches soundboard titles and a11y labels to biology-neutral")
 	_jokes() # Restore Humor ON
 	# Sub-tab 2: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, and Off-Grid validation.
 	enclosure.select_subtab(2)

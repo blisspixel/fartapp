@@ -534,19 +534,23 @@ pub fn evaluate_universe(
     let (mfp_ext, kn_ext, kn_regime) = if p_amb <= 0.0 {
         (None, None, KnudsenRegime::FreeMolecular)
     } else {
-        let n_amb = p_amb / (kb * t);
-        let mfp = 1.0 / (2.0_f64.sqrt() * PI * d_mol * d_mol * n_amb);
+        let inv_n = (kb * t) / p_amb;
+        let mfp = inv_n / (2.0_f64.sqrt() * PI * d_mol * d_mol);
         let kn = mfp / d_orifice;
-        let regime = if kn < 0.01 {
-            KnudsenRegime::Continuum
-        } else if kn < 0.1 {
-            KnudsenRegime::SlipFlow
-        } else if kn < 10.0 {
-            KnudsenRegime::Transitional
+        if !mfp.is_finite() || !kn.is_finite() {
+            (None, None, KnudsenRegime::FreeMolecular)
         } else {
-            KnudsenRegime::FreeMolecular
-        };
-        (Some(mfp), Some(kn), regime)
+            let regime = if kn < 0.01 {
+                KnudsenRegime::Continuum
+            } else if kn < 0.1 {
+                KnudsenRegime::SlipFlow
+            } else if kn < 10.0 {
+                KnudsenRegime::Transitional
+            } else {
+                KnudsenRegime::FreeMolecular
+            };
+            (Some(mfp), Some(kn), regime)
+        }
     };
 
     // Characteristic isentropic discharge speed (capped at sonic throat speed a_star = a_class * sqrt(2/(gamma+1)))
@@ -561,9 +565,10 @@ pub fn evaluate_universe(
     };
 
     let beta = v_char / c;
+    let a_beta = a_class / c;
     let (rel_regime, lorentz_gamma) = if a_class >= a_rel_max || beta >= 0.999_999 {
         (RelativisticRegime::CausalityViolation, None)
-    } else if beta > 0.05 {
+    } else if beta > 0.05 || a_beta > 0.05 {
         (
             RelativisticRegime::RelativisticCorrectionRequired,
             Some(1.0 / (1.0 - beta * beta).sqrt()),
@@ -589,7 +594,7 @@ pub fn evaluate_universe(
         ));
     } else if kn_regime == KnudsenRegime::SlipFlow {
         validity_notes.push(
-            "slip_flow_warning: 0.01 <= Kn < 0.1 (continuum solution shown with wall-slip caveat)"
+            "slip_flow_warning: 0.01 <= Kn < 0.1 (wall-slip boundary effects apply in the slip-flow regime)"
                 .to_owned(),
         );
     }
@@ -610,7 +615,8 @@ pub fn evaluate_universe(
         }
         RelativisticRegime::RelativisticCorrectionRequired => {
             validity_notes.push(format!(
-                "relativistic_warning: beta = v/c = {beta:.4} > 0.05 (Lorentz gamma = {:.5}; classical solver omits relativistic enthalpy corrections)",
+                "relativistic_warning: max(v/c, a/c) = {:.4} > 0.05 (beta = {beta:.4}, a/c = {a_beta:.4}, Lorentz gamma = {:.5}; classical solver omits relativistic enthalpy corrections)",
+                beta.max(a_beta),
                 lorentz_gamma.unwrap_or(1.0)
             ));
         }
@@ -622,6 +628,7 @@ pub fn evaluate_universe(
             kn_regime,
             KnudsenRegime::Continuum | KnudsenRegime::SlipFlow
         )
+        && quantum_degeneracy < 0.01
         && rel_regime != RelativisticRegime::CausalityViolation;
 
     let rho0 = p0 / (r_s * t);
@@ -631,7 +638,10 @@ pub fn evaluate_universe(
         0.0
     };
     let froude = if spec.gravity_m_s2 > 0.0 {
-        Some(v_char / (spec.gravity_m_s2 * d_orifice).sqrt())
+        let denom = spec.gravity_m_s2.sqrt() * d_orifice.sqrt();
+        (denom > 0.0)
+            .then_some(v_char / denom)
+            .filter(|x| x.is_finite())
     } else {
         None
     };
@@ -652,11 +662,12 @@ pub fn evaluate_universe(
         )
         .map_err(|e| format!("reservoir error: {e:?}"))?;
         let frac_step = if p_amb > 0.0 && p0 > p_amb {
+            let excess_frac = (1.0 - p_amb / p0).clamp(1e-9, 1.0);
             let needed = (p0 / p_amb).ln() / 5e-4;
             if needed > 1800.0 {
-                (1.0 - (p_amb / p0).powf(1.0 / 1800.0)).clamp(5e-4, 0.05)
+                (1.0 - (p_amb / p0).powf(1.0 / 1799.5)).clamp(5e-4, 0.05)
             } else {
-                5e-4
+                (excess_frac / 250.5).clamp(1e-10, 5e-4)
             }
         } else {
             5e-4
@@ -674,8 +685,14 @@ pub fn evaluate_universe(
         .map_err(|e| format!("blowdown config error: {e:?}"))?;
         let opts = AccuracyOptions::new(1e-6, 0.0, 40_000)
             .map_err(|e| format!("accuracy options error: {e:?}"))?;
-        let (res, _) =
+        let (res, evidence) =
             simulate_accurate(&cfg, opts).map_err(|e| format!("simulate error: {e:?}"))?;
+        if !evidence.tolerance_satisfied || !evidence.discharge_complete {
+            return Err(format!(
+                "coupled blowdown did not converge cleanly (tolerance_satisfied={}, discharge_complete={})",
+                evidence.tolerance_satisfied, evidence.discharge_complete
+            ));
+        }
         let miles = compute_physical_milestones(&cfg, &res.samples);
         let init_mdot = res
             .samples
@@ -688,7 +705,8 @@ pub fn evaluate_universe(
             .map(|s| s.exit_speed_m_per_s)
             .unwrap_or(v_char);
         let helmholtz = if acoustic_medium_valid {
-            let l_eff = 0.008 + 0.85 * d_orifice;
+            // Thin-plate flanged orifice end correction (L_eff = 0.85 * D_orifice), consistent with diagnostics.rs.
+            let l_eff = 0.85 * d_orifice;
             Some((a_class / (2.0 * PI)) * (area_m2 / (vol_m3 * l_eff)).sqrt())
         } else {
             None
@@ -702,11 +720,7 @@ pub fn evaluate_universe(
             recoil_impulse_n_s: res.recoil_impulse_n_s,
             initial_mass_flow_kg_s: init_mdot,
             initial_jet_speed_m_s: v_jet_init,
-            initial_mach: if a_class > 0.0 {
-                v_jet_init / a_class
-            } else {
-                0.0
-            },
+            initial_mach: res.initial_restriction.throat_mach,
             helmholtz_hz: helmholtz,
             initially_choked: pr <= p_crit_ratio,
             mass_residual_kg: mass_residual,
