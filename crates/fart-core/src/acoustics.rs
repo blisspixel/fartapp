@@ -76,6 +76,12 @@ pub struct SourceMorphology {
     pub pressure_area_m2: f64,
     /// Observer distance `r` (m) for monopole radiation.
     pub observer_distance_m: f64,
+    /// Specific gas constant `R` of the gas & ambient medium in J/(kg*K) (Earth dry air: `287.05`).
+    pub gas_constant_j_kg_k: f64,
+    /// Ratio of specific heats `gamma = cp / cv` (Earth dry air: `1.4`).
+    pub gamma: f64,
+    /// Dynamic viscosity `mu` in Pa*s for classical Stokes-Kirchhoff attenuation (Earth air: `1.81e-5`).
+    pub dynamic_viscosity_pa_s: f64,
 }
 
 /// Transparent record of every physical parameter altered by a named comic
@@ -337,6 +343,9 @@ impl SourceMorphology {
             damping_ratio: 0.05,
             pressure_area_m2: 3.5e-5,
             observer_distance_m: 1.0,
+            gas_constant_j_kg_k: 287.05,
+            gamma: 1.4,
+            dynamic_viscosity_pa_s: 1.81e-5,
         }
     }
 
@@ -354,12 +363,19 @@ impl SourceMorphology {
             && self.aperture_area_m2 > 0.0
             && self.discharge_coefficient.is_finite()
             && self.discharge_coefficient > 0.0
-            && self.discharge_coefficient <= 1.0)
+            && self.discharge_coefficient <= 1.0
+            && self.gas_constant_j_kg_k.is_finite()
+            && self.gas_constant_j_kg_k > 0.0
+            && self.gamma.is_finite()
+            && self.gamma > 1.0
+            && self.gamma <= 2.0
+            && self.dynamic_viscosity_pa_s.is_finite()
+            && self.dynamic_viscosity_pa_s > 0.0)
         {
             return Err("invalid_source_morphology_parameters".to_owned());
         }
-        let r_air = 287.05;
-        let cv_air = 717.625;
+        let r_gas = self.gas_constant_j_kg_k;
+        let cv_gas = r_gas / (self.gamma - 1.0);
         // Preserve full internal reservoir pressure even when exterior ambient_pressure_pa == 0
         // (vacuum discharge uses a 1 Pa continuum back-pressure floor without collapsing m0).
         let pb = if self.ambient_pressure_pa > 0.0 {
@@ -373,7 +389,7 @@ impl SourceMorphology {
             101_325.0
         };
         let p0 = p_ref + self.overpressure_pa;
-        let m0 = p0 * self.reservoir_volume_m3 / (r_air * self.ambient_temperature_k);
+        let m0 = p0 * self.reservoir_volume_m3 / (r_gas * self.ambient_temperature_k);
         // Keep 5e-4 step fraction for ordinary & level 1..5 cases, but scale up
         // automatically for very high pressure ratios (non-vacuum) so 2048 steps
         // never silently truncate the discharge.
@@ -388,10 +404,10 @@ impl SourceMorphology {
             5e-4
         };
         let comp = Component::new(
-            "n2_air_surrogate",
+            "gas_surrogate",
             Mass::new(m0).map_err(|e| e.reason().to_owned())?,
-            SpecificGasConstant::new(r_air).map_err(|e| e.reason().to_owned())?,
-            IsochoricHeatCapacity::new(cv_air).map_err(|e| e.reason().to_owned())?,
+            SpecificGasConstant::new(r_gas).map_err(|e| e.reason().to_owned())?,
+            IsochoricHeatCapacity::new(cv_gas).map_err(|e| e.reason().to_owned())?,
         )
         .map_err(|e| e.reason().to_owned())?;
         let state = ReservoirState::new(
@@ -789,13 +805,15 @@ pub fn synthesize_traced(
         c1,
         c2,
     );
-    let sound_speed = (1.4 * 287.05 * morphology.ambient_temperature_k).sqrt();
+    let sound_speed =
+        (morphology.gamma * morphology.gas_constant_j_kg_k * morphology.ambient_temperature_k)
+            .sqrt();
     let a_eq = (morphology.aperture_area_m2 / std::f64::consts::PI).sqrt();
 
     if is_vacuum {
         let samples = vec![0.0; count];
         let listening = SafeListeningReceipt {
-            standard: "ITU-T H.872".to_owned(),
+            standard: "BS.1770-5 digital ceiling (not ITU-T H.872 ear exposure)".to_owned(),
             audio_mode: mode,
             sample_rate_hz: fs,
             duration_s: count as f64 / fs as f64,
@@ -1092,15 +1110,15 @@ pub fn synthesize_traced(
         None
     };
 
-    // Classical Stokes-Kirchhoff thermoviscous attenuation in dry air at f_lo:
-    // alpha_np = (2 * pi^2 * f^2) / (rho * c^3) * (4/3 * mu_air + (gamma - 1) * kappa / cp)
+    // Classical Stokes-Kirchhoff thermoviscous attenuation in the active gas medium at f_lo:
+    // alpha_np = (2 * pi^2 * f^2) / (rho * c^3) * (4/3 * mu + (gamma - 1) * kappa / cp)
     // Converted to dB/m via 8.685889638.
     let f_ref = modes.lower_undamped_hz.max(1.0);
-    let mu_air = 1.81e-5_f64;
+    let mu_gas = morphology.dynamic_viscosity_pa_s;
     let prandtl = 0.71_f64;
     let alpha_np = (2.0 * std::f64::consts::PI.powi(2) * f_ref * f_ref)
         / (rho * sound_speed.powi(3))
-        * (mu_air * (4.0 / 3.0 + (1.4 - 1.0) / prandtl));
+        * (mu_gas * (4.0 / 3.0 + (morphology.gamma - 1.0) / prandtl));
     let aeroacoustics = AeroacousticDecomposition {
         sound_speed_m_s: sound_speed,
         retarded_delay_s: dist / sound_speed,
@@ -1205,7 +1223,7 @@ pub fn apply_itu_t_h872_limiter(
             }
         }
         return SafeListeningReceipt {
-            standard: "ITU-T H.872".to_owned(),
+            standard: "BS.1770-5 digital ceiling (not ITU-T H.872 ear exposure)".to_owned(),
             audio_mode: mode,
             sample_rate_hz,
             duration_s: if sample_rate_hz > 0 {
@@ -1288,7 +1306,7 @@ pub fn apply_itu_t_h872_limiter(
         }
     };
     SafeListeningReceipt {
-        standard: "ITU-T H.872".to_owned(),
+        standard: "BS.1770-5 digital ceiling (not ITU-T H.872 ear exposure)".to_owned(),
         audio_mode: mode,
         sample_rate_hz,
         duration_s: n as f64 / sample_rate_hz as f64,

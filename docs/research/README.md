@@ -16,7 +16,7 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 | Pick a mission or invent a game | [Mission route and Freestyle](MISSIONS.md) | Playable examples and proposed progression |
 | Check the plot against the solver | [Can you trust the picture?](INSTRUMENT_DESIGN.md) | Reproduction and visual acceptance tests |
 | Trace a model, uncertainty budget or source | [Result index](#trace-a-result) | Model-specific evidence and open questions |
-| Evaluate Rust libraries, worksheets or large datasets | [Workbench](WORKBENCH.md) | Planned qualification tests |
+| Evaluate Rust libraries, worksheets, calculator, multiverse, or propulsion | [Workbench](WORKBENCH.md) and [Handbook](../HANDBOOK.md) | Shipped offline in Rust (`fart bench`, `calc`, `data`, `profile`, `universe`, `propulsion`, `worker`) |
 
 ## Working studies
 

@@ -11,18 +11,22 @@ Rust workspace).
 | Contract / Requirement | Canonical Specification | Executable Enforcement |
 | --- | --- | --- |
 | Core simulation equations and conservation ledgers | [SIMULATION.md](SIMULATION.md), [BLOWDOWN_REFERENCE.md](BLOWDOWN_REFERENCE.md) | `internal/idealmixturereservoir`, `internal/restrictionflow`, `internal/coupledblowdown`, `crates/fart-core` |
-| Ratified wire contracts (RFC-001 through RFC-010) | [RFC_INDEX.md](RFC_INDEX.md) | `testdata/schemas/*.schema.json`, `internal/scenarioprobe/ratification_test.go`, `crates/fart-services/tests/wave12_ratification.rs`, `crates/fart-cli/tests/wave4_science.rs` |
+| Ratified wire contracts (RFC-001 through RFC-014) | [RFC_INDEX.md](RFC_INDEX.md) | `testdata/schemas/*.schema.json`, `internal/scenarioprobe/ratification_test.go`, `crates/fart-services/tests/wave12_ratification.rs`, `crates/fart-cli/tests/wave4_science.rs`, `crates/fart-cli/tests/wave10_propulsion_cli.rs` |
 | Bounded universality and negative-space refusal | [UNIVERSALITY.md](UNIVERSALITY.md) | `testdata/scenarios/*.json`, `fart capability inspect`, `crates/fart-services/tests/wave13_assurance.rs` |
 | Record identity vs context-occurrence separation | [RECORD_IDENTITY.md](RECORD_IDENTITY.md) | `crates/fart-services/src/archive.rs`, `crates/fart-services/src/worlds.rs` |
 | Cross-language Go/Rust parity (8-ULP randomized + corpora) | [RUST_CORE.md](RUST_CORE.md), [VERIFICATION.md](VERIFICATION.md) | `crates/fart-cli/tests/parity.rs` (`FARTAPP_GO_ORACLE` on Linux, macOS, Windows) |
-| Finite-volume 1D, axisymmetric, 3D, and MPI verification | [KOKKOS_BACKEND.md](KOKKOS_BACKEND.md) | `crates/fart-core/src/field.rs`, `crates/fart-core/src/field3d.rs`, `native/kokkos/fart_field_cabi_ref.c` |
+| Finite-volume 1D, axisymmetric, 3D, and in-process domain decomposition | [KOKKOS_BACKEND.md](KOKKOS_BACKEND.md) | `crates/fart-core/src/field.rs`, `crates/fart-core/src/field3d.rs`, `native/kokkos/fart_field_cabi_ref.c` |
 | Native 2.0 TUI and 3.0 Reference Enclosure isolation | [NATIVE_ENCLOSURE.md](NATIVE_ENCLOSURE.md) | `crates/fart-tui`, `crates/fart-gdext`, `native/godot/` |
 | Brand marks, community kit, and governance | [BRAND_AND_COMMUNITY.md](BRAND_AND_COMMUNITY.md) | `brand/manifest.json`, `brand/variants/`, `brand/community-kit/` |
 
 ## 2. Invariant registry binding
 
-Every machine-verifiable invariant in `internal/assurance/registry.json`
-([INVARIANTS.md](INVARIANTS.md)) and `crates/fart-core` is bound to an executable gate:
+Of the 34 named invariants in `internal/assurance/registry.json`
+([INVARIANTS.md](INVARIANTS.md)), 23 are currently bound directly to Go
+executable checks in the Go registry metadata and 11 remain labeled
+`design-candidate` in the Go registry while their executable checks live in
+`crates/fart-core` / `crates/fart-services` tests (cross-language registry
+unification is tracked under Wave 14). Current executable coverage spans:
 
 1. **Mass, energy, and impulse conservation (`PHY-001`, `PHY-003`, `PHY-004`, `PHY-005`):**
    Closed thermodynamic, mechanical valve RK4, moving-boundary `p dV` bellows,

@@ -285,8 +285,8 @@ Per pull request:
 - Dependency advisory, license, source, ban, and duplicate-version policy.
 - Architecture dependency tests and generated-schema drift checks.
 
-Pull requests run `npm audit --audit-level=low`, `govulncheck` v1.7.0, and
-`cargo deny --locked check` with cargo-deny 0.20.2 inside the CI workflow.
+Pull requests run `npm audit --audit-level=low`, `govulncheck` v1.11.0, and
+`cargo deny --locked check` with cargo-deny 0.22.3 inside the CI workflow.
 The separate Dependency audit workflow runs those same three commands on `main`
 every Monday at 12:17 UTC and through `workflow_dispatch`. It uses
 `contents: read` and the same pinned actions. Its job is not a required

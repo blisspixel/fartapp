@@ -130,14 +130,20 @@ pub fn builtin_universe_count() -> usize {
 }
 
 /// Format a concise one-line TUI summary for built-in universe `index`.
-pub fn universe_overlay_line(index: usize, area_mm2: f64, overpressure_pa: f64) -> Option<String> {
+pub fn universe_overlay_line(
+    index: usize,
+    volume_ml: f64,
+    area_mm2: f64,
+    cd: f64,
+    overpressure_pa: f64,
+) -> Option<String> {
     let list = builtin_universes();
     let u = list.get(index)?;
     let ev = evaluate_universe(
         u,
-        100.0,
+        volume_ml.clamp(1.0, 10_000.0),
         area_mm2.clamp(0.05, 100.0),
-        0.80,
+        cd.clamp(0.1, 1.0),
         overpressure_pa.clamp(10.0, 500_000.0),
     )
     .ok()?;
@@ -513,7 +519,11 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
         ambient_pa: f64,
         ambient_k: f64,
         ambient_rho: f64,
+        gas_r: f64,
+        gamma: f64,
+        viscosity_pa_s: f64,
         overpressure_pa: f64,
+        character_style: &'static str,
         fun_caption: &'static str,
         science_caption: &'static str,
     }
@@ -522,46 +532,62 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
         WorldVoiceSpec {
             id: "earth-sea-level",
             fun_title: "Earth Sea Level",
-            science_title: "Earth ISA (101.3 kPa, 293 K)",
+            science_title: "Earth ISA Air (101.3 kPa, 293 K)",
             ambient_pa: 101_325.0,
             ambient_k: 293.15,
             ambient_rho: 1.204,
+            gas_r: 287.05,
+            gamma: 1.40,
+            viscosity_pa_s: 1.81e-5,
             overpressure_pa: 930.0,
-            fun_caption: "Home sweet Earth! Classic warm sea-level room acoustics.",
-            science_caption: "101.3 kPa, 293.15 K, rho = 1.204 kg/m^3; baseline subsonic monopole radiator.",
+            character_style: "cheek-balloon",
+            fun_caption: "Home sweet Earth! Classic warm sea-level dry-air acoustics.",
+            science_caption: "101.3 kPa, 293.15 K, dry air (R=287.05, gamma=1.40, rho=1.204 kg/m^3); subsonic monopole radiator.",
         },
         WorldVoiceSpec {
             id: "everest-8849m",
             fun_title: "Mt. Everest Top!",
-            science_title: "Everest 8849 m (31.4 kPa, 231 K)",
+            science_title: "Everest 8849 m Air (31.4 kPa, 231 K)",
             ambient_pa: 31_400.0,
             ambient_k: 230.6,
             ambient_rho: 0.475,
+            gas_r: 287.05,
+            gamma: 1.40,
+            viscosity_pa_s: 1.50e-5,
             overpressure_pa: 930.0,
+            character_style: "whoopee-cushion",
             fun_caption: "Thin mountain air! Faster jet speed, 2x longer discharge, and lighter acoustic punch.",
-            science_caption: "31.4 kPa, 230.6 K, rho = 0.475 kg/m^3; lower acoustic radiation impedance.",
+            science_caption: "31.4 kPa, 230.6 K, dry air (R=287.05, gamma=1.40, rho=0.475 kg/m^3); lower sound speed & mass flux.",
         },
         WorldVoiceSpec {
             id: "mars-jezero",
             fun_title: "Mars Rover Puff",
-            science_title: "Mars Ambient Proxy (610 Pa, 210 K)",
+            science_title: "Mars CO2 (610 Pa, 210 K)",
             ambient_pa: 610.0,
             ambient_k: 210.0,
-            ambient_rho: 0.015,
+            ambient_rho: 0.0154,
+            gas_r: 188.92,
+            gamma: 1.289,
+            viscosity_pa_s: 1.07e-5,
             overpressure_pa: 930.0,
-            fun_caption: "WHOA on Mars it goes SUPERSONIC CHOKED in whisper-thin air!",
-            science_caption: "610 Pa choked pressure ratio, rho = 0.015 kg/m^3 (air-closure ambient P/T/rho proxy).",
+            character_style: "astro-butt",
+            fun_caption: "WHOA on Mars it goes SUPERSONIC CHOKED in whisper-thin CO2 (c = 226 m/s)!",
+            science_caption: "610 Pa choked CO2 (R=188.92, gamma=1.289, c=226 m/s, rho=0.0154 kg/m^3); peak-normalized playback.",
         },
         WorldVoiceSpec {
             id: "titan-surface",
             fun_title: "Titan Cold Soup!",
-            science_title: "Titan Ambient Proxy (146.7 kPa, 94 K)",
+            science_title: "Titan Cryo N2 (146.7 kPa, 94 K)",
             ambient_pa: 146_700.0,
             ambient_k: 94.0,
-            ambient_rho: 5.27,
+            ambient_rho: 5.26,
+            gas_r: 296.80,
+            gamma: 1.40,
+            viscosity_pa_s: 6.5e-6,
             overpressure_pa: 930.0,
-            fun_caption: "Thick freezing 94 K atmosphere (4.4x denser than Earth!) — heavy deep thump!",
-            science_caption: "146.7 kPa, 94 K, rho = 5.27 kg/m^3; elevated ambient density (air-closure proxy).",
+            character_style: "bubble-cloud",
+            fun_caption: "Thick freezing 94 K nitrogen (4.4x denser than Earth, c = 198 m/s) — heavy deep thump!",
+            science_caption: "146.7 kPa, 94 K cryo N2 (R=296.80, gamma=1.40, c=198 m/s, rho=5.26 kg/m^3); high mass-flux radiation.",
         },
         WorldVoiceSpec {
             id: "moon-vacuum",
@@ -570,7 +596,11 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             ambient_pa: 0.0,
             ambient_k: 250.0,
             ambient_rho: 0.0,
+            gas_r: 287.05,
+            gamma: 1.40,
+            viscosity_pa_s: 1.81e-5,
             overpressure_pa: 930.0,
+            character_style: "ninja-puff",
             fun_caption: "In space NOBODY can hear you toot! Pure exact digital silence (0.0 RMS).",
             science_caption: "0 Pa, rho = 0 kg/m^3; vacuum_silence = true, -144.0 dBFS exact zero radiation.",
         },
@@ -582,6 +612,9 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
         morph.ambient_pressure_pa = sp.ambient_pa;
         morph.ambient_temperature_k = sp.ambient_k;
         morph.ambient_density_kg_m3 = sp.ambient_rho;
+        morph.gas_constant_j_kg_k = sp.gas_r;
+        morph.gamma = sp.gamma;
+        morph.dynamic_viscosity_pa_s = sp.viscosity_pa_s;
         morph.overpressure_pa = sp.overpressure_pa;
         let synth = synthesize_procedural_audio(
             &morph,
@@ -598,15 +631,20 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             "id": sp.id,
             "fun_title": sp.fun_title,
             "science_title": sp.science_title,
+            "character_style": sp.character_style,
             "fun_caption": sp.fun_caption,
             "science_caption": sp.science_caption,
             "ambient_pressure_pa": sp.ambient_pa,
             "ambient_temperature_k": sp.ambient_k,
             "ambient_density_kg_m3": sp.ambient_rho,
+            "gas_constant_j_kg_k": sp.gas_r,
+            "gamma": sp.gamma,
             "vacuum_silence": synth.oscillator.vacuum_silence,
             "fundamental_hz": synth.oscillator.fundamental_flutter_hz,
             "sound_speed_m_s": synth.aeroacoustics.sound_speed_m_s,
             "radiated_rms_pa": synth.oscillator.radiated_rms_pa,
+            "estimated_spl_db": synth.oscillator.estimated_spl_db,
+            "playback_normalized": !synth.oscillator.vacuum_silence,
             "intersample_true_peak_dbfs": synth.listening.intersample_true_peak_dbfs,
             "sample_rate_hz": synth.listening.sample_rate_hz,
             "samples": pcm_bytes.len() / 2,
@@ -619,7 +657,7 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
     Ok(json!({
         "schema": WORLD_VOICES_SCHEMA,
         "count": voices.len(),
-        "physics_note": "Same 100 mL / 930 Pa chamber synthesized across 5 planetary ambient conditions; Moon vacuum enforces exact zero radiated pressure.",
+        "physics_note": "Same 100 mL / 930 Pa chamber synthesized with planet-specific R, gamma, viscosity, P, T, and rho; non-vacuum playback is peak-normalized while radiated_rms_pa retains physical pressure; Moon vacuum enforces exact zero radiated pressure.",
         "voices": voices
     })
     .to_string())

@@ -20,9 +20,10 @@ planetary acoustic voices, De Laval converging-diverging nozzles with normal
 shocks, Redlich-Kwong real-gas `Z`, and Tsiolkovsky/Hohmann orbital transfers,
 curated world/character profiles, offline harmonic/channel field data analysis
 with checkpoints, and parallel streaming scale checks. A configured MCP host can
-call `valve_design` (with optional `include_audio`), `bench_worksheet`,
-`equation_lookup`, `world_profile_eval`, `calc_convert`, `calc_roots`,
-`universe_eval`, or `propulsion_nozzle` (all read-only).
+call all 12 read-only tools: `reference_inspect`, `model_list`,
+`capability_inspect`, `challenge_list`, `valve_design` (with optional
+`include_audio`), `bench_worksheet`, `equation_lookup`, `world_profile_eval`,
+`calc_convert`, `calc_roots`, `universe_eval`, and `propulsion_nozzle`.
 Preserve the replay values, WAV digest, units, atmosphere, model limits and
 record digest. Do not turn body shape into fitted physiological parameters.
 Use only new output paths in the requested location. For a movie, check that

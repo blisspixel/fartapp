@@ -448,13 +448,17 @@ support for this revision. Stability does not substitute for the adapter's
 revision-specific conformance gate. The implementation decision and current
 portable skill are recorded in [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md).
 
-Local use starts explicitly:
+Local use starts explicitly with the implemented read-only stdio adapter
+(see [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md) for the current 12 shipped
+read-only tools and 2 resources `fart://reference/rp1` and
+`fart://models/registry`):
 
 ```console
-fart mcp serve --transport stdio
+fart mcp stdio
 ```
 
-The compact initial tool set is:
+Planned broader stateful session tools (for future interactive ranked agent play
+beyond the current 12 read-only tools) include:
 
 - `scenario_draft`
 - `scenario_validate`

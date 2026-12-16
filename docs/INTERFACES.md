@@ -21,11 +21,15 @@ a CLI archive, it is not ready to ship.
 
 The planned Rust workspace has strict dependency direction:
 
-The delivered four-crate subset is described in [RUST_CORE.md](RUST_CORE.md).
-Its local reservoir [session profile](PLAY_SESSION.md) supplies native command
-streaming, read-only observations, and retained integrity replay. The general
-architecture below remains the broader target; it does not imply delivered
-checkpoints, remote protocols, or certified archives.
+The delivered six-crate Rust workspace (`fart-domain`, `fart-core`,
+`fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`, implementing all 46 CLI
+commands in `internal/cli/parity.tsv`) is described in [RUST_CORE.md](RUST_CORE.md)
+and [PROJECT_LAYOUT.md](PROJECT_LAYOUT.md). Some illustrative command sketches
+below (`fart lab`, `fart mcp serve`, `fart completions`, `fart audio render`)
+record earlier architectural design names; see [HANDBOOK.md](HANDBOOK.md) for
+the exact implemented CLI syntax (`fart tui`, `fart mcp stdio`, `fart config`,
+`fart quick --wav`, `fart radio tune`, `fart symphony ident`). The diagram
+below preserves the broader multi-backend target:
 
 ```text
 fart-domain      quantities, laws, schemas, regimes, scenario types

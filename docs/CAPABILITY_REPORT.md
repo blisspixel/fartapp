@@ -1,11 +1,9 @@
 # Capability report ratification candidate
 
-Status: design candidate, not ratified.
-
-This document records the decomposition gate for a future singular
-capability-report wire contract. The current Go oracle emits
-`fart.law-capability-report/v0alpha1`. That token remains provisional. Neither
-this document nor the current output is a stable cross-language contract.
+Status: wire schema codified in `testdata/schemas/capability-report.v1.schema.json`
+and tested across Go and Rust (`fart capability inspect`, `RFC-008`), while the
+emitted wire token `fart.law-capability-report/v0alpha1` remains at `v0alpha1`
+pending final `v1` freeze in Wave 14.
 
 The current report places eight separately reported, non-collapsing questions
 about named capabilities under one exact catalog entry. Those questions do not

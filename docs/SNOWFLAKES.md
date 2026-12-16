@@ -135,14 +135,13 @@ command, or private path without explicit player action. A conventional flat
 code is always exported beside the sculpture. Scannability is a presentation
 constraint and never modifies the Lab account or certificate claims.
 
-Planned CLI commands include:
+Implemented CLI commands (`fart artifact --help`) include:
 
 ```console
-fart artifact plumeprint run.fart --output plumeprint.svg
-fart artifact grow run.fart --output fartflake.glb
-fart artifact verify fartflake.glb --view canonical
-fart artifact export fartflake.glb --format glb,stl,png,svg
-fart artifact compare first.fart second.fart --features
+fart artifact plumeprint --preset reference --format svg --output artifacts/plumeprint.svg
+fart artifact grow --preset reference --format glb --output artifacts/fartflake.glb
+fart artifact verify --preset reference
+fart artifact compare --a reference --b big-butt
 ```
 
 ## Geometry and verification gates

@@ -18,7 +18,7 @@ platform support, and release-artifact verification contract for F.A.R.T. Lab.
 
 | Surface | Guarantee | Canonical Source |
 | --- | --- | --- |
-| CLI commands & exit codes | `0` = verified/completed, `1` = usage/refusal/failure, `2` = delegated to Go oracle (`fartapp`) | `crates/fart-cli`, `internal/cli/parity.tsv` |
+| CLI commands & exit codes | `0` = verified/completed, `1` = usage/refusal/failure, `2` = command owned by the other CLI (`fart` implements all 46 commands natively; legacy `fartapp` exits `2` for Rust-only commands) | `crates/fart-cli`, `internal/cli/parity.tsv` |
 | JSON & JSONL records | Explicit `"schema"` field on every output; strict duplicate/unknown/null refusal on inputs | [RFC_INDEX.md](RFC_INDEX.md), `testdata/schemas/` |
 | Error codes | Stable `FART-E-<FAMILY>-<NNNN>` prefixes across Go and Rust | `crates/fart-services/src/lib.rs` |
 | `.fart` archives | `fart.archive/v1` forward-verified; legacy `.fartevidence` migrated via `fart archive migrate` | `crates/fart-services/src/archive.rs` |

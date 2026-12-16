@@ -97,6 +97,8 @@ pub struct TuiConfig {
     pub screen_reader: bool,
     /// Active Terminal Lab scene.
     pub scene: TuiScene,
+    /// True to strip playful titles/labels without altering physics or telemetry.
+    pub no_joke: bool,
 }
 
 impl Default for TuiConfig {
@@ -107,6 +109,7 @@ impl Default for TuiConfig {
             unicode: true,
             screen_reader: false,
             scene: TuiScene::ReferencePfft,
+            no_joke: false,
         }
     }
 }
@@ -564,14 +567,12 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                 buf.draw_box(0, 1, left_w, top_h, "RP-1 Live Instrument", u);
                 buf.draw_box(left_w, 1, right_w, top_h, "Ledger & Plumeprint", u);
                 buf.draw_box(0, bot_y, left_w, bot_h, "Acoustics & Safe Listening", u);
-                buf.draw_box(
-                    left_w,
-                    bot_y,
-                    right_w,
-                    bot_h,
-                    "Conservation of Ass & Audit",
-                    u,
-                );
+                let audit_title = if config.no_joke {
+                    "Conservation & Audit"
+                } else {
+                    "Conservation of Ass & Audit"
+                };
+                buf.draw_box(left_w, bot_y, right_w, bot_h, audit_title, u);
 
                 // Top-left: Blowdown + milestones + sparkline + regime
                 put_in_box(

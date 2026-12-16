@@ -88,7 +88,16 @@ func _ready() -> void:
 		push_error("Missing res://bench.json; rebuild with scripts/prepare_desktop.py")
 		get_tree().quit(3)
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://bench.json"))
+	var fa := FileAccess.open("res://bench.json", FileAccess.READ)
+	if fa == null or fa.get_length() > 64 * 1024 * 1024:
+		if fa != null:
+			fa.close()
+		push_error("Unreadable or oversized res://bench.json; rebuild with scripts/prepare_desktop.py")
+		get_tree().quit(3)
+		return
+	var raw_bench: String = fa.get_as_text()
+	fa.close()
+	var parsed: Variant = JSON.parse_string(raw_bench)
 	if not (parsed is Dictionary):
 		push_error("Corrupt res://bench.json; rebuild with scripts/prepare_desktop.py")
 		get_tree().quit(3)
@@ -466,11 +475,17 @@ func _sync() -> void:
 	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
 	settings_controls.set_text.text = "Large text (+12%):   " + ("On" if large_text else "Off")
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
+	library.humor_on = humor
+	library.reduced_motion = reduced_motion
+	library.large_text = large_text
+	library.chamber.reduced_motion = reduced_motion
+	library._sync()
 	for sid in settings_controls:
 		var sb: Button = settings_controls[sid]
 		var is_close: bool = sid == "set_close"
 		var s_fill := ink if is_close else soft
 		var s_text := paper if is_close else ink
+		sb.add_theme_font_size_override("font_size", _eff_px(14))
 		sb.add_theme_stylebox_override("normal", _style(s_fill, s_fill if is_close else faint))
 		sb.add_theme_stylebox_override("hover", _style(s_fill, muted))
 		sb.add_theme_stylebox_override("pressed", _style(s_fill, ink))
@@ -793,6 +808,10 @@ func _input(event: InputEvent) -> void:
 	elif page == 8:
 		match event.keycode:
 			KEY_M: _audio()
+			KEY_1: enclosure.select_subtab(0)
+			KEY_2: enclosure.select_subtab(1)
+			KEY_3: enclosure.select_subtab(2)
+			KEY_4: enclosure.select_subtab(3)
 			KEY_SPACE:
 				if enclosure.subtab == 1:
 					enclosure.play_active_sound()
@@ -808,6 +827,21 @@ func _input(event: InputEvent) -> void:
 			KEY_P: _pin()
 			KEY_Z: _undo()
 			KEY_R: _restore()
+			KEY_MINUS:
+				if page == 1:
+					_load_mass(-1)
+				else:
+					return
+			KEY_EQUAL:
+				if page == 1:
+					_load_mass(1)
+				else:
+					return
+			KEY_E:
+				if page == 1:
+					_assist()
+				else:
+					return
 			KEY_D:
 				if page == 0:
 					_depth_next()
@@ -831,17 +865,20 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if page != 0:
 		return
-	if not map_mode and depth_mode != 1:
+	if not map_mode and depth_mode == 2:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		dragging = event.pressed and (response.PLOT if map_mode else Rect2(400, 220, 820, 440)).has_point(event.position)
+		var scrub_box: Rect2 = response.PLOT if map_mode else (Rect2(468, 250, 620, 150) if depth_mode == 0 else Rect2(400, 220, 820, 440))
+		dragging = event.pressed and scrub_box.has_point(event.position)
 	if dragging and (event is InputEventMouseMotion or event is InputEventMouseButton):
 		if map_mode:
 			var next := response.select(event.position, data.axes, pick)
 			if pick != next:
 				_set_run(next)
 			return
-		_seek((event.position.x - chart.position.x) / chart.size.x)
+		var bar_x: float = 468.0 if depth_mode == 0 else chart.position.x
+		var bar_w: float = 620.0 if depth_mode == 0 else chart.size.x
+		_seek((event.position.x - bar_x) / bar_w)
 
 func _seek(position_fraction: float) -> void:
 	phase = clampf(position_fraction, 0, 1)
@@ -1291,21 +1328,22 @@ func _flight() -> void:
 					if ap_pt.x >= center.x
 					else (ap_pt.x + 8.0 if ap_pt.x - 66.0 < sky.position.x + 10.0 else ap_pt.x - 66.0)
 				)
-				var ap_lbl_y: float = ap_pt.y - 10.0 if (ap_pt.x < center.x and ap_pt.x - 66.0 < sky.position.x + 10.0) else (ap_pt.y + 4.0)
+				var ap_near_launch: bool = q < 1.0 and ap_pt.x >= center.x
+				var ap_lbl_y: float = ap_pt.y - 14.0 if (ap_near_launch or (ap_pt.x < center.x and ap_pt.x - 66.0 < sky.position.x + 10.0)) else (ap_pt.y + 4.0)
 				_text(ap_lbl_x, ap_lbl_y, "Ap %.1fm" % r_ap_m, 11, Color("ffc299"), true)
-		# Velocity tangent vector arrow & launch recoil exhaust plume
-		if probe_i + 1 < pts.size():
-			var vel_dir := (pts[probe_i + 1] - probe).normalized()
-			if vel_dir.length_squared() > 0.5:
-				var tip := probe + vel_dir * 26.0
-				draw_line(probe, tip, Color("86efac"), 2.0, true)
-				var perp := Vector2(-vel_dir.y, vel_dir.x)
-				draw_polyline(PackedVector2Array([tip - vel_dir * 6.0 + perp * 3.5, tip, tip - vel_dir * 6.0 - perp * 3.5]), Color("86efac"), 1.8, true)
-				if scored and phase < 0.14 and not reduced_motion:
-					var plume_fade: float = clampf(1.0 - phase / 0.14, 0.0, 1.0)
-					for pk in 3:
-						var p_off: float = 10.0 + float(pk) * 9.0 + phase * 85.0
-						draw_circle(probe - vel_dir * p_off, 3.0 + float(pk) * 2.2, Color(Color("9ad98c"), 0.55 * plume_fade))
+		# Velocity tangent vector arrow & launch recoil exhaust plume (persists at phase == 1.0 via backward difference)
+		var vel_raw := (pts[probe_i + 1] - probe) if (probe_i + 1 < pts.size()) else ((probe - pts[probe_i - 1]) if probe_i > 0 else Vector2.ZERO)
+		var vel_dir := vel_raw.normalized()
+		if vel_dir.length_squared() > 0.5:
+			var tip := probe + vel_dir * 26.0
+			draw_line(probe, tip, Color("86efac"), 2.0, true)
+			var perp := Vector2(-vel_dir.y, vel_dir.x)
+			draw_polyline(PackedVector2Array([tip - vel_dir * 6.0 + perp * 3.5, tip, tip - vel_dir * 6.0 - perp * 3.5]), Color("86efac"), 1.8, true)
+			if scored and phase < 0.14 and not reduced_motion:
+				var plume_fade: float = clampf(1.0 - phase / 0.14, 0.0, 1.0)
+				for pk in 3:
+					var p_off: float = 10.0 + float(pk) * 9.0 + phase * 85.0
+					draw_circle(probe - vel_dir * p_off, 3.0 + float(pk) * 2.2, Color(Color("9ad98c"), 0.55 * plume_fade))
 		draw_circle(probe, 9, Color(1, 0.77, 0.45, 0.35))
 		draw_circle(probe, 4.5, Color("ffdc96"))
 	draw_texture_rect(body, Rect2(center - Vector2(74, 74), Vector2(148, 148)), false)

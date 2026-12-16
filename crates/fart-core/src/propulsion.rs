@@ -460,7 +460,7 @@ impl NozzleSpec {
 /// One axial station along the De Laval nozzle centerline (used for CLI tables and desktop flowfield plots).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NozzleStation {
-    /// Normalized axial coordinate `x in [0, 1]` (throat at `x = 0.30`).
+    /// Normalized axial coordinate `x in [0, 1]` (exact throat at station index `10`, `x = 10/32 = 0.3125`).
     pub x_norm: f64,
     /// Local area ratio `A(x) / A_t >= 1.0`.
     pub area_ratio: f64,
@@ -1161,8 +1161,9 @@ pub fn builtin_orbital_bodies() -> Vec<OrbitalBody> {
         OrbitalBody {
             id: "silt-moonlet".to_owned(),
             display_name: "Silt (F.A.R.T. Lab Fictional Micro-Moon)".to_owned(),
-            // Matches Silt circular speed ~7.91 mm/s at 20 m radius: mu = v^2 * r = 0.001251 m^3/s^2
-            mu_m3_s2: 1.251_36e-3,
+            // Matches Desktop Flight / docs/LAB.md exactly: mu = 0.001 m^3/s^2, R = 10 m,
+            // circular speed at r = 20 m is sqrt(0.001 / 20) = 7.071 mm/s.
+            mu_m3_s2: 1.0e-3,
             radius_m: 10.0,
             default_low_alt_m: 10.0,    // 20 m orbit radius
             default_target_alt_m: 30.0, // 40 m orbit radius

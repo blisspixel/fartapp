@@ -1,22 +1,24 @@
 # MODEL
 
-- **Implemented languages:** Go and Rust
-- **Planned native presentation:** Godot-supported native scripting
-- **Updated:** 2026-09-05
+- **Implemented languages:** Go (`fartapp`) and Rust (`fart` 6-crate workspace)
+- **Native desktop presentation:** Godot 4.8 (`native/godot/`)
+- **Updated:** 2026-12-15
 
 ## Understanding
 
-The current product preserves the five-level toy and adds Go law inspection,
-scenario validation, analytical reservoir and restriction oracles, coupled
-blowdown, explicit refinement, and a provisional retained-evidence carrier.
-The four-crate Rust foundation implements the toy and stateless reservoir
-subset. The [README](../README.md) distinguishes working features from planned
-ones; the [roadmap](../ROADMAP.md) owns milestone gates.
+The Go oracle (`cmd/fartapp`, `internal/`) preserves the five-level toy,
+analytical reservoir/restriction/coupled-blowdown oracles, `.fartevidence`,
+assurance metadata, and repository policy (`tools/repoquality`). The six-crate
+Rust workspace (`fart-domain`, `fart-core`, `fart-services`, `fart-tui`,
+`fart-gdext`, `fart-cli`) implements all 46 CLI commands in `parity.tsv`, the
+2.0 Terminal Lab, and the backend services feeding the 3.0 Godot desktop lab.
+The [README](../README.md) distinguishes working features from planned ones;
+the [roadmap](../ROADMAP.md) owns milestone gates.
 
-The direction remains a CLI-first simulation and procedural comedy game,
-followed by an htop-style Terminal Lab and a native Godot application.
-Executable analytical checks establish bounded software evidence; broader
-design contracts, empirical validation, and certified archives remain open.
+Executable analytical and cross-language checks establish bounded software and
+numerical verification only; independent empirical validation, live desktop
+runtime binding, OS assistive-technology sign-off, and platform signing remain
+open.
 
 ## Structure
 

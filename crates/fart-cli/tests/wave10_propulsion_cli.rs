@@ -141,6 +141,39 @@ fn cli_propulsion_nozzle_mission_realgas_voices_mcp_and_worker_integrate() {
             .unwrap()
             .contains("longer discharge")
     );
+    // Wave 11 planetary gas consistency: Mars CO2 sound speed ~226 m/s; Titan cryo N2 ~198 m/s.
+    let mars_v = varr.iter().find(|v| v["id"] == "mars-jezero").unwrap();
+    let c_mars = mars_v["sound_speed_m_s"].as_f64().unwrap();
+    assert!(
+        (c_mars - 226.1).abs() < 3.0,
+        "expected Mars CO2 c~226 m/s, got {c_mars}"
+    );
+    let titan_v = varr.iter().find(|v| v["id"] == "titan-surface").unwrap();
+    let c_titan = titan_v["sound_speed_m_s"].as_f64().unwrap();
+    assert!(
+        (c_titan - 197.6).abs() < 3.0,
+        "expected Titan N2 c~198 m/s, got {c_titan}"
+    );
+    assert_eq!(mars_v["playback_normalized"], true);
+    assert_eq!(moon["playback_normalized"], false);
+
+    // Wave 11 CLI `--no-joke` parity on `fart tui`
+    let (ctui, otui, etui) = run_cli(
+        &[
+            "tui",
+            "--scene",
+            "rp1",
+            "--width",
+            "120",
+            "--height",
+            "30",
+            "--no-joke",
+        ],
+        b"",
+    );
+    assert_eq!(ctui, 0, "{etui}");
+    assert!(otui.contains("Conservation & Audit"));
+    assert!(!otui.contains("Conservation of Ass"));
 
     // Round 6 fail-closed overflow protection: extreme RK & orbital CLI inputs must fail (never emit null/signed NaN).
     assert_ne!(

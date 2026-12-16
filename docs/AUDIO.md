@@ -111,14 +111,11 @@ similarity and rights approval
 
 The native app may play the ident only after first-run audio preferences are
 known. It is instantly skippable and has silent, reduced-duration, reduced-bass,
-no-haptics, and captioned variants. It does not autoplay in CLI or TUI. A CLI
-command can inspect, verify, render, or deliberately play it:
+no-haptics, and captioned variants. It does not autoplay in CLI or TUI. The
+implemented CLI renders and inspects it via `fart symphony ident`:
 
 ```console
-fart ident inspect pressure-standard.v1
-fart ident verify pressure-standard.v1 --check-hash
-fart ident render pressure-standard.v1 --format wav
-fart ident play pressure-standard.v1
+fart symphony ident --wav artifacts/pressure-standard.wav
 ```
 
 Production begins from the declared acoustic and musical brief, never another
@@ -251,11 +248,13 @@ reduced-dynamic-range, and silent visual modes. Visuals consume simulation and
 audio-analysis nodes separately, so a radio waveform cannot masquerade as a
 pressure field.
 
-## Developer music pipeline
+## Developer music pipeline (historical proposal)
 
-Eleven Music is a development-time authoring tool, never a runtime dependency.
-The game ships approved audio bytes and works offline. No player, agent, build,
-or replay needs an ElevenLabs account.
+Current production builds ship 100% deterministic offline procedural radio
+stations (`fart radio tune`) with zero external audio-generation APIs and zero
+ElevenLabs account or key requirement. The optional developer authoring flow
+below is retained solely as a historical design proposal, not an active build
+or runtime pipeline:
 
 The planned developer surface is deliberately separate from `fart`:
 

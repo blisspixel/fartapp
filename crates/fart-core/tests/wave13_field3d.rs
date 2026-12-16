@@ -111,6 +111,14 @@ fn wave15_numerical_and_security_regressions_in_core() {
     );
     assert!(try_evaluate_chemistry_and_hazard(f64::NAN, 0.0).is_err());
     assert!(try_evaluate_chemistry_and_hazard(0.0, -5.0).is_err());
+
+    // 6. Grid3D::step_dt_checked refuses destabilizing huge dt without corrupting cell positivity.
+    let mut g3 = fart_core::field3d::Grid3D::room_puff(4, 4, 4, 0.1, 1.4);
+    let before_mass = g3.total_mass();
+    assert!(g3.step_dt_checked(1e6).is_err());
+    assert!((g3.total_mass() - before_mass).abs() < 1e-12);
+    assert!(g3.step_dt_checked(0.0).is_err());
+    assert!(g3.step_dt_checked(1e-5).is_ok());
 }
 
 #[test]

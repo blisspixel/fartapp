@@ -20,10 +20,12 @@ Until a reviewed fan policy is published:
 - Do not describe the Pressure Standard as government, medical, safety,
   environmental, or third-party certification.
 
-The planned Community Kit will use a visibly different community mark and
-low-friction asset license so people can make memes, videos, art, and unofficial
-goods without confusing them with official releases. Its policy will not limit
-parody, criticism, commentary, or other rights provided by law.
+The Community Kit (`brand/community-kit/`, governed by
+[docs/BRAND_AND_COMMUNITY.md](docs/BRAND_AND_COMMUNITY.md)) uses a visibly
+different `UNOFFICIAL FIELD OBSERVATION` badge and low-friction CC0 asset
+license so people can make memes, videos, art, and unofficial goods without
+confusing them with official releases. Its policy does not limit parody,
+criticism, commentary, or other rights provided by law.
 
 A comprehensive word, common-law, app-store, domain, international, and design
 search plus qualified legal review is required before final naming, mark lock,

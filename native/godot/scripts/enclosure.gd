@@ -97,6 +97,7 @@ var mode_index := 0
 var no_flashing := true
 var chill_muted := false
 var fun_anim_t := 0.0
+var fun_anim_dur := 0.85
 var fun_anim_active := false
 
 var worker_status := "Idle — select Valid Off-Grid Check or Test Invalid Input."
@@ -337,6 +338,9 @@ func play_active_sound() -> void:
 	if preset.is_empty() or not host:
 		return
 	fun_anim_t = 0.0
+	var sr_f: float = clampf(_num(preset, "sample_rate_hz", 48000.0), 8000.0, 96000.0)
+	var samp_f: float = _num(preset, "samples", 0.0)
+	fun_anim_dur = clampf(samp_f / sr_f, 0.25, 4.0) if samp_f > 0.0 else 0.85
 	fun_anim_active = true
 	var is_vac: bool = bool(preset.get("vacuum_silence", false))
 	if is_vac:
@@ -354,14 +358,16 @@ func play_active_sound() -> void:
 			if pcm.size() >= 2 and (pcm.size() % 2) == 0:
 				var clip := AudioStreamWAV.new()
 				clip.format = AudioStreamWAV.FORMAT_16_BITS
-				clip.mix_rate = int(clampf(_num(preset, "sample_rate_hz", 48000.0), 8000.0, 96000.0))
+				clip.mix_rate = int(sr_f)
 				clip.data = pcm
+				if samp_f <= 0.0:
+					fun_anim_dur = clampf(float(pcm.size() / 2) / sr_f, 0.25, 4.0)
 				host.speaker.stop()
 				host.speaker.stream = clip
 				host.speaker.play()
 				var allow: Array = ALLOWED_VOICES if sound_bank == 1 else ALLOWED_SOUNDS
 				var safe_id: String = _safe_token(str(preset.get("id", allow[0])), allow, allow[0])
-				host.status = "Playing 48 kHz real-physics synthesis (%s)." % safe_id
+				host.status = "Playing %.1f kHz real-physics synthesis (%s)." % [sr_f / 1000.0, safe_id]
 	host._sync()
 
 func tick(delta: float) -> void:
@@ -369,7 +375,7 @@ func tick(delta: float) -> void:
 		return
 	var speed: float = 0.55 if (host and host.reduced_motion) else 1.0
 	fun_anim_t += delta * speed
-	if fun_anim_t >= 1.1:
+	if fun_anim_t >= maxf(fun_anim_dur + 0.18, 0.55):
 		fun_anim_t = 0.0
 		fun_anim_active = false
 	if host:
@@ -781,7 +787,8 @@ func _draw_soundboard(s) -> void:
 	# Real-time 64-bar Rust-synthesized acoustic waveform envelope on the right side of the stage!
 	var wf_rect := Rect2(856, 168, 344, 180)
 	s.draw_style_box(s._style(s.panel, s.faint, 8, 1), wf_rect)
-	s._text(868, 188, "Real 48 kHz Waveform Envelope (Rust)", 12, s.ink, true)
+	var sr_khz: float = clampf(_num(p, "sample_rate_hz", 48000.0), 8000.0, 96000.0) / 1000.0
+	s._text(868, 188, "Real %.1f kHz Waveform Envelope (Rust)" % sr_khz, 12, s.ink, true)
 	var wf_mid_y: float = 266.0
 	s.draw_line(Vector2(868, wf_mid_y), Vector2(1188, wf_mid_y), s.faint, 1.0)
 	var raw_peaks: Variant = p.get("waveform_peaks", [])
@@ -789,7 +796,7 @@ func _draw_soundboard(s) -> void:
 	var peak_count: int = mini(wpeaks.size(), 256)
 	if peak_count > 0:
 		var bar_w: float = 316.0 / float(peak_count)
-		var play_prog: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if fun_anim_active else -1.0
+		var play_prog: float = clampf(fun_anim_t / maxf(fun_anim_dur, 0.2), 0.0, 1.0) if fun_anim_active else -1.0
 		for bi in peak_count:
 			var pv: Variant = wpeaks[bi]
 			var mag: float = clampf(float(pv), 0.0, 1.0) if (pv is int or pv is float) else 0.0
@@ -823,7 +830,7 @@ func _draw_soundboard(s) -> void:
 		s._text(372, 590, "Vacuum Silence Enforced: %s   ·   Sample Rate: %d Hz" % ["YES (0.0 Pa radiated)" if bool(p.get("vacuum_silence", false)) else "No (continuum medium)", int(clampf(_num(p, "sample_rate_hz", 48000.0), 8000.0, 96000.0))], 14, s.ink)
 		s._line(372, 616, 1216)
 		s._text(372, 646, "Why each world sounds different:", 14, s.ink, true)
-		s._text(372, 672, "Monopole pressure scales with ambient density rho * dQ/dt. Titan is 4.4x denser than Earth; Moon has rho = 0!", 13, s.muted)
+		s._text(372, 672, "Acoustic radiation scales with mass-flux rate d(m_dot)/dt and c = sqrt(gamma*R*T); playback is peak-normalized, Moon = 0 Pa.", 12, s.muted)
 		s._text(372, 700, "WAV SHA-256: %s   ·   CLI: fart universe voices" % wsha, 12, s.accent, true)
 		s._text(372, 724, "Turning Humor off in the top-right Settings menu removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
 		return
@@ -886,19 +893,22 @@ func _draw_nozzle(s) -> void:
 
 	var prof_n: int = mini(prof.size(), 128)
 	var max_mach: float = 1.2
-	var max_rad: float = 1.0
+	var max_ar: float = 1.0
 	for pi in prof_n:
 		var st_v: Variant = prof[pi]
 		if st_v is Dictionary:
 			var st: Dictionary = st_v
 			max_mach = maxf(max_mach, clampf(_num(st, "mach", 0.0), 0.0, 100.0))
-			max_rad = maxf(max_rad, sqrt(clampf(_num(st, "area_ratio", 1.0), 1.0, 1000.0)))
+			max_ar = maxf(max_ar, clampf(_num(st, "area_ratio", 1.0), 1.0, 1000.0))
 
 	# Draw Mach-colored axial cutaway quads + upper/lower bell contour walls
+	# Log-compressed radial mapping preserves converging-throat-diverging shape even at high area_ratio (eps=80+).
 	var x0: float = 394.0
 	var x_span: float = 436.0
 	var y_mid: float = 258.0
+	var half_h_min: float = 14.0
 	var half_h_max: float = 76.0
+	var log_ar_max: float = maxf(log(max_ar), 0.15)
 	var x_throat_norm: float = 0.3125
 	var upper_wall := PackedVector2Array()
 	var lower_wall := PackedVector2Array()
@@ -911,8 +921,8 @@ func _draw_nozzle(s) -> void:
 		var st: Dictionary = prof[i]
 		var xn: float = clampf(_num(st, "x_norm", 0.0), 0.0, 1.0)
 		var ar_v: float = clampf(_num(st, "area_ratio", 1.0), 1.0, 1000.0)
-		var r_rel: float = sqrt(ar_v) / max_rad
-		var r_px: float = maxf(r_rel * half_h_max, 14.0)
+		var r_frac: float = clampf(log(ar_v) / log_ar_max, 0.0, 1.0) if max_ar > 1.02 else 0.35
+		var r_px: float = half_h_min + r_frac * (half_h_max - half_h_min)
 		var px: float = x0 + xn * x_span
 		upper_wall.append(Vector2(px, y_mid - r_px))
 		lower_wall.append(Vector2(px, y_mid + r_px))
@@ -922,8 +932,8 @@ func _draw_nozzle(s) -> void:
 			var st2: Dictionary = prof[i + 1]
 			var xn2: float = clampf(_num(st2, "x_norm", xn), 0.0, 1.0)
 			var ar_v2: float = clampf(_num(st2, "area_ratio", 1.0), 1.0, 1000.0)
-			var r_rel2: float = sqrt(ar_v2) / max_rad
-			var r_px2: float = maxf(r_rel2 * half_h_max, 14.0)
+			var r_frac2: float = clampf(log(ar_v2) / log_ar_max, 0.0, 1.0) if max_ar > 1.02 else 0.35
+			var r_px2: float = half_h_min + r_frac2 * (half_h_max - half_h_min)
 			var px2: float = x0 + xn2 * x_span
 			var m_avg: float = 0.5 * (clampf(_num(st, "mach", 0.0), 0.0, 100.0) + clampf(_num(st2, "mach", 0.0), 0.0, 100.0))
 			var fill_col: Color = s._heat(clampf(m_avg / max_mach, 0.0, 1.0))
@@ -946,16 +956,22 @@ func _draw_nozzle(s) -> void:
 		s.draw_line(Vector2(shock_x, 180.0), Vector2(shock_x, 336.0), Color("ff3b30"), 3.4)
 		var sh_lbl_x: float = clampf(shock_x - 36.0, throat_x + 30.0, 810.0)
 		s._text(sh_lbl_x, 168.0, "NORMAL SHOCK", 11, Color("ff3b30"), true)
-	# Prandtl-Meyer expansion rays if UnderexpandedPrandtlMeyer
+	# Prandtl-Meyer expansion rays driven by real Rust prandtl_meyer_turn_deg
+	var pm_v: Variant = reg.get("prandtl_meyer_turn_deg", null)
+	var pm_deg: float = float(pm_v) if ((pm_v is int or pm_v is float) and is_finite(float(pm_v))) else -1.0
 	if str(reg.get("id", "")) == "underexpanded-prandtl-meyer" and upper_wall.size() > 0:
 		var exit_top := upper_wall[upper_wall.size() - 1]
 		var exit_bot := lower_wall[lower_wall.size() - 1]
+		var max_ang: float = deg_to_rad(clampf(pm_deg if pm_deg > 0.0 else 28.0, 6.0, 64.0))
 		for rk in 3:
-			var ang: float = 0.14 + float(rk) * 0.14
-			s.draw_line(exit_top, exit_top + Vector2(62.0 * cos(ang), -62.0 * sin(ang)), s.accent, 1.5, true)
-			s.draw_line(exit_bot, exit_bot + Vector2(62.0 * cos(ang), 62.0 * sin(ang)), s.accent, 1.5, true)
-		s._text(exit_top.x + 6.0, y_mid + 4.0, "PM fan", 11, s.accent, true)
-	s._text(384, 354, "Mach 0 -> %.2f (colormap shaded)" % max_mach, 11, s.muted)
+			var ang: float = max_ang * (0.35 + float(rk) * 0.32)
+			s.draw_line(exit_top, exit_top + Vector2(58.0 * cos(ang), -58.0 * sin(ang)), s.accent, 1.5, true)
+			s.draw_line(exit_bot, exit_bot + Vector2(58.0 * cos(ang), 58.0 * sin(ang)), s.accent, 1.5, true)
+		var pm_lbl: String = ("PM %.1f°" % pm_deg) if pm_deg > 0.0 else "PM fan"
+		s._text(exit_top.x + 6.0, y_mid + 4.0, pm_lbl, 11, s.accent, true)
+	if bool(reg.get("summerfield_separation_warning", false)):
+		s._text(throat_x + 42.0, 168.0, "SEPARATION WARN (Pe/Pb<0.35)", 11, Color("ff3b30"), true)
+	s._text(384, 354, "Mach 0 -> %.2f (log-scaled bell)" % max_mach, 11, s.muted)
 
 	# Right mini-plot: Centerline Mach M(x) (accent) & P(x)/P0 (ink)
 	s._text(938, 172, "Centerline Mach (accent) & P/P0 (ink)", 11, s.ink, true)

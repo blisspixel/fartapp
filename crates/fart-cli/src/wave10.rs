@@ -86,10 +86,12 @@ pub(super) fn run_tui_cmd(
             cfg.unicode = false;
         } else if a == "--screen-reader" {
             cfg.screen_reader = true;
+        } else if a == "--no-joke" {
+            cfg.no_joke = true;
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart tui [--dock | --live | --scene rp1|no-occurrence|chill] [--width cols] [--height rows] [--ascii] [--screen-reader]\n",
+                "usage: fart tui [--dock | --live | --scene rp1|no-occurrence|chill] [--width cols] [--height rows] [--ascii] [--screen-reader] [--no-joke]\n",
             );
         }
         i += 1;

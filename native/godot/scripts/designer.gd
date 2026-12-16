@@ -156,7 +156,8 @@ func tick(delta: float) -> void:
 		if frame >= 48 + ceili(float(row.samples) * 1800.0 / 48000.0):
 			host.get_tree().quit()
 	if active:
-		elapsed += delta / 30.0
+		var rm_scale: float = 0.55 if (host and host.reduced_motion) else 1.0
+		elapsed += delta * rm_scale / 30.0
 		if elapsed >= float(row.samples) / 48000.0:
 			seek(1.0)
 		host.queue_redraw()
@@ -340,7 +341,7 @@ func _draw_toot_cloud(s, origin: Vector2, scale_v: float, u1: float, u2: float, 
 	s.draw_colored_polygon(star, Color("ffe066") if not s.dark else Color("f5b700"))
 	star.append(star[0])
 	s.draw_polyline(star, Color("1a1a19"), 2.0, true)
-	var lbl_w: float = s.bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var lbl_w: float = s.bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, s._eff_px(15)).x
 	s._text(b_center.x - lbl_w * 0.5, b_center.y + 6.0, label, 15, Color("1a1a19"), true)
 
 func _draw_heart(s, c: Vector2, sz: float, col: Color) -> void:

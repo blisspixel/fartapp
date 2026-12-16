@@ -1,8 +1,8 @@
 # The Reference Pfft and metrology contract
 
-F.A.R.T. Lab begins with something intentionally unexceptional. The bare
-`fart` command does not open a pressure vessel, select a disaster, or roll a
-cosmic source. It stages one low-energy dry event from a synthetic,
+F.A.R.T. Lab begins with something intentionally unexceptional. Bare `fart`
+prints root help (never launching a disaster or silent Earth default), while
+`fart quick --preset reference` stages one low-energy dry event from a synthetic,
 biology-neutral calibration fixture under a published Earth-profile procedure.
 
 The event is called the **Reference Pfft**, profile identifier
@@ -118,10 +118,10 @@ geometry, boundary and initial conditions, composition and material functions,
 closure identifiers, active dimensionless groups, observer transfer functions,
 and tolerance rules. A short famous-number match is insufficient.
 
-The exact conventional parameter values for the `RP-1 definition event` remain
-unratified until the analytical dry-flow model, empirical bounds, sensitivity
-analysis, and independent review exist. The project will not invent precision
-in documentation before the evidence can choose a defensible candidate.
+The current synthetic `ref:rp1:v1` software convention is frozen for code and
+cross-language verification (`internal/referencepfft`, `fart reference inspect`,
+`RFC-005`), while empirical biological calibration remains intentionally absent
+until measured reference data and independent validation exist.
 
 ## RP-1 Earth-profile comparison vector
 

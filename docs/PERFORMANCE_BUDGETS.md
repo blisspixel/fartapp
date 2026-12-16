@@ -25,7 +25,7 @@ benchmark run remains accessible without specialized GPUs or cloud services.
 | 1D / axisymmetric Euler FV benchmark (`fart field benchmark`) | < 200 ms | Bounded grid sizes and fixed-order conservative loops |
 | 3D Euler FV enclosure check (`fart field 3d`) | < 500 ms (6x6x6 default) | Explicit CFL guard and step cap |
 | Optional update verification (`fart update verify`) | < 20 ms | Pure-Rust SHA-256 & TUF expiry/version checks |
-| Optional procedural radio / Symphony WAV export | < 500 ms per 6 s clip | Sample-rate cap and ITU-T H.872 offline peak limiter |
+| Optional procedural radio / Symphony WAV export | < 500 ms per 6 s clip | Sample-rate cap and local 4× BS.1770-5 digital ceiling limiter (not ITU-T H.872 ear-exposure assessment) |
 
 ## 3. Ranked play fairness budgets (never wall-clock timed)
 
@@ -59,6 +59,7 @@ plus multiverse, De Laval normal-shock nozzle, and Hohmann orbital checks):
 | Cancellation, invalid-recovery & no-occurrence conformance | Verified (`true`) | Mandatory |
 
 Reproduce on any machine with `python scripts/benchmark_worker.py <path-to-fart> 40`.
-Direct in-process GDExtension parity (`NativeEnclosureBridge::eval_offgrid_bench_json`,
+The in-process Rust `fart-gdext` library (`NativeEnclosureBridge::eval_offgrid_bench_json`,
 `eval_universe_json`, `eval_nozzle_json`) shares the identical `fart-services`
-solvers without process-pipe serialization overhead.
+solvers in pure safe Rust; live Godot C-ABI GDExtension DLL loading and `egui`
+client comparisons remain tracked under [ROADMAP.md](../ROADMAP.md#live-desktop-decision).

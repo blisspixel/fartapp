@@ -318,7 +318,35 @@ impl Grid3D {
             }
         }
 
-        self.cells = next;
+        let valid = next.iter().all(|c| {
+            c.rho.is_finite()
+                && c.mx.is_finite()
+                && c.my.is_finite()
+                && c.mz.is_finite()
+                && c.energy.is_finite()
+                && c.rho > 0.0
+                && c.pressure(g).is_finite()
+                && c.pressure(g) > 0.0
+        });
+        if valid {
+            self.cells = next;
+        }
+    }
+
+    /// Checked explicit step refusing to commit any non-finite or non-positive density/pressure state.
+    pub fn step_dt_checked(&mut self, dt: f64) -> Result<(), String> {
+        if !dt.is_finite() || dt <= 0.0 {
+            return Err("dt must be finite and positive".to_owned());
+        }
+        let before = self.cells.clone();
+        self.step_dt(dt);
+        if self.cells == before {
+            return Err(
+                "3D Euler step rejected: non-positive density/pressure or non-finite state (reduce CFL/dt)"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// Count cells flagged for adaptive mesh refinement where relative pressure

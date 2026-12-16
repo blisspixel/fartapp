@@ -440,7 +440,7 @@ Usage:
   fart field certify [--rho 15] [--points 7]
   fart field abi
   fart field 3d [--dims nx,ny,nz] [--steps 4]
-  fart field mpi [--nx 16] [--ranks 4] [--steps 6]
+  fart field mpi [--nx 16] [--ranks 4] [--steps 6]  (in-process domain decomposition)
 ";
 
 pub(super) const SURROGATE: &str = "\
@@ -485,7 +485,7 @@ Usage:
   fart tui --dock
   fart tui --live [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
-           [--height 8..120] [--ascii] [--screen-reader]
+           [--height 8..120] [--ascii] [--screen-reader] [--no-joke]
 ";
 
 pub(super) const ENCLOSURE: &str = "\

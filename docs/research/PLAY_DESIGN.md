@@ -2,7 +2,7 @@
 
 [Research index](README.md) · [Controlled vent](VENT.md) · [Pier 9](../DOCK.md) · [Gameplay contract](../GAMEPLAY.md)
 
-These are proposed play experiments and test cases. The numbers follow the idealized vent model. The jokes still need human review.
+The three challenges (Last call, Photo finish, Perfect alibi) and Explorer / Lab / Research views are shipped in the desktop and CLI bench (`fart bench missions`); the human learning and voluntary-replay evaluation protocols below remain open design experiments (`#74`). The numbers follow the idealized vent model. The jokes still need human review.
 
 ## Make the first move irresistible
 
