@@ -1683,7 +1683,10 @@ func _smoke() -> void:
 	enclosure.select_subtab(1)
 	await get_tree().process_frame
 	await _capture("SoundsValves")
-	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows playful soundboard titles")
+	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows the squeaker bench name")
+	_expect(controls.enc_snd_play.text == "Audition", "humor on auditions the same clip")
+	var humor_caption := str(enclosure.active_sound().get("fun_caption", "")).to_lower()
+	_expect(not humor_caption.contains("cartoon") and not humor_caption.contains("pffft") and not humor_caption.contains("buddy"), "humor caption stays on the measurement")
 	_audio() # Enable sound to verify real PCM16 soundboard stream synthesis
 	enclosure.play_soundboard(1) # whoopee, the soft-membrane preset
 	await get_tree().process_frame
@@ -1697,7 +1700,8 @@ func _smoke() -> void:
 	enclosure.toggle_sound_bank() # Restore 6 Fun Presets
 	_audio() # Restore sound off
 	_jokes() # Flip Humor OFF via Settings toggle
-	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker") and not controls.enc_snd0.accessibility_name.contains("Squeaker"), "humor off switches soundboard titles and a11y labels to biology-neutral")
+	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker") and not controls.enc_snd0.accessibility_name.contains("Squeaker"), "humor off switches soundboard titles and a11y labels to the scientific names")
+	_expect(controls.enc_snd_play.text == "Synthesize", "humor off synthesizes the same clip")
 	_jokes() # Restore Humor ON
 	# Sub-tab 2: De Laval Aerospace Nozzle & Real-Gas Cutaway Lab
 	enclosure.select_subtab(2)
@@ -1705,6 +1709,8 @@ func _smoke() -> void:
 	enclosure.select_nozzle(1) # Standing normal shock inside bell
 	await get_tree().process_frame
 	_expect(str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "shock-inside-nozzle", "de laval shock-inside-bell solves normal shock regime")
+	enclosure.compose_nozzle_status()
+	_expect(enclosure.nozzle_status.contains("Not a second-law proof") and not enclosure.nozzle_status.contains("2nd Law") and not enclosure.nozzle_status.to_lower().contains("satisfied"), "nozzle plate reports the shock jump without claiming a second-law proof")
 	await _capture("Nozzle")
 	enclosure.select_nozzle(3) # Vacuum Methalox upper stage
 	await get_tree().process_frame

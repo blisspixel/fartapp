@@ -111,6 +111,7 @@ var sound_bank := 0 # 0 = 6 Fun Presets, 1 = 5 Planetary Voices
 var sound_index := 0
 var nozzle_view := 0 # 0 = De Laval Cutaway, 1 = Multi-Stage Ascent, 2 = Interplanetary Porkchop
 var nozzle_index := 0
+var nozzle_status := ""
 var sweep_active := false
 var sweep_index := 2
 var launch_index := 0
@@ -961,6 +962,26 @@ func _draw_soundboard(s) -> void:
 	s._text(372, 700, "Physics+Audio SHA-256: %s   ·   CLI: fart quick --preset %s" % [sha, safe_pid], 12, s.accent, true)
 	s._text(372, 724, "Humor changes the caption. Audio and physics stay on this clip.", 12, s.muted)
 
+func compose_nozzle_status() -> String:
+	var ev: Dictionary = active_nozzle()
+	if ev.is_empty():
+		nozzle_status = ""
+		return nozzle_status
+	var rg_box: Dictionary = ev.get("thermodynamics", {}) if ev.get("thermodynamics", null) is Dictionary else {}
+	var ver: Dictionary = ev.get("verification", {}) if ev.get("verification", null) is Dictionary else {}
+	var mres: float = _num(ver, "mass_continuity_residual_rel", 0.0)
+	var ds_r: float = _num(ver, "entropy_jump_over_r", 0.0)
+	var honesty := "Model shock Δs/R = %.4f. Not a second-law proof." % ds_r
+	var rg_var: Variant = rg_box.get("real_gas_chamber", null)
+	if rg_var is Dictionary:
+		var rg: Dictionary = rg_var
+		var z_val: float = _num(rg, "compressibility_z", 1.0)
+		var dep: float = _num(rg, "ideal_departure_pct", 0.0)
+		nozzle_status = "Redlich-Kwong Z = %.4f (%+.2f%% vs ideal). Continuity %s. %s" % [z_val, dep, _sci(mres), honesty]
+	else:
+		nozzle_status = "Continuity residual %s. %s" % [_sci(mres), honesty]
+	return nozzle_status
+
 func _draw_nozzle(s) -> void:
 	if nozzle_view == 1:
 		_draw_ascent(s)
@@ -1130,19 +1151,15 @@ func _draw_nozzle(s) -> void:
 	var mdot: float = _num(perf, "mass_flow_kg_s", 0.0)
 	var me: float = _num(reg, "exit_mach", 0.0)
 	var ve: float = _num(perf, "exit_velocity_m_s", 0.0)
-	var mres: float = _num(ver, "mass_continuity_residual_rel", 0.0)
-	var ds_r: float = _num(ver, "entropy_jump_over_r", 0.0)
 	s._text(372, 530, "Specific Impulse I_sp = %.1f s   ·   c* = %.1f m/s   ·   Thrust Coeff C_F = %.3f   ·   Exit Mach = %.3f" % [isp, cstar, cf, me], 14, s.accent, true)
 	s._text(372, 558, "Thrust F = %s N   ·   Mass Flow = %s kg/s   ·   Exit Speed = %.1f m/s" % [_sci(thrust), _sci(mdot), ve], 13, s.ink)
+	compose_nozzle_status()
 	var rg_var: Variant = rg_box.get("real_gas_chamber", null)
+	var rg_warn := false
 	if rg_var is Dictionary:
 		var rg: Dictionary = rg_var
-		var z_val: float = _num(rg, "compressibility_z", 1.0)
-		var dep: float = _num(rg, "ideal_departure_pct", 0.0)
-		var rg_warn: bool = bool(rg.get("real_gas_warning", false))
-		s._text(372, 586, "Redlich-Kwong Real-Gas Z = %.4f (%+.2f%% vs ideal)   ·   Continuity Res: %s   ·   Δs/R = %.4f (2nd Law OK)" % [z_val, dep, _sci(mres), ds_r], 13, s.accent if rg_warn else s.muted, rg_warn)
-	else:
-		s._text(372, 586, "Continuity Residual: %s   ·   Entropy Jump Δs/R = %.4f (Second Law satisfied)" % [_sci(mres), ds_r], 13, s.muted)
+		rg_warn = bool(rg.get("real_gas_warning", false))
+	s._text(372, 586, nozzle_status, 13, s.accent if rg_warn else s.muted, rg_warn)
 
 	s._line(372, 608, 1216)
 	s._text(372, 634, "Tsiolkovsky & Keplerian Hohmann Orbital Transfer Benchmarks (`fart propulsion mission`):", 13, s.ink, true)

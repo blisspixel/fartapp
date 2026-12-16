@@ -141,6 +141,16 @@ fn cli_propulsion_nozzle_mission_realgas_voices_mcp_and_worker_integrate() {
             .unwrap()
             .contains("longer discharge")
     );
+    for voice in varr {
+        let fun_title = voice["fun_title"].as_str().unwrap();
+        let science_title = voice["science_title"].as_str().unwrap();
+        let fun_caption = voice["fun_caption"].as_str().unwrap();
+        assert_ne!(fun_title, science_title);
+        let blob = format!("{fun_title} {fun_caption}").to_ascii_lowercase();
+        for word in ["cartoon", "kid", "buddy", "googly", "toot", "chipmunk"] {
+            assert!(!blob.contains(word), "{blob} contains {word}");
+        }
+    }
     // Wave 11 planetary gas consistency: Mars CO2 sound speed ~226 m/s; Titan cryo N2 ~198 m/s.
     let mars_v = varr.iter().find(|v| v["id"] == "mars-jezero").unwrap();
     let c_mars = mars_v["sound_speed_m_s"].as_f64().unwrap();
