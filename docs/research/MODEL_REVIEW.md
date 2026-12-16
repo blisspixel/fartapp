@@ -104,7 +104,14 @@ $$
 
 With $\mu=0.00011$ kg and $(k_1,k_2,k_c)=(72,64,28)$ N/m, these are **124.87 and 169.17 Hz**. The serialized `fundamental_flutter_hz` is $\sqrt{k_1/\mu}/(2\pi)=128.76$ Hz, the first spring in isolation. Measured pitch would require spectral analysis of the driven response. The current `self_oscillation_detected` criterion accepts four sign crossings and pressure RMS above 1 µPa. A decaying transient can satisfy both.
 
-A falsifiable mechanical test would track $E=\mu(v_1^2+v_2^2)/2+(k_1x_1^2+k_2x_2^2+k_c(x_1-x_2)^2)/2$ and check convergence of $\Delta E-W_{\rm drive}+D_{\rm viscous}+D_{\rm contact}$ to zero under timestep refinement. Each velocity restitution event alone loses $(1-0.3^2)\mu v_{\rm in}^2/2$. Position projection also changes elastic energy. The present `net_cycle_energy_j` aggregates the clip, omits those terms and subtracts a separately scaled jet loss proxy. A positive value cannot establish a limit cycle. To test instability, hold upstream pressure fixed, vary perturbations and check for initial exponential growth followed by convergence to the same finite orbit, then repeat under step refinement.
+In Wave 3 (`rc.8`), `fart-core/src/acoustics.rs` implemented RK4 mechanical
+energy tracking $E=\mu(v_1^2+v_2^2)/2+(k_1x_1^2+k_2x_2^2+k_c(x_1-x_2)^2)/2$
+with explicit `MechanicalEnergyLedger` terms ($\Delta E$, $W_{\rm drive}$,
+$D_{\rm viscous}$, $D_{\rm contact}$, and residual) plus exact coupled damped
+eigenmodes (`CoupledModalSummary`), verified under timestep refinement in
+`wave3_physics_acoustics.rs`. Full limit-cycle bifurcation analysis under
+constant upstream pressure remains a separate stability test beyond transient
+discharge runs.
 
 ## Pressure and playback
 

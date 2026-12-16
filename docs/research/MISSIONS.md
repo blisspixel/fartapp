@@ -4,7 +4,7 @@
 
 **Two puffs arrive together. One moved twice as much gas. Which one?**
 
-You can reproduce the measurements in the [Rust bench](../../crates/fart-services/src/bench.rs) and play Last call, Photo finish and Perfect alibi on the desktop. The wordless controls, linked views, mission sequence and Freestyle activities below are design proposals. The numbers are simulated. Human playtest results are still needed.
+You can reproduce the measurements in the [Rust bench](../../crates/fart-services/src/bench.rs), play Last call, Photo finish and Perfect alibi on the desktop, cycle Explorer / Lab / Research depths (`D`), and inspect mystery/duet handoffs via `fart profile mystery`. Broader wordless tactile controls and multi-mission progressions below remain design notes. The numbers are simulated. Human playtest results are still needed.
 
 ## One case at three depths
 

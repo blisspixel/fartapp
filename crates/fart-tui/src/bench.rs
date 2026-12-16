@@ -65,31 +65,44 @@ pub fn session(
         }
         // Keep presets 1..5 and live `set` runs strictly apples-to-apples:
         // both display full equalization `elapsed_s` (ms) and first-spring scale `Hz`.
-        let (ms, hz, overpressure_pa, area_mm2, digest_prefix, replay_cmd, spark_ref) =
-            if let Some(ref summary) = custom {
-                (
-                    summary.elapsed_s * 1000.0,
-                    summary.fundamental_flutter_hz,
-                    summary.overpressure_pa,
-                    summary.area_mm2,
-                    summary.record_sha256.chars().take(16).collect::<String>(),
-                    format!(
-                        "fart bench {} {} {} {}",
-                        summary.volume_ml, summary.area_mm2, summary.cd, summary.overpressure_pa
-                    ),
-                    summary.sparkline_samples.as_slice(),
-                )
-            } else {
-                (
-                    1000.0 * record.accurate_elapsed_s,
-                    record.oscillator.fundamental_flutter_hz,
-                    record.morphology.overpressure_pa,
-                    record.morphology.aperture_area_m2 * 1e6,
-                    record.physics_audio_digest[..16].to_owned(),
-                    format!("fart quick --preset {level}"),
-                    record.flow_sparkline_samples.as_slice(),
-                )
-            };
+        let (
+            ms,
+            hz,
+            volume_ml,
+            cd,
+            overpressure_pa,
+            area_mm2,
+            digest_prefix,
+            replay_cmd,
+            spark_ref,
+        ) = if let Some(ref summary) = custom {
+            (
+                summary.elapsed_s * 1000.0,
+                summary.fundamental_flutter_hz,
+                summary.volume_ml,
+                summary.cd,
+                summary.overpressure_pa,
+                summary.area_mm2,
+                summary.record_sha256.chars().take(16).collect::<String>(),
+                format!(
+                    "fart bench {} {} {} {}",
+                    summary.volume_ml, summary.area_mm2, summary.cd, summary.overpressure_pa
+                ),
+                summary.sparkline_samples.as_slice(),
+            )
+        } else {
+            (
+                1000.0 * record.accurate_elapsed_s,
+                record.oscillator.fundamental_flutter_hz,
+                record.morphology.reservoir_volume_m3 * 1e6,
+                record.morphology.discharge_coefficient,
+                record.morphology.overpressure_pa,
+                record.morphology.aperture_area_m2 * 1e6,
+                record.physics_audio_digest[..16].to_owned(),
+                format!("fart quick --preset {level}"),
+                record.flow_sparkline_samples.as_slice(),
+            )
+        };
         let world = &worlds[world_idx];
         let depth_tag = depth.as_str().to_ascii_uppercase();
         if let Some(ref summary) = custom {
@@ -207,7 +220,7 @@ pub fn session(
             }
         }
         if let Some(ui) = universe_idx
-            && let Some(line) = universe_overlay_line(ui, area_mm2, overpressure_pa)
+            && let Some(line) = universe_overlay_line(ui, volume_ml, area_mm2, cd, overpressure_pa)
         {
             writeln!(out, "Universe      {line}")?;
         }

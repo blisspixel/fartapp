@@ -2,10 +2,16 @@
 
 [Research index](research/README.md) · [Quantitative model review](research/MODEL_REVIEW.md)
 
-This document defines the scientific spine of F.A.R.T. Lab. It is a researched
-contract. Most sections are design targets. The explicitly labeled v0.7
-finite-reservoir endpoint subset is implemented; no other planned physics is
-implied by that slice.
+This document defines the scientific spine of F.A.R.T. Lab. The Go oracle
+(`internal/`) implements the v0.7 reservoir, restriction, and coupled-blowdown
+reference models, while the native Rust workspace (`crates/fart-core/`) now
+additionally implements moving-boundary bellows, RK4 two-mass aeroacoustics,
+Parseval/4× true-peak spectral analysis, four-clock identifiability, rational
+units/GUM/roots/LM fitting, multiverse fundamental constants, quasi-1D De Laval
+nozzles with normal shocks and Redlich-Kwong compressibility, Tsiolkovsky/Hohmann
+orbital transfers, 1D/axisymmetric/3D finite-volume Euler solvers, and expansion
+packs. Unimplemented sections below remain design targets; none implies empirical
+or biological validation.
 
 ## Core invariant
 

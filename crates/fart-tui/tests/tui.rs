@@ -30,6 +30,7 @@ fn all_layouts_scenes_unicode_ascii_and_screen_reader_snapshots_work() {
                     unicode,
                     screen_reader: false,
                     scene,
+                    no_joke: false,
                 })
                 .expect("frame");
                 assert!(
@@ -83,6 +84,19 @@ fn all_layouts_scenes_unicode_ascii_and_screen_reader_snapshots_work() {
     );
     assert_eq!(TuiScene::parse("chill"), Some(TuiScene::Chill));
     assert_eq!(TuiScene::parse("nope"), None);
+
+    // Wave 11: `--no-joke` strips playful quadrant title without altering layout or telemetry.
+    let no_joke_frame = render_tui_frame(TuiConfig {
+        width: 120,
+        height: 30,
+        unicode: true,
+        screen_reader: false,
+        scene: TuiScene::ReferencePfft,
+        no_joke: true,
+    })
+    .expect("no-joke wide");
+    assert!(no_joke_frame.contains("Conservation & Audit"));
+    assert!(!no_joke_frame.contains("Conservation of Ass"));
 }
 
 #[test]

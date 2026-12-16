@@ -27,7 +27,7 @@ The [build script](../scripts/prepare_desktop.py) runs Rust Quick Play five time
 The desktop app selects those records offline. It never spawns a shell. Use the matching CLI version to inspect a record, for example `fart quick --preset 3 --format json`.
 The [bench](../native/godot/scripts/bench.gd) reads the reports. The [chamber](../native/godot/scripts/chamber.gd) uses the envelope for an illustrative projection. Its filaments have no calibrated velocity or length.
 
-The [studio](../native/godot/scripts/studio.gd) selects from a separate audited grid of 784 solutions. The [Designer](DESIGNER.md) adds 972 distinct driven-reed records. Arbitrary in-range inputs require the CLI. The Rust enclosure descriptors and sample extension configuration are development material. [Remaining gates](../ROADMAP.md#30-native-reference-enclosure) include a working runtime binding and native accessibility testing.
+The [studio](../native/godot/scripts/studio.gd) selects from a separate audited grid of 784 solutions (`bench.json`). The [Designer](DESIGNER.md) adds 972 distinct driven-reed records (`designer.json`). Page 8 (**Worlds**) adds `enclosure.json` carrying 12 multiverse presets, 6 valve soundboard clips, 5 planetary voices, 8 De Laval nozzle solutions, 3 Hohmann benchmarks, and 7 enclosure mode frames. Arbitrary in-range inputs currently require the CLI or persistent `fart worker`. The Rust `fart-gdext` facade is pure safe Rust (`unsafe_code = "forbid"`) without a loaded C-ABI GDExtension DLL yet. [Remaining gates](../ROADMAP.md#30-native-reference-enclosure) include a live runtime binding, an `egui` comparison client, native assistive-technology verification, and platform signing/notarization.
 
 ## Reproduce the screenshots
 
@@ -40,5 +40,5 @@ godot --headless --path native/godot --editor --import
 LAB_SCREEN_DIR="$PWD" godot --path native/godot --audio-driver Dummy -- --smoke
 ```
 
-A graphical session writes Lab.png, Map.png, Flight.png, Designer.png, Anatomy.png and the other smoke captures in the chosen directory. Omit the environment variable and add `--headless` for a logic check.
+A graphical session writes `Lab.png`, `Map.png`, `Flight.png`, `Designer.png`, `Chamber.png`, `Rocket.png`, `Anatomy.png`, `Nozzle.png`, `Enclosure.png`, and the other smoke captures in the chosen directory. Omit the environment variable and add `--headless` for a logic check.
 Run `bash scripts/desktop.sh` on Linux x86-64 for the four distribution archives. It downloads the pinned editor and templates into temporary storage and checks SHA-256 before extraction.

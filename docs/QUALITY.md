@@ -244,7 +244,7 @@ matching text does not establish equivalent scope or promote a benchmark.
 
 ## Rust production gates
 
-The six-crate `v0.9.0-rc.11` Rust workspace (`fart-domain`, `fart-core`,
+The six-crate `v0.9.0-rc.12` Rust workspace (`fart-domain`, `fart-core`,
 `fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`) enforces formatting,
 warnings-denied Clippy and rustdoc, locked debug/release builds, strict C11
 compile checks of `native/kokkos/fart_field_cabi_ref.c`, tests on
@@ -285,8 +285,8 @@ Per pull request:
 - Dependency advisory, license, source, ban, and duplicate-version policy.
 - Architecture dependency tests and generated-schema drift checks.
 
-Pull requests run `npm audit --audit-level=low`, `govulncheck` v1.7.0, and
-`cargo deny --locked check` with cargo-deny 0.20.2 inside the CI workflow.
+Pull requests run `npm audit --audit-level=low`, `govulncheck` v1.11.0, and
+`cargo deny --locked check` with cargo-deny 0.22.3 inside the CI workflow.
 The separate Dependency audit workflow runs those same three commands on `main`
 every Monday at 12:17 UTC and through `workflow_dispatch`. It uses
 `contents: read` and the same pinned actions. Its job is not a required

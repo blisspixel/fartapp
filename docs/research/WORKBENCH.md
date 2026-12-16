@@ -2,7 +2,15 @@
 
 [Roadmap](../../ROADMAP.md#engineering-direction) · [Compute contract](../COMPUTE.md) · [Verification plan](../VERIFICATION.md)
 
-This is a proposed acceptance plan. The first reference experiment is a puff that fools a stopwatch. The long-term test is whether the same software can analyze unfamiliar measurements on an offline laptop and reproduce a distributed analysis from its recorded inputs.
+This acceptance plan tracks the three-depth offline scientific workbench.
+Waves 4–10 have now shipped the first Rust implementations of four-clock
+Cholesky/QR/SVD identifiability (`fart bench fit`), declarative DAG worksheets
+(`fart bench worksheet`), rational unit conversions & correlated GUM / roots /
+LM fitting (`fart calc`), world/character profiles & 3-depth views (`fart profile`),
+synthetic Mars/Lunar harmonic & channel field data analysis (`fart data harmonic|channels`),
+and 1M-row laptop parallel streaming (`fart data scale`). Beyond-RAM spill
+streaming (100 GiB under 2 GiB RAM), real NASA PDS archival ingest, live desktop
+`egui` vs Godot parity, and independent human evaluations remain open.
 
 ## What changed when the puff got bigger?
 

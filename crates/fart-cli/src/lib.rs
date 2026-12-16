@@ -207,6 +207,9 @@ pub fn run(
     if args.first().is_some_and(|arg| arg == "propulsion") {
         return wave13::run_propulsion_cmd(&args[1..], stdout, stderr);
     }
+    if args.first().is_some_and(|arg| arg == "report") {
+        return wave13::run_report_cmd(&args[1..], stdout, stderr);
+    }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);
     }
@@ -655,7 +658,13 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
                 }
                 if all_passed { 0 } else { 1 }
             }
-            Err(e) => diagnostic(err, &format!("bench worksheet: {e}\n")),
+            Err(e) => diagnostic(
+                err,
+                &format!(
+                    "bench worksheet: {}\n",
+                    fart_services::profiles::sanitize_token(&e)
+                ),
+            ),
         };
     }
     let (positional, wav, force) = match parse_bench_wav_flags(args) {

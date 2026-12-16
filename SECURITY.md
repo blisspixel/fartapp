@@ -5,11 +5,10 @@
 Security fixes are applied to the current default branch. The repository is in
 early development, so no older release line is currently supported.
 
-Before 1.0, the project will publish a versioned support contract covering
-semantic versioning, stable commands and machine fields, archive migration,
-deprecation, supported operating systems and toolchains, release-line lifetime,
-and security-fix duration. Until that contract is ratified, development
-snapshots carry no compatibility or long-term-support promise.
+The project's release, semantic versioning, compatibility, deprecation,
+supported-platform, and minimum-toolchain policy is published in
+[docs/RELEASE_AND_COMPATIBILITY.md](docs/RELEASE_AND_COMPATIBILITY.md). Until
+1.0 is tagged, `v0.9.0-rc.*` previews carry no long-term-support promise.
 
 ## Reporting a vulnerability
 

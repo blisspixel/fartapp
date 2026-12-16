@@ -236,7 +236,7 @@ fn redlich_kwong_real_gas_compressibility_and_hohmann_orbital_mechanics_verify()
     assert!(leo_geo.initial_twr_surface.unwrap() > 2.5);
     assert!(leo_geo.full_burn_time_s.unwrap() > 100.0);
 
-    // 3. Silt micro-moon (matches Desktop Flight circular speed ~7.91 mm/s at 20 m radius)
+    // 3. Silt micro-moon (matches Desktop Flight & docs/LAB.md circular speed 7.071 mm/s at 20 m radius)
     let silt = evaluate_orbital_mission(&OrbitalMissionSpec {
         body_id: "silt-moonlet".to_owned(),
         dry_mass_kg: 0.004,
@@ -247,7 +247,7 @@ fn redlich_kwong_real_gas_compressibility_and_hohmann_orbital_mechanics_verify()
         target_altitude_m: 30.0,
     })
     .unwrap();
-    assert!((silt.start_circular_speed_m_s * 1000.0 - 7.91).abs() < 0.05);
+    assert!((silt.start_circular_speed_m_s * 1000.0 - 7.071).abs() < 0.01);
     assert!(silt.transfer_feasible);
     assert!(silt.initial_twr_surface.is_none());
 

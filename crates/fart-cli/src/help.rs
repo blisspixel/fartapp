@@ -43,6 +43,7 @@ Play, worlds, sound & artifacts:
   radio        Tune 100% offline deterministic procedural radio stations.
   artifact     Generate 2D Plumeprints and 3D watertight Fartflakes.
   card         Export privacy-linted Witness/Ledger/Boundary/Postcard SVGs.
+  report       Generate reproducible Markdown, LaTeX, and Cividis SVG reports.
 
 Sessions, archives, agents & surfaces:
   play         Run, replay, or reconstruct a bounded local experiment.
@@ -321,12 +322,15 @@ Usage:
   fart quick [--preset reference|big-butt|small-butt|squeaker|whoopee|
                        trombone|bubble-tuba|rocket-pfft|stealth-poot|1..5]
              [--mode physical|diagnostic] [--sample-rate hz]
-             [--distance m] [--wav out.wav] [--force]
-             [--no-joke] [--vacuum] [--format text|json]
+             [--distance m] [--room anechoic|tiled-bathroom|concert-hall|
+                                    quiet-library|outdoor-field|mars-canyon]
+             [--flyby m_s] [--azimuth-deg -90..90] [--stereo]
+             [--wav out.wav] [--force] [--no-joke] [--vacuum] [--format text|json]
 
 Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
-independent physics checks, coupled two-mass valve monopole audio, digital sample
-peak and RMS limits, and read-only humor cues. No ITU-T H.872 exposure assessment.
+independent physics checks, coupled two-mass valve monopole audio, optional 3D
+room reverb / retarded-time Doppler flyby / Woodworth-Schlosberg binaural stereo,
+digital peak/RMS ceilings, and read-only humor cues. No ITU-T H.872 ear exposure claim.
 ";
 
 pub(super) const BROADCAST: &str = "\
@@ -440,7 +444,7 @@ Usage:
   fart field certify [--rho 15] [--points 7]
   fart field abi
   fart field 3d [--dims nx,ny,nz] [--steps 4]
-  fart field mpi [--nx 16] [--ranks 4] [--steps 6]
+  fart field mpi [--nx 16] [--ranks 4] [--steps 6]  (in-process domain decomposition)
 ";
 
 pub(super) const SURROGATE: &str = "\
@@ -485,7 +489,7 @@ Usage:
   fart tui --dock
   fart tui --live [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
-           [--height 8..120] [--ascii] [--screen-reader]
+           [--height 8..120] [--ascii] [--screen-reader] [--no-joke]
 ";
 
 pub(super) const ENCLOSURE: &str = "\
@@ -545,6 +549,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("calc")] | [Some("calc"), _] => Some(CALC),
         [Some("universe")] | [Some("universe"), _] => Some(UNIVERSE),
         [Some("propulsion")] | [Some("propulsion"), _] => Some(PROPULSION),
+        [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
         [Some("scenario")] | [Some("scenario"), _] => Some(SCENARIO),
@@ -751,6 +756,7 @@ Usage:
   fart universe compare <universe-a> <universe-b>
   fart universe soundboard
   fart universe voices
+  fart universe gases
 
 Defaults to earth-standard (exact CODATA 2018/2022 SI). Computes Planck scales,
 Knudsen rarefaction regime, thermal de Broglie quantum degeneracy, Chapman-Enskog
@@ -759,17 +765,37 @@ causality bounds, and adaptive continuum blowdown when valid.
 ";
 
 pub(super) const PROPULSION: &str = "\
-Aerospace De Laval nozzle, Rankine-Hugoniot normal shock, Redlich-Kwong real-gas Z, and orbital transfers
+Aerospace De Laval nozzle, Rankine-Hugoniot normal shock, multi-stage ascent, Lambert porkchop, and real-gas Z
 
 Usage:
   fart propulsion list
   fart propulsion nozzle [scenario] [--gas ID] [--chamber-pa PA] [--chamber-k K]
                                     [--ambient-pa PA] [--throat-m2 M2] [--area-ratio R]
                                     [--molar-mass KG_MOL] [--gamma G]
+  fart propulsion sweep [scenario] [--steps 3..=25]
   fart propulsion mission [body] --dry-kg M --prop-kg M --isp S [--thrust-n N]
                                  [--start-alt-m M] [--target-alt-m M]
+  fart propulsion launch [vehicle] [--pitch-kick-deg DEG] [--target-alt-m M]
+  fart propulsion transfer [from to] [--tof-days D] [--transfer-angle-deg DEG]
   fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA
+                                   [--eos redlich-kwong|peng-robinson]
+                                   [--coupled] [--exit-pa PA]
 
-Defaults to earth-bench-de-laval (nozzle) and earth (mission). Returns canonical JSON
-with continuity residuals, entropy jump Delta s / R >= 0, and simulation-only scope notices.
+Defaults to earth-bench-de-laval (nozzle), earth (mission), earth-leo-two-stage (launch),
+and earth -> mars (transfer). Returns canonical JSON with residuals and simulation-only scope notices.
+";
+
+pub(super) const REPORT: &str = "\
+Reproducible scientific lab report generator (Markdown, LaTeX booktabs, and Cividis vector SVG)
+
+Usage:
+  fart report bench [V_mL,A_mm2,Cd,Pa] [--format md|tex|svg] [--output PATH] [--force]
+  fart report nozzle [scenario-id]     [--format md|tex|svg] [--output PATH] [--force]
+  fart report launch [vehicle-id]      [--format md|tex|svg] [--output PATH] [--force]
+  fart report transfer [from-to]       [--format md|tex|svg] [--output PATH] [--force]
+
+Examples:
+  fart report nozzle shock-inside-bell --format svg --output nozzle.svg
+  fart report transfer earth-mars --format tex
+  fart report launch earth-leo-two-stage --format md
 ";

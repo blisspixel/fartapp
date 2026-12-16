@@ -10,8 +10,12 @@ var MUTED = Color("9aadb2")
 var TRACE = Color("e4e4e4")
 var GOLD = Color("ffb473")
 const NAMES = ["Whisper", "Murmur", "Braaap", "Aftershock", "Thunderhead"]
+const SCIENCE_NAMES = ["Level 1 (Low)", "Level 2 (Gentle)", "Level 3 (Ref)", "Level 4 (High)", "Level 5 (Peak)"]
 const MODES = ["Experiment", "Compare", "Evidence"]
 var KEEP = Color("192629")
+var humor_on := true
+var reduced_motion := false
+var large_text := false
 var records: Array
 var selected := 2
 var base := 0
@@ -42,7 +46,16 @@ func _ready() -> void:
 		push_error("Generate the retained quick records with scripts/prepare_desktop.py before launch.")
 		get_tree().quit(2)
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://records.json"))
+	var fa := FileAccess.open("res://records.json", FileAccess.READ)
+	if fa == null or fa.get_length() > 32 * 1024 * 1024:
+		if fa != null:
+			fa.close()
+		push_error("Unreadable or oversized res://records.json; rebuild with scripts/prepare_desktop.py.")
+		get_tree().quit(3)
+		return
+	var raw_rec: String = fa.get_as_text()
+	fa.close()
+	var parsed: Variant = JSON.parse_string(raw_rec)
 	if not (parsed is Array) or parsed.size() != 5:
 		push_error("Corrupt res://records.json; rebuild with scripts/prepare_desktop.py.")
 		get_tree().quit(3)
@@ -93,9 +106,14 @@ func _style(bg: Color, line: Color, radius := 8, border_w := 1) -> StyleBoxFlat:
 	style.set_corner_radius_all(radius)
 	return style
 
+func _run_name(idx: int) -> String:
+	return NAMES[idx] if humor_on else SCIENCE_NAMES[idx]
+
 func _sync() -> void:
 	if records.is_empty() or buttons.is_empty():
 		return
+	for i in 5:
+		buttons["run%d" % i].text = "0%d      %s" % [i + 1, _run_name(i)]
 	chamber.visible = mode == 0
 	var rec: Dictionary = records[selected]
 	var rep: Dictionary = rec.report
@@ -183,7 +201,8 @@ func _process(delta: float) -> void:
 	if not playing:
 		return
 	elapsed += delta
-	cursor = minf(1.0, cursor + delta * speed / 2.6)
+	var rm_scale: float = 0.55 if reduced_motion else 1.0
+	cursor = minf(1.0, cursor + delta * speed * rm_scale / 2.6)
 	chamber.phase = cursor
 	chamber.queue_redraw()
 	queue_redraw()
@@ -317,7 +336,8 @@ func _gui_input(event: InputEvent) -> void:
 		_seek((event.position.x - waveform.position.x) / waveform.size.x)
 
 func _label(x: float, y: float, text: String, px := 15, tint := Color.TRANSPARENT, heavy := false) -> void:
-	draw_string(bold if heavy else font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT if tint == Color.TRANSPARENT else tint)
+	var eff_px: int = roundi(float(px) * 1.12) if (large_text and px <= 16) else px
+	draw_string(bold if heavy else font, Vector2(x, y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, eff_px, TEXT if tint == Color.TRANSPARENT else tint)
 
 func _box(x: float, y: float, w: float, h: float, bg := Color.TRANSPARENT) -> void:
 	draw_style_box(_style(CARD if bg == Color.TRANSPARENT else bg, EDGE, 12), Rect2(x, y, w, h))
@@ -336,7 +356,7 @@ func _draw() -> void:
 	_label(40, 121, "Run library", 22, TEXT, true)
 	_label(40, 146, "Choose an intensity preset", 14, MUTED)
 	_rule(40, 517, 282)
-	_label(40, 542, "BASELINE     0%d   %s" % [base + 1, NAMES[base]], 13, GOLD, true)
+	_label(40, 542, "BASELINE     0%d   %s" % [base + 1, _run_name(base)], 13, GOLD, true)
 	_label(40, 626, "PLAYBACK", 13, MUTED, true)
 	draw_line(Vector2(316, 80), Vector2(316, 752), EDGE)
 	_box(336, 104, 900, 503)
@@ -357,7 +377,7 @@ func _draw() -> void:
 
 func _experiment(r: Dictionary) -> void:
 	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
-	_label(358, 179, NAMES[selected], 34, TEXT, true)
+	_label(358, 179, _run_name(selected), 34, TEXT, true)
 	var proj_label := "Analytical starting-jet projection · Drag to tilt"
 	var proj_w := font.get_string_size(proj_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	_label(1218.0 - proj_w, 139, proj_label, 13, MUTED)

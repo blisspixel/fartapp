@@ -17,6 +17,10 @@ use fart_core::diagnostics::{
     compute_flow_regime, compute_physical_milestones, predict_legacy_clock_error,
     run_independent_physics_audit,
 };
+use fart_core::room_acoustics::{
+    RoomRenderReport, apply_doppler_flyby, apply_room_acoustics, binaural_pan_stereo,
+    encode_wav_pcm16_stereo_with_mode, find_room_preset,
+};
 use fart_domain::blowdown::AccuracyOptions;
 use serde_json::{Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
@@ -52,6 +56,14 @@ pub struct QuickRunRequest {
     pub vacuum: bool,
     /// Suppress comic captions without changing any physical or audio output.
     pub no_joke: bool,
+    /// Optional physical room preset (`anechoic`, `tiled-bathroom`, `concert-hall`, `quiet-library`, `outdoor-field`, `mars-canyon`).
+    pub room_preset: Option<String>,
+    /// Optional Doppler flyby source speed (m/s, subsonic `|v| < 0.85 c`).
+    pub flyby_speed_m_s: Option<f64>,
+    /// Binaural stereo azimuth angle in degrees (`-90` left .. `+90` right).
+    pub azimuth_deg: f64,
+    /// Emit 2-channel Woodworth-Schlosberg binaural stereo PCM16 WAV when true.
+    pub stereo: bool,
 }
 
 impl Default for QuickRunRequest {
@@ -63,6 +75,10 @@ impl Default for QuickRunRequest {
             observer_distance_m: 1.0,
             vacuum: false,
             no_joke: false,
+            room_preset: None,
+            flyby_speed_m_s: None,
+            azimuth_deg: 0.0,
+            stereo: false,
         }
     }
 }
@@ -108,6 +124,8 @@ pub struct QuickRunReport {
     pub wav_bytes: Vec<u8>,
     /// Read-only comic presentation cue.
     pub humor: HumorCue,
+    /// Optional physical room reverb, Doppler flyby, and binaural stereo diagnostics.
+    pub room_acoustics: Option<RoomRenderReport>,
     /// Normalized physical mass-flow discharge curve sampled from the blowdown
     /// solution (peak = 1.0) for diagnostic sparkline rendering.
     pub flow_sparkline_samples: Vec<f64>,
@@ -118,6 +136,38 @@ pub struct QuickRunReport {
 pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
     if !(req.observer_distance_m.is_finite() && req.observer_distance_m > 0.0) {
         return Err("observer distance must be finite and positive".to_owned());
+    }
+    if !(8_000..=96_000).contains(&req.sample_rate_hz) {
+        return Err("sample_rate_hz must be between 8000 and 96000 Hz".to_owned());
+    }
+    if !req.azimuth_deg.is_finite() {
+        return Err("azimuth_deg must be finite".to_owned());
+    }
+    let validated_room = if let Some(room_id) = req.room_preset.as_deref() {
+        Some(find_room_preset(room_id).ok_or_else(|| {
+            format!(
+                "unknown room preset '{}'; use anechoic, tiled-bathroom, concert-hall, quiet-library, outdoor-field, or mars-canyon",
+                crate::profiles::sanitize_token(room_id)
+            )
+        })?)
+    } else {
+        None
+    };
+    if let Some(v) = req.flyby_speed_m_s {
+        if !v.is_finite() {
+            return Err("flyby_speed_m_s must be finite".to_owned());
+        }
+        let sound_c = validated_room
+            .as_ref()
+            .map(|r| r.sound_speed_m_s)
+            .unwrap_or(343.2);
+        if v.abs() >= 0.85 * sound_c {
+            return Err(format!(
+                "flyby speed {:.2} m/s exceeds subsonic envelope (< {:.2} m/s)",
+                v,
+                0.85 * sound_c
+            ));
+        }
     }
     let (mut morphology, preset_patch) = req.preset.build();
     morphology.observer_distance_m = req.observer_distance_m;
@@ -139,7 +189,80 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
     let flow_regime = compute_flow_regime(&blow_cfg, &accurate, 1.81e-5, [0.6, 0.9]);
     let audio = synthesize_procedural_audio(&morphology, req.audio_mode, req.sample_rate_hz)?;
 
-    let wav_sha256 = sha256_hex(&audio.wav_bytes);
+    let post_active = req.room_preset.is_some() || req.flyby_speed_m_s.is_some() || req.stereo;
+    let fs = audio.listening.sample_rate_hz;
+    let (final_wav_bytes, final_listening, room_acoustics) = if post_active && !req.vacuum {
+        let room = match validated_room {
+            Some(r) => r,
+            None => {
+                find_room_preset("anechoic").ok_or_else(|| "missing anechoic preset".to_owned())?
+            }
+        };
+        let sound_c = room.sound_speed_m_s;
+        let flyby_v = req.flyby_speed_m_s.unwrap_or(0.0);
+        let (after_doppler, app_ratio, rec_ratio) = apply_doppler_flyby(
+            &audio.samples,
+            fs,
+            flyby_v,
+            sound_c,
+            req.observer_distance_m.max(0.5),
+        )?;
+        let (after_room, early_n) = apply_room_acoustics(&after_doppler, fs, &room);
+        let az = req.azimuth_deg.clamp(-90.0, 90.0);
+        let (wav_out, receipt_out, ch_out, itd_ms) = if req.stereo {
+            let (l_ch, r_ch, itd) = binaural_pan_stereo(&after_room, fs, az, sound_c);
+            let (w, rec) = encode_wav_pcm16_stereo_with_mode(&l_ch, &r_ch, fs, req.audio_mode);
+            (w, rec, 2_u16, itd)
+        } else {
+            // Re-encode mono with identical BS.1770-5 limiter ceiling
+            let (w_st, rec) =
+                encode_wav_pcm16_stereo_with_mode(&after_room, &after_room, fs, req.audio_mode);
+            // Downmix identical L/R PCM16 back to mono RIFF/WAVE
+            let n_frames = (w_st.len().saturating_sub(44)) / 4;
+            let data_bytes = (n_frames as u32).saturating_mul(2);
+            let mut mono_wav = Vec::with_capacity(44 + data_bytes as usize);
+            mono_wav.extend_from_slice(b"RIFF");
+            mono_wav.extend_from_slice(&(36_u32.saturating_add(data_bytes)).to_le_bytes());
+            mono_wav.extend_from_slice(b"WAVE");
+            mono_wav.extend_from_slice(b"fmt ");
+            mono_wav.extend_from_slice(&16_u32.to_le_bytes());
+            mono_wav.extend_from_slice(&1_u16.to_le_bytes());
+            mono_wav.extend_from_slice(&1_u16.to_le_bytes());
+            mono_wav.extend_from_slice(&fs.to_le_bytes());
+            mono_wav.extend_from_slice(&(fs.saturating_mul(2)).to_le_bytes());
+            mono_wav.extend_from_slice(&2_u16.to_le_bytes());
+            mono_wav.extend_from_slice(&16_u16.to_le_bytes());
+            mono_wav.extend_from_slice(b"data");
+            mono_wav.extend_from_slice(&data_bytes.to_le_bytes());
+            for frame_i in 0..n_frames {
+                let off = 44 + frame_i * 4;
+                mono_wav.extend_from_slice(&w_st[off..off + 2]);
+            }
+            (mono_wav, rec, 1_u16, 0.0)
+        };
+        let rr = RoomRenderReport {
+            room_id: room.id.clone(),
+            sabine_rt60_s: room.sabine_rt60_s(),
+            eyring_rt60_s: room.eyring_rt60_s(),
+            early_reflection_count: early_n,
+            flyby_speed_m_s: flyby_v,
+            doppler_approach_ratio: app_ratio,
+            doppler_recede_ratio: rec_ratio,
+            azimuth_deg: az,
+            binaural_itd_ms: itd_ms,
+            channels: ch_out,
+            listening_receipt: receipt_out.clone(),
+        };
+        (wav_out, receipt_out, Some(rr))
+    } else if req.vacuum && req.stereo {
+        let silent = vec![0.0_f64; audio.samples.len().max(1)];
+        let (w_st, rec) = encode_wav_pcm16_stereo_with_mode(&silent, &silent, fs, req.audio_mode);
+        (w_st, rec, None)
+    } else {
+        (audio.wav_bytes, audio.listening, None)
+    };
+
+    let wav_sha256 = sha256_hex(&final_wav_bytes);
     let core_payload = json!({
         "preset_patch": patch_json(&preset_patch),
         "morphology": morphology_json(&morphology),
@@ -147,7 +270,7 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         "legacy_elapsed_s": legacy.elapsed_s,
         "exterior": exterior_json(&audio.exterior),
         "oscillator": oscillator_json(&audio.oscillator),
-        "listening": listening_json(&audio.listening),
+        "listening": listening_json(&final_listening),
         "wav_sha256": &wav_sha256
     });
     let canonical = to_canonical_json(&core_payload)
@@ -178,11 +301,12 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         mechanical_ledger: audio.mechanical_ledger,
         modes: audio.modes,
         aeroacoustics: audio.aeroacoustics,
-        listening: audio.listening,
+        listening: final_listening,
         physics_audio_digest,
         wav_sha256,
-        wav_bytes: audio.wav_bytes,
+        wav_bytes: final_wav_bytes,
         humor,
+        room_acoustics,
         flow_sparkline_samples,
     })
 }
@@ -291,6 +415,18 @@ impl QuickRunReport {
             "coupled_modes": coupled_modes_json(&self.modes),
             "aeroacoustics": aeroacoustics_json(&self.aeroacoustics),
             "listening": listening_json(&self.listening),
+            "room_acoustics": self.room_acoustics.as_ref().map(|r| json!({
+                "room_id": r.room_id,
+                "sabine_rt60_s": r.sabine_rt60_s,
+                "eyring_rt60_s": r.eyring_rt60_s,
+                "early_reflection_count": r.early_reflection_count,
+                "flyby_speed_m_s": r.flyby_speed_m_s,
+                "doppler_approach_ratio": r.doppler_approach_ratio,
+                "doppler_recede_ratio": r.doppler_recede_ratio,
+                "azimuth_deg": r.azimuth_deg,
+                "binaural_itd_ms": r.binaural_itd_ms,
+                "channels": r.channels
+            })),
             "physics_audio_digest": self.physics_audio_digest,
             "wav_sha256": self.wav_sha256,
             "humor": {

@@ -1,7 +1,9 @@
 # Model registry, ensembles, and scientific machine learning
 
-Status: design contract. No ensemble or machine-learning command is implemented
-yet.
+Status: design contract with initial Rust CLI implementation (`fart model list|inspect`,
+`fart ensemble plan|run|inspect`, and the bounded synthetic rational surrogate
+`fart surrogate card|predict`). Broader multi-backend ML training and empirical
+calibration pipelines remain planned.
 
 Weather forecasting made model pluralism part of ordinary conversation. People
 compare a deterministic run, an ensemble, a regional model, and “the European

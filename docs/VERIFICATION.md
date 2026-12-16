@@ -3,13 +3,15 @@
 [Research index](research/README.md) · [Quantitative model review](research/MODEL_REVIEW.md)
 
 This document defines the evidence required before F.A.R.T. Lab calls a result
-trustworthy. It is a plan and benchmark registry. The current toy CLI has not
-implemented or passed the planned field-physics benchmarks. The experimental
-v0.7 reservoir command supplies a code-verified analytical endpoint slice of
-`RES-002`. The coupled-oracle walkthrough adds independently checked choked and
-subsonic time histories, endpoint refinement, source transfers, and stopping
-boundaries. Neither is empirical validation or the complete trusted blowdown
-benchmark.
+trustworthy. Both the Go oracle (`internal/`) and native Rust core
+(`crates/fart-core/`) implement code-verified analytical reservoir/restriction
+checks, coupled-blowdown refinement (`walk refine`), `.fart` / `.fartevidence`
+ontology round trips, and initial 1D/axisymmetric/3D finite-volume field
+benchmarks (`fart field benchmark`, `fart field 3d`). Stronger multi-grid
+solution-verification criteria (3-grid forced Euler MMS observed order,
+full-domain Riemann Sod L1 convergence, and quarter-period acoustic checks —
+documented candidly in [MODEL_REVIEW.md](research/MODEL_REVIEW.md#field-verification))
+and all empirical physical validation benchmarks remain open.
 
 The governing distinction is strict:
 

@@ -20,14 +20,14 @@ delivery estimates. The project is not racing to 1.0. A milestone advances only
 when its exit evidence is complete, and scope moves later rather than weakening
 a scientific, usability, accessibility, security, or quality gate.
 
-## Current delivery status (`v0.9.0-rc.11`)
+## Current delivery status (`v0.9.0-rc.12`)
 
 The [Designer](docs/DESIGNER.md) adds 972 Rust valve runs, RK4 mechanical energy ledgers, damped coupled modes, aeroacoustic decomposition, a summit challenge and optional agent-generated sound and movies.
 The [inverse bench](docs/research/NUMERICAL_METHODS.md) solves one unknown with units, optional `--uncertainty` feasible intervals, and forward verification.
 Moving-boundary `p dV` bellows (`fart bench bellows`), Parseval-verified Bluestein/radix-2 spectral + 4× BS.1770-5 intersample true-peak analysis (`fart bench spectrum`), four-clock Cholesky/QR/SVD identifiability and GUM uncertainty propagation (`fart bench fit`), declarative reproducible scientific DAG worksheets (`fart bench worksheet`, MCP `bench_worksheet`), and [CSV statistics](docs/research/DATA.md) run offline in Rust. Rust also generates the three desktop mission answer sets with `fart bench missions`.
 The [terminal bench](docs/HANDBOOK.md#compare-runs-in-the-terminal) solves and caches five presets plus live off-grid `set V A Cd Pa`, `d` Explorer/Lab/Research depth switching, `w` world profile inspection, `u` multiverse constants, and `n` De Laval nozzle inspection via a cancellable `BenchRequest` contract.
-The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, Explorer/Lab/Research depth views with a keyboard-navigable sample data table and worksheet export, a **Worlds** hub (`Page 8`: Multiverse Fundamental Constants Lab defaulting to Earth CODATA SI with CERN Knudsen/quantum/relativistic causality checks, Playable Real-Physics Soundboard + 5 Planetary Voices with live 64-bar Rust waveforms and an all-ages cartoon character gated by Humor, a Mach-colored 33-station De Laval Aerospace Nozzle cutaway with standing normal shocks, Prandtl-Meyer fans, Redlich-Kwong real-gas `Z`, and Hohmann orbital benchmarks, and 3.0 Native Enclosure modes with No-Occurrence conformance, Chill Mode, Broadcast/Freestyle/Campaign provenance, and off-grid validation), perceptually uniform Cividis/Viridis/Magma colormaps, a top-right gear-icon Settings drawer (System/Light/Dark/High Contrast themes, Humor & Fun Mode, Colormap, Reduced Motion, +12% Large Text, Depth), enhanced KSP-style flight (`Pe`/`Ap` markers, eccentricity, velocity vector, launch plume), inference, a silent relay, and analytically scaled starting-jet replays.
-Wave 5 (`fart profile`), Wave 6 (`fart data harmonic|channels|puzzle`), Wave 7 (`fart data scale|worker-bench`), Wave 8 (`fart calc`, `fart worker`, Stage-2 Go-to-Rust CLI closure for `law`, `scenario`, `evidence`, `assurance`, `quickplay`, `completion`), Wave 9 (`fart universe list|eval|compare|soundboard`, 6 real-physics soundboard presets, MCP `universe_eval`, worker `eval_universe`), and Wave 10 (`fart propulsion list|nozzle|mission|realgas`, `fart universe voices`, MCP `propulsion_nozzle`, worker `eval_nozzle`/`eval_mission`, `fart-gdext` off-grid parity, measured worker latency/RSS baseline, and desktop Nozzle/Voices/High-Contrast/KSP Flight upgrades) ship offline in Rust. Every command in `internal/cli/parity.tsv` (46/46) now runs natively in Rust with Go/Rust differential parity tests.
+The [desktop lab](docs/LAB.md) adds 784 audited Rust solutions, linked plots, Explorer/Lab/Research depth views with a keyboard-navigable sample data table and worksheet export, a **Worlds** hub (`Page 8`: Multiverse Fundamental Constants Lab defaulting to Earth CODATA SI with CERN Knudsen/quantum/relativistic causality checks, Playable Real-Physics Soundboard + 5 Planetary Voices with live 64-bar Rust waveforms and an all-ages cartoon character gated by Humor, a 3-mode Propulsion Lab with a Mach-colored 33-station De Laval cutaway + interactive `P0/Pb` normal-shock sweep slider, Multi-Stage Gravity-Turn Ascent with Max-Q/stage separation, and 9×9 Interplanetary Lambert Porkchop heatmaps, plus 3.0 Native Enclosure modes with No-Occurrence conformance, Chill Mode, Broadcast/Freestyle/Campaign provenance, and off-grid validation), perceptually uniform Cividis/Viridis/Magma colormaps, a top-right gear-icon Settings drawer (System/Light/Dark/High Contrast themes, Humor & Fun Mode, Colormap, Reduced Motion, +12% Large Text, Depth), enhanced KSP-style flight (`Pe`/`Ap` markers, eccentricity, velocity vector, launch plume), inference, a silent relay, and analytically scaled starting-jet replays.
+Wave 5 (`fart profile`), Wave 6 (`fart data harmonic|channels|puzzle`), Wave 7 (`fart data scale|worker-bench`), Wave 8 (`fart calc`, `fart worker`, Stage-2 Go-to-Rust CLI closure), Wave 9 (`fart universe list|eval|compare|soundboard`), Wave 10 (`fart propulsion list|nozzle|mission|realgas`, `fart universe voices`), Wave 11 (15 verified scientific/TUI/Godot bug fixes & full docs reconciliation), Wave 12 (`fart propulsion launch|transfer|sweep`, 18-tool MCP, unified worker/worksheet/`ask`, interactive desktop shock slider + Ascent + Porkchop), and Wave 13 (Peng–Robinson cubic EOS + NASA 7-term `c_p(T)/R` + coupled real-gas nozzle, 5-gas laboratory voices `fart universe gases`, 3D Allen–Berkley room acoustics + 4×4 Hadamard FDN + retarded-time Doppler flyby + Woodworth–Schlosberg binaural stereo WAV on `fart quick`, and pure-Rust Markdown/LaTeX/Cividis-SVG `fart report`) ship offline in Rust. Every command in `internal/cli/parity.tsv` (47/47) runs natively in Rust with Go/Rust differential parity tests.
 The [research index](docs/research/README.md) maps equations to verification evidence and identifies limits.
 The remaining native checkboxes describe delivery gates. Service descriptors alone cannot establish desktop support.
 
@@ -55,8 +55,12 @@ numerical tooling and scale tests.
 | 6 · Field use (shipped in rc.9; external PDS archival ingest open) | Offline unit-bearing time-series engine (`fart data harmonic`, `channels`, `puzzle`) with uneven-time harmonic WLS, held-out residual autocorrelation, verified atomic checkpoints + mid-run resume, planetary brightness-vs-inferred channel coverage gating, and synthetic Mars/Lunar calibration fixtures (`testdata/field/`) | Exact harmonic recovery, gap/duplicate/flag counting, tampered-checkpoint refusal, uninterrupted-vs-resumed identity, and coverage gating verified in `wave567_workbench_scale.rs` and `wave567_cli.rs`. Synthetic fixtures carry no empirical PDS validation claim. |
 | 7 · Scale (laptop engine shipped in rc.9; beyond-RAM/server/cluster trials open) | Bounded-memory parallel streaming engine (`fart data scale`, `std::thread::scope`) with Chan-Golub-LeVeque mergeable grouped stats, seam-reconciled rare peak detection, extrema-preserving M4 plot tiles with raw row indices, fault recovery (worker drop, duplicate partition, corrupt shard), exact serial CPU check, and local worker benchmark (`fart data worker-bench`) | 1,000,000-row parallel vs serial exact count/peak/float verification (`<= 1e-9`) and worker cancellation timings verified in `wave567_cli.rs`. Larger 100 GiB–1 PiB disk/cluster campaigns remain open. |
 | 8 · Wolfram calc, live worker, Native Enclosure stage & Stage-2 CLI closure (shipped in rc.10) | Exact rational quantities & correlated GUM (`fart calc convert`, `propagate`), multi-branch Mach-area roots & feasible intervals (`fart calc roots`, `interval`), Levenberg-Marquardt trace fitting with `Cd * A` rank-deficiency withholding (`fart calc fit`), persistent cancellable `fart worker` + `scripts/benchmark_worker.py`, Godot `Page 8` Enclosure & Worlds stage (`no-occurrence`, `tiled-chamber`, `chill`, `broadcast`, `freestyle`, `campaign`, 7 worlds, off-grid validation), MCP `calc_convert`/`calc_roots`, and native Rust `law`, `scenario`, `evidence`, `assurance`, `quickplay`, `completion` | Exact rational/GUM/dual-branch/LM verification in `wave8_calc_fit.rs`, worker + exact Go/Rust parity + cross-language `.fartevidence` interop in `wave8_cli_worker_compat.rs`, and 5-platform desktop `_smoke()` verification of `Page 8`. |
-| 9 · Multiverse constants, Gear Settings UX & Real-Physics Soundboard (shipped in rc.10) | Tunable fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`) defaulting to Earth CODATA SI (`fart universe list`, `eval`, `compare`, `soundboard`), Planck scales, Chapman-Enskog viscosity, Knudsen rarefaction, quantum de Broglie degeneracy, relativistic `beta` & `c/sqrt(3)` causality guards, 8 curated universes (including CERN LHC Cryo-He UHV & Gamow slow-light), 6 real-physics two-mass soundboard presets (`squeaker`, `whoopee`, `trombone`, `bubble-tuba`, `rocket-pfft`, `stealth-poot`), MCP `universe_eval`, worker `eval_universe`, top-right gear-icon Settings drawer keeping Humor & Fun Mode off the top menu row, and animated all-ages cartoon stage vs biology-neutral schematic | Exact CODATA Planck/scaling/boundary/soundboard tests in `wave9_multiverse_soundboard.rs`, CLI/MCP/worker tests in `wave9_multiverse_cli.rs`, and 5-platform desktop `_smoke()` verification of Gear Settings, Multiverse, Soundboard (Humor ON/OFF), and Enclosure. |
-| 10 · De Laval nozzles, Real-Gas Z, Hohmann orbital, Planetary Voices & Desktop/TUI Polish (shipped in rc.11) | Quasi-1D De Laval converging-diverging nozzle solver across all 6 regimes (`fart propulsion list`, `nozzle`, `mission`, `realgas`) with exact Rankine-Hugoniot normal shocks, Prandtl-Meyer expansion fans, `I_sp`, `c*`, `C_F`, Redlich-Kwong cubic EOS compressibility `Z`, Tsiolkovsky & Hohmann transfers, 5 real-physics planetary acoustic voices (`fart universe voices`, exact `0 dB` Moon silence) + 64-bin waveforms, MCP `propulsion_nozzle` (12 tools), worker `eval_nozzle`/`eval_mission`, `fart-gdext` off-grid parity, live TUI `u`/`n` overlays, measured worker latency/RSS baseline (`docs/PERFORMANCE_BUDGETS.md`), WCAG AAA High Contrast + Large Text in Gear Settings, KSP Flight `Pe`/`Ap`/plume visuals, and Mach-colored 33-station De Laval cutaway | Textbook Anderson shock, Prandtl-Meyer, Redlich-Kwong, and LEO->GEO Hohmann tests in `wave10_propulsion.rs`, full CLI/MCP/worker/TUI/GDExtension integration tests in `wave10_propulsion_cli.rs`, `tui.rs`, `enclosure.rs`, measured `benchmark_worker.py` baseline, and 5-platform desktop `_smoke()`. Remaining: `egui` comparison, human AT (VoiceOver/Narrator/Orca), and platform signing/notarization. |
+| 9 · Multiverse constants, Gear Settings UX & Real-Physics Soundboard (shipped in rc.10/rc.11) | Tunable fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`) defaulting to Earth CODATA SI (`fart universe list`, `eval`, `compare`, `soundboard`), Planck scales, Chapman-Enskog viscosity, Knudsen rarefaction, quantum de Broglie degeneracy, relativistic `beta` & `c/sqrt(3)` causality guards, 8 curated universes (including CERN LHC Cryo-He UHV & Gamow slow-light), 6 real-physics two-mass soundboard presets (`squeaker`, `whoopee`, `trombone`, `bubble-tuba`, `rocket-pfft`, `stealth-poot`), MCP `universe_eval`, worker `eval_universe`, top-right gear-icon Settings drawer keeping Humor & Fun Mode off the top menu row, and animated all-ages cartoon stage vs biology-neutral schematic | Exact CODATA Planck/scaling/boundary/soundboard tests in `wave9_multiverse_soundboard.rs`, CLI/MCP/worker tests in `wave9_multiverse_cli.rs`, and 5-platform desktop `_smoke()` verification of Gear Settings, Multiverse, Soundboard (Humor ON/OFF), and Enclosure. |
+| 10 · De Laval nozzles, Real-Gas Z, Hohmann orbital, Planetary Voices & Desktop/TUI Polish (shipped in rc.11) | Quasi-1D De Laval converging-diverging nozzle solver across all 6 regimes (`fart propulsion list`, `nozzle`, `mission`, `realgas`) with exact Rankine-Hugoniot normal shocks, log-safe Prandtl-Meyer expansion fans, `I_sp`, `c*`, `C_F`, minimum-fugacity Redlich-Kwong cubic EOS compressibility `Z`, cancellation-free Tsiolkovsky & Hohmann transfers, 5 real-physics planetary acoustic voices (`fart universe voices`, exact `0 dB` Moon silence) + 64-bin waveforms, MCP `propulsion_nozzle` (12 tools), worker `eval_nozzle`/`eval_mission`, `fart-gdext` Rust facade parity, measured worker latency/RSS baseline (`docs/PERFORMANCE_BUDGETS.md`), WCAG AAA High Contrast + Large Text in Gear Settings, KSP Flight `Pe`/`Ap`/plume visuals, refined Butt Designer cartoon buddy + helical-spring chamber/rocket cutaways, and Mach-colored 33-station De Laval cutaway | Textbook Anderson shock, Prandtl-Meyer, Redlich-Kwong, and LEO->GEO Hohmann tests in `wave10_propulsion.rs`, full CLI/MCP/worker/TUI/GDExtension integration tests in `wave10_propulsion_cli.rs`, `tui.rs`, `enclosure.rs`, measured `benchmark_worker.py` baseline, and 5-platform desktop `_smoke()`. |
+| 11 · Scientific integrity, verified bug fixes & full docs/roadmap reconciliation (shipped in rc.12) | Gas-consistent Mars CO₂ (`c ≈ 226 m/s`) & Titan N₂ (`c ≈ 198 m/s`) planetary voices, unified Silt micro-moon `mu = 1e-3 m³/s²`, `Grid3D::step_dt_checked` positivity guard, honest BS.1770-5 digital-ceiling metadata, TUI `--no-joke` + full `(V, A, Cd, ΔP)` multiverse overlay, log-scaled De Laval bell cutaway + real Rust Prandtl-Meyer angles + Summerfield separation badge, Replays Humor-OFF/reduced-motion/large-text parity, Flight velocity arrow & Explorer drag-scrub fixes, and full documentation & roadmap reconciliation | Verified in `wave10_propulsion.rs`, `wave13_field3d.rs`, `wave10_propulsion_cli.rs`, `tui.rs`, `repoquality repository`, and live Godot 4.8 `--smoke`. |
+| 12 · Multi-stage gravity-turn ascent, patched-conic porkchop transfers & ecosystem unification (shipped in rc.12) | Multi-stage RK4 gravity-turn ascent ODE with US76 Earth & Mars atmospheres, smooth transonic drag, Max-Q, stage separation & closed loss ledger (`fart propulsion launch`), universal-variable Stumpff Lambert solver & 9×9 patched-conic porkchop matrices (`fart propulsion transfer`), `P0/Pb` normal-shock sweep (`fart propulsion sweep`), interactive Desktop Shock Slider + Ascent + Porkchop views, 18-tool MCP, and worker/worksheet/`ask` unification | Closed ascent ledgers and textbook JPL Earth→Mars Lambert/Hohmann values verified in `wave12_ascent_lambert.rs`, `wave12_propulsion_unification_cli.rs`, and Godot 4.8 `--smoke`. |
+| 13 · Coupled Peng-Robinson real-gas EOS, NASA 7-term `γ(T)`, room reverb/binaural aeroacoustics & publication reports (shipped in rc.12) | Coupled Peng-Robinson (1976) cubic EOS (`ω`, minimum-fugacity phase root, departure `h`/`s`, `a_PR`, Joule-Thomson `μ_JT`), NASA Glenn 7-term `c_p(T)/R`, coupled real-gas isentropic nozzle (`fart propulsion realgas --eos peng-robinson --coupled`), 5-gas voices (`fart universe gases`: Air/Helium/CH₄/CO₂/SF₆), 6 physical rooms (Sabine/Eyring `RT60`, 3D Allen–Berkley image-source early reflections, 4×4 Hadamard FDN), retarded-time Doppler flyby, Woodworth–Schlosberg binaural stereo WAV (`fart quick --room --flyby --stereo`), and pure-Rust Markdown/LaTeX/Cividis-SVG reports (`fart report`) | Textbook Joule-Thomson sign inversion, coupled real-gas entropy closure, multi-gas sound speeds, RT60/Doppler/ITD checks, and deterministic SVG/LaTeX reports verified in `wave13_realgas_room_svg.rs` and `wave13_realgas_room_report_cli.rs`. |
+| 14 · Assistive-tech sign-off, distribution signing, Go retirement & `v1.0.0` (planned) | Real OS VoiceOver/Narrator/Orca walkthroughs, `egui` vs Godot live desktop verdict, platform code signing & Apple notarization, cryptographic TUF signature verification, stable `v1` schema freeze, and Stage 3–4 Go retirement with Rust `repoquality` + cross-language assurance registry | Completed OS AT records, signed/notarized release bundles, seeded-defect Rust policy checks, and clean Go-free rehearsal build. |
 
 Go retirement and independent human evaluation proceed alongside these waves.
 **Development, merges and releases never wait for a playtest.** Keep unanswered
@@ -123,17 +127,18 @@ Profile real workloads before adding another language or compute backend.
 
 ### Retire Go in stages
 
-1. **Freeze scope now.** Keep fixes and existing differential tests running.
+1. **Freeze scope (completed).** Keep fixes and existing differential tests running.
    Add new capabilities in Rust. Track ownership in the
    [command inventory](internal/cli/parity.tsv).
-2. **Close compatibility gaps.** Provide Rust equivalents or documented migration
-   paths for `law`, `scenario`, `evidence`, `assurance`, `quickplay` and `completion`.
-   Check scripts, exit codes, diagnostics, JSON and existing evidence files against
-   the released Go CLI. Observe the [deprecation window](docs/RELEASE_AND_COMPATIBILITY.md#3-deprecation-and-migration-windows).
-3. **Remove Go from distributions.** Test fresh installs, upgrades, rollback and
+2. **Close compatibility gaps (completed in Wave 8).** Rust now implements all 47/47
+   commands in `internal/cli/parity.tsv` (`law`, `scenario`, `evidence`, `assurance`,
+   `quickplay`, `completion`, and all newer domains), verified against the Go CLI
+   with cross-language `.fartevidence` interop tests. Observe the
+   [deprecation window](docs/RELEASE_AND_COMPATIBILITY.md#3-deprecation-and-migration-windows).
+3. **Remove Go from distributions (open).** Test fresh installs, upgrades, rollback and
    verification on all three platforms with the Rust CLI alone. Keep Go in CI
    while it still provides independent checks.
-4. **Remove the toolchain last.** Replace repository policy checks and preserve
+4. **Remove the toolchain last (open).** Replace repository policy checks and preserve
    versioned fixtures, independently implemented numerical references, comparison
    tolerances and failure cases. Demonstrate that seeded defects still fail.
    Require a clean build, full verification and release rehearsal without Go
@@ -150,7 +155,7 @@ inform the decision and model credibility criteria. Platform references include
 
 1. **Controlled experiment.** [Compare independent histories](docs/research/VENT.md) and verify the discharge clock against the analytical integral.
 2. **Guided case.** [Pier 9](docs/DOCK.md) supports prediction, inspection, diagnosis, intervention and transfer from the same public record in the CLI and terminal. Track independent feedback in [#74](https://github.com/blisspixel/fartapp/issues/74).
-3. **Desktop.** Pier 9 now reads the public evidence in system, light and dark themes. Next, test keyboard and assistive technology use with independent players and compare observations with the terminal.
+3. **Desktop.** Pier 9 reads the public evidence in System, Light, Dark, and High Contrast themes. Next, test keyboard and assistive technology use with independent players and compare observations with the terminal.
 
 ## Gate-level dependency graph
 
@@ -494,13 +499,11 @@ extraction, or compression. It deliberately retains only the current walk
 witness profile; it does not close any certified `.fart` identity, ontology,
 journal, canonicalization, migration, or trust gate by implication.
 
-The local Rust reservoir session additionally retains an ordered, bounded
-action journal with RFC 8785/SHA-256 integrity fingerprints. Its instance
-references are not authenticated or ratified scientific identities. It
-supports explicit fresh reconstruction of every costed journal attempt under
-the [local comparison profile](docs/RECORD_IDENTITY.md). Live restoration,
-checkpoints, branches, general recording policies, and certified archive
-migration remain unimplemented.
+The bounded local reservoir session retains an ordered, bounded action journal with
+RFC 8785/SHA-256 integrity fingerprints and supports fresh reconstruction under the
+[local comparison profile](docs/RECORD_IDENTITY.md). The broader `fart.archive/v1`
+service (`crates/fart-services/src/archive.rs`) now implements checkpoints, branch
+lineage, recording policies, and `.fartevidence` migration below.
 
 - [x] Implement canonical scenario, manifest, history, and certificate records
   (`fart.archive/v1`, `fart_services::archive`).
@@ -588,11 +591,11 @@ TUI or graphical application.
   context-occurrence identity claims follow only the selected law contexts.
 - [x] Run at least 10,000 deterministic seed cases with expressive-range reports.
 - [x] Automated expressive-range, locale invariance, bidi/grapheme, and safety-gate verification.
-- [x] Ship reviewed locale humor packs as transcreation (`en`, `fr`, `ar`, `ja`,
-  `ko`, `pseudo-bidi`, `pseudo-expand`), not word substitution.
-  Record safe targets, protected targets, taboo register, age range, reviewer
-  context, fallback behavior, and reasons a cue may be declined. No locale pack
-  changes a source parameter patch or scientific classification.
+- [x] Ship 7 locale & pseudo-locale string packs (`en`, `fr`, `ar`, `ja`,
+  `ko`, `pseudo-bidi`, `pseudo-expand`, `crates/fart-services/src/worlds.rs`)
+  with transcreation metadata and safety-gate checks (full native-steward
+  contextual review for every surface remains an ongoing cultural gate per
+  [docs/LOCALIZATION.md](docs/LOCALIZATION.md)).
 - [x] Add regression gates for monoculture, colonial gaze, pseudo-language,
   sacred-practice targeting, sanitation stigma, coercion, and humiliation.
 
@@ -772,20 +775,26 @@ store or community service becomes a dependency of the application.
   behind the narrow versioned C ABI (`include/fart_field_cabi.h`, `docs/KOKKOS_BACKEND.md`).
 - [x] Add MUSCL/minmod TVD finite-volume reconstruction, Rusanov and HLLC Riemann
   fluxes, positivity protection, shock capturing, and explicit conservation/L1 accounts.
-- [x] Pass manufactured solutions, uniform advection, acoustic wave, Sod shock
-  tube, and axisymmetric puff benchmark gates from `docs/VERIFICATION.md`, plus
-  Trefethen Theorem 19.3 Bernstein-ellipse quadrature certification.
-- [x] Define the versioned C-ABI (`fart-field-cabi/v1`) and fixed-reduction
-  conformance boundary for optional C++20 Kokkos Serial, OpenMP, CUDA, HIP, and SYCL builds.
-- [x] Train and qualify a bounded optional scientific ML surrogate against a
-  preregistered non-ML analytical baseline (`surrogate.isothermal-tau-rational/v1`).
+- [x] Pass code-verification field benchmark checks (1D Sod shock tube, uniform
+  advection, acoustic wave, smooth-advection refinement, and axisymmetric puff in
+  `crates/fart-core/src/field.rs`) plus Trefethen Theorem 19.3 Bernstein-ellipse
+  quadrature certification (full 3-grid forced Euler MMS observed-order and
+  full-domain Riemann L1 convergence remain tracked in
+  [docs/research/MODEL_REVIEW.md](docs/research/MODEL_REVIEW.md#field-verification)).
+- [x] Define the versioned C-ABI (`fart-field-cabi/v1`) and reference C11 CPU
+  implementation (`native/kokkos/fart_field_cabi_ref.c`); optional C++20 Kokkos
+  GPU backends (CUDA/HIP/SYCL) with named-GPU speedup benchmarks remain a
+  post-1.0 research track.
+- [x] Build and qualify a bounded optional synthetic rational surrogate
+  (`surrogate.isothermal-tau-rational/v1`, Padé(2,1) fitted to the analytical
+  oracle with `empirical_validation: "none"`).
 - [x] Ship a complete 17-field Model Card, 4-state OOD refusal gate, and
   removal-independence contract from [docs/MODELS.md](docs/MODELS.md).
 
-Exit gate: one nontrivial transient field case is scientifically inspectable
-from the CLI, converges under independent refinements, conserves under its
-declared tolerance, and runs faster on a named GPU without changing certified
-observables beyond tolerance. The complete application remains CPU-capable.
+Exit gate (CPU prototype earned; GPU backend deferred post-1.0): nontrivial
+transient field cases are scientifically inspectable from the CLI and conserve
+under declared tolerances; optional C++20 GPU acceleration remains post-1.0
+while the complete application stays CPU-capable.
 
 ## 1.0: Exceptional CLI Lab
 
@@ -869,7 +878,7 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Export a native Godot application for Linux, Windows and macOS.
 - [x] Compare five retained runs, inspect provenance, scrub the sample envelope, play opt-in sound and save a PNG.
-- [x] Validate the [selected Rust integration](#live-desktop-decision) against the retained fixtures and expose parameter editing with invalid-input explanations (`fart worker` JSON-lines bridge, `scripts/benchmark_worker.py`, and Godot `Page 8` off-grid solve & field-level invalid-input validator).
+- [ ] Validate the [selected live Rust integration](#live-desktop-decision) directly inside the running desktop client for arbitrary off-grid parameter editing (currently `fart worker`, `scripts/benchmark_worker.py`, and the pure-Rust `fart-gdext` facade are verified independently, while Godot `Page 8` reads prebaked `enclosure.json` and runs local range validation).
 - [ ] Test native accessibility with assistive technology, high contrast, large text and reduced motion on each operating system.
 - [x] Demonstrate a no-occurrence case, a tiled chamber, Chill Mode and source-linked captions in the running app (`native/godot/scripts/enclosure.gd`, verified in `_smoke()` across all 5 desktop targets).
 - [ ] Ship platform signing and notarization with platform-specific installers.
@@ -885,9 +894,10 @@ story branches, and passes native terminal tests on all supported systems.
 - [x] Extend the verified pre-1.0 solver to conservative 3D compressible Euler
   enclosure fields with reflective room walls and gradient-based adaptive
   refinement flagging (`crates/fart-core/src/field3d.rs`, `fart field 3d`).
-- [x] Add headless multi-rank MPI domain decomposition with 1-cell ghost halo
-  exchange, restartable mid-run checkpoints, and `< 1e-13` parity against
-  single-rank serial evolution (`fart field mpi`, `crates/fart-core/tests/wave13_field3d.rs`).
+- [x] Add headless in-process domain-decomposition slab partitioning (`fart field mpi`,
+  `crates/fart-core/src/field3d.rs`) with 1-cell ghost halo exchange, restartable
+  mid-run checkpoints, and `< 1e-13` parity against single-slab serial evolution
+  (distributed multi-process MPI transport and scaling remain post-1.0).
 
 ### Multiphase and underwater packs
 

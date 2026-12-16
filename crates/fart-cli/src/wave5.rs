@@ -32,6 +32,34 @@ pub(super) fn run_quick_cmd(
             req.no_joke = true;
         } else if a == "--vacuum" {
             req.vacuum = true;
+        } else if a == "--stereo" {
+            req.stereo = true;
+        } else if a == "--room" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            if raw.is_empty() {
+                return diagnostic(stderr, "--room requires a room preset name\n");
+            }
+            req.room_preset = Some(raw.to_owned());
+        } else if a == "--flyby" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(v) if v.is_finite() => req.flyby_speed_m_s = Some(v),
+                _ => return diagnostic(stderr, "invalid --flyby; expected finite m/s\n"),
+            }
+        } else if a == "--azimuth-deg" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(v) if v.is_finite() && (-90.0..=90.0).contains(&v) => req.azimuth_deg = v,
+                _ => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --azimuth-deg; expected finite degrees in -90..=90\n",
+                    );
+                }
+            }
         } else if a == "--force" {
             force = true;
         } else if a == "--preset" || a == "--intensity" {
@@ -42,7 +70,7 @@ pub(super) fn run_quick_cmd(
                 None => {
                     return diagnostic(
                         stderr,
-                        "invalid preset; use reference, big-butt, small-butt, or 1..5\n",
+                        "invalid preset; use reference, big-butt, small-butt, 1..5, whoopee, squeaker, tuba, wet-splutter, bubble-pop, rocket-blast, ghost-whisper, or machine-gun\n",
                     );
                 }
             }
@@ -91,7 +119,7 @@ pub(super) fn run_quick_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart quick [--preset reference|big-butt|small-butt|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
+                "usage: fart quick [--preset NAME|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--room NAME] [--flyby m/s] [--azimuth-deg deg] [--stereo] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
             );
         }
         i += 1;

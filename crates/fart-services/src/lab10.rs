@@ -425,13 +425,18 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "universe",
-            "list eval compare soundboard voices",
-            "Multiverse fundamental constants lab (Earth CODATA SI default), soundboard, and planetary voices.",
+            "list eval compare soundboard voices gases",
+            "Multiverse fundamental constants lab (Earth CODATA SI default), soundboard, planetary voices, and 5-gas voices.",
         ),
         (
             "propulsion",
-            "list nozzle mission realgas",
-            "De Laval converging-diverging nozzles, normal shocks, Redlich-Kwong real-gas Z, and Hohmann transfers.",
+            "list nozzle sweep mission launch transfer realgas",
+            "De Laval nozzles, normal shocks, P0/Pb sweeps, multi-stage ascent, Lambert porkchop transfers, and Peng-Robinson/Redlich-Kwong real-gas EOS.",
+        ),
+        (
+            "report",
+            "bench nozzle launch transfer",
+            "Generate reproducible Markdown, LaTeX booktabs, and Cividis vector SVG scientific lab reports.",
         ),
         (
             "worker",

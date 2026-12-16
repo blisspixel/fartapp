@@ -485,7 +485,18 @@ pub fn evaluate_worksheet_checked(raw_json: &str) -> Result<(String, bool), Stri
             .get("kind")
             .and_then(Value::as_str)
             .ok_or_else(|| format!("cell '{id}' missing string 'kind'"))?;
-        if matches!(kind, "bench" | "design" | "solve" | "bellows" | "fit") {
+        if matches!(
+            kind,
+            "bench"
+                | "design"
+                | "solve"
+                | "bellows"
+                | "fit"
+                | "universe"
+                | "nozzle"
+                | "launch"
+                | "transfer"
+        ) {
             heavy_cells += 1;
             if heavy_cells > MAX_HEAVY_CELLS {
                 return Err(format!(
@@ -740,6 +751,212 @@ pub fn evaluate_worksheet_checked(raw_json: &str) -> Result<(String, bool), Stri
                     .map_err(|e| format!("cell '{id}': {e}"))?;
                 serde_json::from_str::<Value>(&raw)
                     .map_err(|e| format!("cell '{id}' fit parse: {e}"))?
+            }
+            "universe" => {
+                check_allowed_keys(
+                    cell,
+                    id,
+                    &[
+                        "id",
+                        "kind",
+                        "universe",
+                        "speed_of_light_m_s",
+                        "boltzmann_j_k",
+                        "planck_j_s",
+                        "gravitational_const_m3_kg_s2",
+                        "avogadro_per_mol",
+                        "ambient_pressure_pa",
+                        "ambient_temperature_k",
+                        "molar_mass_kg_mol",
+                        "gamma",
+                        "gravity_m_s2",
+                        "molecular_diameter_m",
+                        "volume_ml",
+                        "area_mm2",
+                        "cd",
+                        "overpressure_pa",
+                    ],
+                )?;
+                let uid = opt_str(cell, "universe", id)?.unwrap_or("earth-standard");
+                let opt_ref = |field: &str| -> Result<Option<f64>, String> {
+                    match cell.get(field) {
+                        None => Ok(None),
+                        Some(v) => resolve_value_f64(v, &outputs)
+                            .map(Some)
+                            .map_err(|e| format!("cell '{id}' field '{field}': {e}")),
+                    }
+                };
+                let ov = crate::multiverse::UniverseOverrides {
+                    speed_of_light_m_s: opt_ref("speed_of_light_m_s")?,
+                    boltzmann_j_k: opt_ref("boltzmann_j_k")?,
+                    planck_j_s: opt_ref("planck_j_s")?,
+                    gravitational_const_m3_kg_s2: opt_ref("gravitational_const_m3_kg_s2")?,
+                    avogadro_per_mol: opt_ref("avogadro_per_mol")?,
+                    ambient_pressure_pa: opt_ref("ambient_pressure_pa")?,
+                    ambient_temperature_k: opt_ref("ambient_temperature_k")?,
+                    molar_mass_kg_mol: opt_ref("molar_mass_kg_mol")?,
+                    gamma: opt_ref("gamma")?,
+                    gravity_m_s2: opt_ref("gravity_m_s2")?,
+                    molecular_diameter_m: opt_ref("molecular_diameter_m")?,
+                };
+                let bench = [
+                    resolve_f64_or(cell, "volume_ml", 100.0, &outputs)?,
+                    resolve_f64_or(cell, "area_mm2", 1.0, &outputs)?,
+                    resolve_f64_or(cell, "cd", 0.8, &outputs)?,
+                    resolve_f64_or(cell, "overpressure_pa", 930.0, &outputs)?,
+                ];
+                let raw = crate::multiverse::universe_eval_json(uid, &ov, bench)
+                    .map_err(|e| format!("cell '{id}': {e}"))?;
+                serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("cell '{id}' universe parse: {e}"))?
+            }
+            "nozzle" => {
+                check_allowed_keys(
+                    cell,
+                    id,
+                    &[
+                        "id",
+                        "kind",
+                        "scenario",
+                        "gas",
+                        "chamber_pressure_pa",
+                        "chamber_temperature_k",
+                        "ambient_pressure_pa",
+                        "throat_area_m2",
+                        "area_ratio",
+                        "molar_mass_kg_mol",
+                        "gamma",
+                    ],
+                )?;
+                let sid = opt_str(cell, "scenario", id)?.unwrap_or("earth-bench-de-laval");
+                let opt_ref = |field: &str| -> Result<Option<f64>, String> {
+                    match cell.get(field) {
+                        None => Ok(None),
+                        Some(v) => resolve_value_f64(v, &outputs)
+                            .map(Some)
+                            .map_err(|e| format!("cell '{id}' field '{field}': {e}")),
+                    }
+                };
+                let ov = crate::propulsion::NozzleOverrides {
+                    gas_id: opt_str(cell, "gas", id)?.map(str::to_owned),
+                    chamber_pressure_pa: opt_ref("chamber_pressure_pa")?,
+                    chamber_temperature_k: opt_ref("chamber_temperature_k")?,
+                    ambient_pressure_pa: opt_ref("ambient_pressure_pa")?,
+                    throat_area_m2: opt_ref("throat_area_m2")?,
+                    area_ratio: opt_ref("area_ratio")?,
+                    molar_mass_kg_mol: opt_ref("molar_mass_kg_mol")?,
+                    gamma: opt_ref("gamma")?,
+                };
+                let raw = crate::propulsion::propulsion_nozzle_json(sid, &ov)
+                    .map_err(|e| format!("cell '{id}': {e}"))?;
+                let mut val = serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("cell '{id}' nozzle parse: {e}"))?;
+                if let Some(obj) = val.as_object_mut() {
+                    obj.remove("axial_profile");
+                }
+                val
+            }
+            "mission" => {
+                check_allowed_keys(
+                    cell,
+                    id,
+                    &[
+                        "id",
+                        "kind",
+                        "body",
+                        "dry_mass_kg",
+                        "propellant_mass_kg",
+                        "specific_impulse_s",
+                        "thrust_n",
+                        "start_altitude_m",
+                        "target_altitude_m",
+                    ],
+                )?;
+                let body = opt_str(cell, "body", id)?.unwrap_or("earth");
+                let opt_ref = |field: &str| -> Result<Option<f64>, String> {
+                    match cell.get(field) {
+                        None => Ok(None),
+                        Some(v) => resolve_value_f64(v, &outputs)
+                            .map(Some)
+                            .map_err(|e| format!("cell '{id}' field '{field}': {e}")),
+                    }
+                };
+                let raw = crate::propulsion::propulsion_mission_for_body_json(
+                    body,
+                    resolve_f64(cell, "dry_mass_kg", &outputs)?,
+                    resolve_f64(cell, "propellant_mass_kg", &outputs)?,
+                    resolve_f64(cell, "specific_impulse_s", &outputs)?,
+                    opt_ref("thrust_n")?,
+                    opt_ref("start_altitude_m")?,
+                    opt_ref("target_altitude_m")?,
+                )
+                .map_err(|e| format!("cell '{id}': {e}"))?;
+                serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("cell '{id}' mission parse: {e}"))?
+            }
+            "launch" => {
+                check_allowed_keys(
+                    cell,
+                    id,
+                    &[
+                        "id",
+                        "kind",
+                        "vehicle",
+                        "pitch_kick_deg",
+                        "target_altitude_m",
+                    ],
+                )?;
+                let vehicle = opt_str(cell, "vehicle", id)?.unwrap_or("earth-leo-two-stage");
+                let opt_ref = |field: &str| -> Result<Option<f64>, String> {
+                    match cell.get(field) {
+                        None => Ok(None),
+                        Some(v) => resolve_value_f64(v, &outputs)
+                            .map(Some)
+                            .map_err(|e| format!("cell '{id}' field '{field}': {e}")),
+                    }
+                };
+                let raw = crate::propulsion::propulsion_launch_json(
+                    vehicle,
+                    opt_ref("pitch_kick_deg")?,
+                    opt_ref("target_altitude_m")?,
+                )
+                .map_err(|e| format!("cell '{id}': {e}"))?;
+                let mut val = serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("cell '{id}' launch parse: {e}"))?;
+                if let Some(obj) = val.as_object_mut() {
+                    obj.remove("trajectory");
+                }
+                val
+            }
+            "transfer" => {
+                check_allowed_keys(
+                    cell,
+                    id,
+                    &["id", "kind", "from", "to", "tof_days", "transfer_angle_deg"],
+                )?;
+                let from = opt_str(cell, "from", id)?.unwrap_or("earth");
+                let to = opt_str(cell, "to", id)?.unwrap_or("mars");
+                let opt_ref = |field: &str| -> Result<Option<f64>, String> {
+                    match cell.get(field) {
+                        None => Ok(None),
+                        Some(v) => resolve_value_f64(v, &outputs)
+                            .map(Some)
+                            .map_err(|e| format!("cell '{id}' field '{field}': {e}")),
+                    }
+                };
+                let raw = crate::propulsion::propulsion_transfer_json(
+                    from,
+                    to,
+                    opt_ref("tof_days")?,
+                    opt_ref("transfer_angle_deg")?,
+                )
+                .map_err(|e| format!("cell '{id}': {e}"))?;
+                let mut val = serde_json::from_str::<Value>(&raw)
+                    .map_err(|e| format!("cell '{id}' transfer parse: {e}"))?;
+                if let Some(pork) = val.get_mut("porkchop").and_then(Value::as_object_mut) {
+                    pork.remove("cells");
+                }
+                val
             }
             "assert" => {
                 check_allowed_keys(

@@ -106,7 +106,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.11
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.12
 ```
 
 `fartapp version` prints the module version from that install. A commit is
@@ -161,8 +161,9 @@ commands leave an existing file unchanged unless `--force` is also given.
 | profile | no | yes | Saved world/character profiles, three-depth workbench, mystery/duet handoff, offline equation reference |
 | data | no | yes | Uneven-time harmonic WLS, planetary radiometer channels, hidden-trace puzzle, parallel streaming scale, worker latency bench |
 | calc | no | yes | Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, LM trace fitting |
-| universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, real-physics soundboard, and planetary acoustic voices |
-| propulsion | no | yes | De Laval converging-diverging nozzles, Rankine-Hugoniot normal shocks, Redlich-Kwong real-gas compressibility `Z`, and Tsiolkovsky/Hohmann orbital transfers |
+| universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, real-physics soundboard, planetary voices, and 5-gas laboratory voices |
+| propulsion | no | yes | De Laval converging-diverging nozzles, Rankine-Hugoniot normal shocks, `P0/Pb` sweeps, Peng-Robinson/Redlich-Kwong real-gas EOS, multi-stage ascent, Hohmann & Lambert porkchop transfers |
+| report | no | yes | Pure-Rust reproducible Markdown, LaTeX (`booktabs`), and Cividis vector SVG lab reports (`bench`, `nozzle`, `launch`, `transfer`) |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
@@ -232,14 +233,15 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI (`fart`) exposes commands spanning core physics
-(`reservoir`, `restriction`, `walk`, `reference`, `field`, `surrogate`, `model`,
-`capability`, `expand`), workbench & data analysis (`vent`, `bench`, `profile`,
-`data`, `dock`), play/worlds/audio/artifacts (`quick`, `broadcast`,
-`chill`, `freestyle`, `ensemble`, `translate`, `symphony`, `radio`, `artifact`,
-`card`), and sessions/archives/agents/operations (`play`, `archive`, `ask`,
-`mcp`, `a2a`, `tui`, `enclosure`, `doctor`, `config`, `update`, `version`,
-`help`):
+The native Rust CLI (`fart`) implements all 47 commands in `internal/cli/parity.tsv`,
+spanning core physics & law probes (`law`, `scenario`, `reservoir`, `restriction`,
+`walk`, `evidence`, `assurance`, `reference`, `field`, `surrogate`, `model`,
+`capability`, `expand`), workbench, calculator, multiverse, propulsion & reports (`vent`,
+`bench`, `profile`, `data`, `calc`, `universe`, `propulsion`, `report`, `worker`, `dock`),
+play/worlds/audio/artifacts (`quick`, `quickplay`, `broadcast`, `chill`,
+`freestyle`, `ensemble`, `translate`, `symphony`, `radio`, `artifact`, `card`),
+and sessions/archives/agents/operations (`play`, `archive`, `ask`, `mcp`, `a2a`,
+`tui`, `enclosure`, `doctor`, `config`, `completion`, `update`, `version`, `help`):
 
 ```console
 cargo build --locked --release -p fart-cli
@@ -284,12 +286,10 @@ mkdir -p artifacts
 ./target/release/fart bench solve 150mL auto 0.8 930Pa 79ms --uncertainty 0.5ms
 ./target/release/fart bench bellows 200 100 0.08 1.0 0.8 930 --closure isothermal --trajectory cosine --verify
 ./target/release/fart bench spectrum 100 1 0.8 930
-./target/release/fart bench fit < testdata/bench/fit-observations.json
-./target/release/fart bench worksheet < testdata/bench/worksheet-demo.json
 ./target/release/fart profile worlds
 ./target/release/fart profile equations gharib
-./target/release/fart data harmonic
-./target/release/fart data channels
+./target/release/fart data harmonic testdata/field/synthetic-mars-meda-pressure.csv --periods 88775.244,44387.622 --holdout 24
+./target/release/fart data channels testdata/field/synthetic-lunar-diviner-channels.csv
 ./target/release/fart data scale --rows 100000 --partitions 8 --workers 4
 ./target/release/fart calc convert 930 Pa_g Pa --ambient-pa 101325
 ./target/release/fart calc roots 2.0 --gamma 1.4

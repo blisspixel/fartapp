@@ -18,7 +18,7 @@ platform support, and release-artifact verification contract for F.A.R.T. Lab.
 
 | Surface | Guarantee | Canonical Source |
 | --- | --- | --- |
-| CLI commands & exit codes | `0` = verified/completed, `1` = usage/refusal/failure, `2` = delegated to Go oracle (`fartapp`) | `crates/fart-cli`, `internal/cli/parity.tsv` |
+| CLI commands & exit codes | `0` = verified/completed, `1` = usage/refusal/failure, `2` = command owned by the other CLI (`fart` implements all 47 commands natively; legacy `fartapp` exits `2` for Rust-only commands) | `crates/fart-cli`, `internal/cli/parity.tsv` |
 | JSON & JSONL records | Explicit `"schema"` field on every output; strict duplicate/unknown/null refusal on inputs | [RFC_INDEX.md](RFC_INDEX.md), `testdata/schemas/` |
 | Error codes | Stable `FART-E-<FAMILY>-<NNNN>` prefixes across Go and Rust | `crates/fart-services/src/lib.rs` |
 | `.fart` archives | `fart.archive/v1` forward-verified; legacy `.fartevidence` migrated via `fart archive migrate` | `crates/fart-services/src/archive.rs` |
@@ -58,14 +58,14 @@ Every tagged release bundle follows a reproducible verification pipeline:
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
 
-## Verifying the rc.11 bundles
+## Verifying the rc.12 bundles
 
 Download the ZIP and matching JSON for your platform from GitHub Releases.
 Authenticate both before unpacking or executing anything. Using the Linux
 x86-64 pair as an example, run the following from the download directory.
 
 ```sh
-base=fartapp-v0.9.0-rc.11-x86_64-unknown-linux-gnu
+base=fartapp-v0.9.0-rc.12-x86_64-unknown-linux-gnu
 for file in "$base.zip" "$base.json" SHA256SUMS; do
   gh attestation verify "$file" --repo blisspixel/fartapp \
     --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
@@ -79,7 +79,7 @@ unzip "$base.zip" -d lab
 
 Check that the attestation source digest is the commit of the intended tag.
 The offline command checks the archive digest, linked metadata hashes, minimum
-release sequence (11 for rc.11) and expiry against the system clock. It accepts
+release sequence (12 for rc.12) and expiry against the system clock. It accepts
 regular archives up to 128 MiB. It does not authenticate the signer, persist
 update state or install anything. The no-argument command is a self-test.
 GitHub artifact attestations provide the signatures for distribution. These

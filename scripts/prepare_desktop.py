@@ -209,6 +209,38 @@ def enclosure_bundle(binary):
         json.loads(subprocess.check_output([binary, "propulsion", "mission", "earth", "--dry-kg", "10000", "--prop-kg", "30000", "--isp", "380", "--thrust-n", "1000000"], timeout=60)),
     ]
 
+    nozzle_sweep = json.loads(
+        subprocess.check_output([binary, "propulsion", "sweep", "shock-inside-bell", "--steps", "9"], timeout=60)
+    )
+    if nozzle_sweep.get("step_count") != 9 or len(nozzle_sweep.get("frames", [])) != 9:
+        raise ValueError("expected 9 frames in nozzle pressure-ratio sweep")
+
+    launch_specs = [
+        ("earth-leo-two-stage", "Earth LEO 2-Stg"),
+        ("mars-ascent-vehicle", "Mars Ascent MAV"),
+        ("lunar-ascent-stage", "Lunar Ascent"),
+        ("silt-seed-hopper", "Silt Hopper"),
+    ]
+    launches = []
+    for vid, short_label in launch_specs:
+        lev = json.loads(subprocess.check_output([binary, "propulsion", "launch", vid], timeout=60))
+        if not lev.get("orbit", {}).get("orbit_achieved"):
+            raise ValueError(f"launch vehicle {vid} failed to achieve orbit")
+        lev["short_label"] = short_label
+        launches.append(lev)
+
+    transfer_specs = [
+        ("earth", "mars", "Earth -> Mars"),
+        ("earth", "venus", "Earth -> Venus"),
+    ]
+    transfers = []
+    for src, dst, short_label in transfer_specs:
+        tev = json.loads(subprocess.check_output([binary, "propulsion", "transfer", src, dst], timeout=60))
+        if len(tev.get("porkchop", {}).get("cells", [])) != 81:
+            raise ValueError(f"transfer {src}->{dst} missing 9x9 porkchop grid")
+        tev["short_label"] = short_label
+        transfers.append(tev)
+
     return {
         "modes": modes,
         "worlds": worlds,
@@ -217,6 +249,9 @@ def enclosure_bundle(binary):
         "soundboard": soundboard,
         "voices": voices,
         "nozzles": nozzles,
+        "nozzle_sweep": nozzle_sweep,
+        "launches": launches,
+        "transfers": transfers,
         "orbital_missions": missions_orb,
     }
 
