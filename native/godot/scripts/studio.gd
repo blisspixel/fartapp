@@ -228,7 +228,7 @@ func _setup_settings_panel() -> void:
 	settings_sub.add_theme_font_size_override("font_size", 12)
 	settings_panel.add_child(settings_sub)
 	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle System, Light, Dark, or WCAG AAA High Contrast theme")
-	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle Humor & Kid Fun Mode (cartoon buddy & silly titles) without altering physics or audio")
+	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle optional humor in titles and cues. Physics and audio stay the same.")
 	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
 	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
 	_settings_btn("set_text", "", Rect2(20, 252, 314, 38), _text_scale_toggle, "Toggle large accessible text scale (+12%) without altering physics")
@@ -516,7 +516,7 @@ func _sync() -> void:
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
-			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"] or (id == "designview" and humor and not designer.evidence and designer.who != 3)))
+			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
 			or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])

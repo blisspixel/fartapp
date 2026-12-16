@@ -27,9 +27,9 @@ Windows builds are unsigned and macOS builds are ad hoc signed without notarizat
 
 ## Design a pulse
 
-In [Designer](docs/DESIGNER.md), start with Human, Robot, Alien, or Rocket and adjust volume, opening, pressure, flap mass, spring stiffness, damping, and elevation. With **Humor & Fun Mode** enabled in the top-right gear Settings menu, playful characters react live to the Rust two-mass RK4 valve motion; click **Chamber view** (or pick Rocket, or turn Humor off in Settings) for a precision helical-spring chamber and De Laval rocket cutaway, or open **Human data** to see what the model misses.
+In [Designer](docs/DESIGNER.md), start with Human, Robot, Alien, or Rocket and adjust volume, opening, pressure, flap mass, spring stiffness, damping, and elevation. The plate is a valve section: a rigid chamber, two spring-damper masses, and the exit slot, driven by the Rust RK4 motion. Rocket switches that plate to a nozzle section. **Human data** shows what the rigid-air model misses.
 
-![Butt designer showing the animated Human cartoon buddy reacting live to Rust RK4 flap motion beside the displacement trace](docs/media/readme/designer.png)
+![Valve bench section with the two spring-damper masses and the displacement trace](docs/media/readme/designer.png)
 
 ## Worlds, multiverse & aerospace propulsion
 
