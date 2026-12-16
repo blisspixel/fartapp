@@ -7,7 +7,7 @@ Design a puff, hear real-physics valve synthesis, explore multiverse constants a
 
 ## Install
 
-The [rc.12 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.12) ships the native desktop app, terminal lab, and both command-line tools.
+The [rc.12 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.12) ships the native desktop app, the terminal lab, and the Rust command-line tool. The Go oracle stays in the source tree for differential checks. It is not in the release zip.
 Each command runs a versioned installer in your user account and verifies downloads against release checksums.
 
 **Linux and macOS** · x86-64 and ARM64
@@ -27,13 +27,13 @@ Windows builds are unsigned and macOS builds are ad hoc signed without notarizat
 
 ## Design a pulse
 
-In [Designer](docs/DESIGNER.md), start with Human, Robot, Alien, or Rocket and adjust volume, opening, pressure, flap mass, spring stiffness, damping, and elevation. With **Humor & Fun Mode** enabled in the top-right gear Settings menu, playful characters react live to the Rust two-mass RK4 valve motion; click **Chamber view** (or pick Rocket, or turn Humor off in Settings) for a precision helical-spring chamber and De Laval rocket cutaway, or open **Human data** to see what the model misses.
+In [Designer](docs/DESIGNER.md), start with Human, Robot, Alien, or Rocket and adjust volume, opening, pressure, flap mass, spring stiffness, damping, and elevation. The plate is a valve section: a rigid chamber, two spring-damper masses, and the exit slot, driven by the Rust RK4 motion. Rocket switches that plate to a nozzle section. **Human data** shows what the rigid-air model misses.
 
-![Butt designer showing the animated Human cartoon buddy reacting live to Rust RK4 flap motion beside the displacement trace](docs/media/readme/designer.png)
+![Valve bench section with the two spring-damper masses and the displacement trace](docs/media/readme/designer.png)
 
 ## Worlds, multiverse & aerospace propulsion
 
-Open **Worlds** (`Page 8`) or use the CLI to test the same solvers from Earth Sea Level (CODATA SI default) to Mars, Titan, Lunar vacuum silence, CERN cryogenic beamlines, custom fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), playable real-physics soundboards, 5-gas voices (Air through Helium and SF₆), and supersonic De Laval nozzles with an interactive `P0/Pb` shock-sweep slider, Peng–Robinson & Redlich–Kwong real-gas EOS, multi-stage gravity-turn rocket ascents, and patched-conic Lambert interplanetary porkchop transfers.
+Open **Worlds** or the matching CLI solvers. The page runs from Earth sea level through Mars, Titan, and lunar vacuum, with tunable constants, the sound bench, and the nozzle, ascent, and transfer views. Humor changes the sound-bench caption. The drawing and the audio stay on the same clip. [The lab guide](docs/LAB.md) lists every control.
 
 ![De Laval aerospace nozzle cutaway shaded by Mach number with a standing normal shock, centerline Mach and pressure plot, Redlich-Kwong Z, and Hohmann orbital benchmarks](docs/media/readme/nozzle.png)
 

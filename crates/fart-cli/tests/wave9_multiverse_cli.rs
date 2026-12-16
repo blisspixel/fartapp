@@ -100,11 +100,27 @@ fn cli_universe_list_eval_compare_soundboard_and_worker_mcp_integration() {
     let sb: Value = serde_json::from_str(&os).unwrap();
     assert_eq!(sb["schema"], "fart.soundboard-bundle/v1");
     assert_eq!(sb["count"], 6);
-    for p in sb["presets"].as_array().unwrap() {
+    let presets = sb["presets"].as_array().unwrap();
+    assert!(
+        presets[0]["fun_title"]
+            .as_str()
+            .unwrap()
+            .contains("Squeaker")
+    );
+    for p in presets {
         assert!(p["samples"].as_u64().unwrap() > 500);
         assert!(p["pcm_base64"].as_str().unwrap().len() > 200);
-        assert!(p["fun_title"].as_str().unwrap().len() > 2);
-        assert!(p["science_title"].as_str().unwrap().len() > 2);
+        let fun_title = p["fun_title"].as_str().unwrap();
+        let science_title = p["science_title"].as_str().unwrap();
+        let fun_caption = p["fun_caption"].as_str().unwrap();
+        assert!(fun_title.len() > 2 && science_title.len() > 2);
+        assert_ne!(fun_title, science_title);
+        let blob = format!("{fun_title} {fun_caption}").to_ascii_lowercase();
+        for word in [
+            "cartoon", "kid", "buddy", "googly", "pffft", "braaap", "chipmunk",
+        ] {
+            assert!(!blob.contains(word), "{blob} contains {word}");
+        }
     }
 
     // Also test `fart quick --preset whoopee --format json`

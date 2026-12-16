@@ -8,9 +8,7 @@ try {
     $env:LOCALAPPDATA = Join-Path $fixture 'App Data'
     $desktop = Get-Item 'fart-lab-*-windows-x86_64.zip'
     $cli = Join-Path $fixture ($desktop.Name.Replace('fart-lab-', 'fartapp-').Replace('windows-x86_64', 'x86_64-pc-windows-msvc'))
-    foreach ($name in 'fart.exe','fartapp.exe') {
-        Set-Content (Join-Path $fixture $name) 'CLI fixture'
-    }
+    Set-Content (Join-Path $fixture 'fart.exe') 'CLI fixture'
     Compress-Archive -Path "$fixture/*.exe" -DestinationPath $cli
     Copy-Item $desktop.FullName $fixture
     function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {

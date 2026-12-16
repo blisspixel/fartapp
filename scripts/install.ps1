@@ -71,7 +71,7 @@
                 $zip.Dispose()
             }
         }
-        foreach ($file in 'cli/fart.exe','cli/fartapp.exe','desktop/Lab.exe','desktop/Lab.pck') {
+        foreach ($file in 'cli/fart.exe','desktop/Lab.exe','desktop/Lab.pck') {
             $item = Get-Item -LiteralPath (Join-Path $tmp "package/$file") -Force -ErrorAction SilentlyContinue
             if (!$item -or $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
                 throw "Missing $file"

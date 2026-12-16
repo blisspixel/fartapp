@@ -68,7 +68,6 @@ unpack() {
 unpack "fartapp-$tag-$target.zip" cli
 unpack "fart-lab-$tag-$desktop.zip" desktop
 test -f package/cli/fart && test ! -L package/cli/fart && test -x package/cli/fart || exit 1
-test -f package/cli/fartapp && test ! -L package/cli/fartapp && test -x package/cli/fartapp || exit 1
 if [ "$desktop" = macos-universal ]; then
     test -f "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab" && test ! -L "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab" && test -x "package/desktop/$app/Contents/MacOS/F.A.R.T. Lab"
 else
@@ -87,7 +86,6 @@ link() {
     fi
 }
 link "$dest/cli/fart" "$bin/fart"
-link "$dest/cli/fartapp" "$bin/fartapp"
 if [ "$desktop" = macos-universal ]; then
     mkdir -p "$HOME/Applications"
     link "$dest/desktop/$app" "$HOME/Applications/$app"

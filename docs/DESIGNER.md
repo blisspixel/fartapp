@@ -1,16 +1,16 @@
-# Butt designer
+# Valve bench
 
 [Install](INSTALL.md) · [Human evidence](research/ANATOMY.md) · [Mechanical modes](research/VALVE_DESIGN.md) · [Agent guide](AGENT_INTEGRATION.md)
 
-Open **Designer**. Start with Human, Robot, Alien or Rocket. These are fictional combinations of chamber size, opening, pressure, moving mass, stiffness, damping and elevation. With **Humor & Fun Mode** enabled in the top-right Settings menu, Human, Robot and Alien display playful animated cartoon characters whose flutter and puff clouds react live to the real Rust RK4 valve motion (`x1`, `x2`), while **Chamber view** (and Rocket, or turning Humor off in Settings) switches to a precision engineering cutaway with helical coil springs, dashpot dampers, a chamber pressure dial, and a Mach-diamond rocket nozzle bell. Rocket is a pneumatic character on Earth. The [Flight lab](LAB.md#send-a-parcel) treats the separate fictional orbital transfer.
+Open **Designer**. Start with Human, Robot, Alien or Rocket. These are fictional combinations of chamber size, opening, pressure, moving mass, stiffness, damping and elevation. Human, Robot and Alien draw the same instrument: a rigid chamber, a pressure dial, two spring-damper masses, and an exit slot. The masses move with the Rust RK4 solution (`x1`, `x2`). Rocket draws a nozzle section with the same two masses in the throat and a schematic shock-diamond exhaust. Rocket here is a pneumatic chamber on Earth. The [Flight lab](LAB.md#send-a-parcel) treats the separate fictional orbital transfer.
 
-![Butt designer showing the animated Human cartoon character driven live by real Rust RK4 flap displacement](../docs/media/readme/designer.png)
+![Valve bench section with two spring-damper masses driven by the Rust RK4 solution](../docs/media/readme/designer.png)
 
-## Get a summit permit
+## Pass the elevation check
 
 Choose Human. Press **Pulse**, then drag the trace or use comma and period. Space starts or stops the visual replay. M enables sound. Start at low device volume. The animation runs at one thirtieth speed and the normalized sound plays once at normal speed. The two tips display signed displacement from the same calculation that generated the sound. Their travel is exaggerated.
 
-Raise Earth elevation to 8,849 m. Keep the clock between 104 and 108 ms and tune the lower mechanical mode to 145–155 Hz. Try changing only mass. Which result refuses to move? The clerk accepts any design that passes all three checks.
+Raise Earth elevation to 8,849 m. Keep the clock between 104 and 108 ms and tune the lower mechanical mode to 145–155 Hz. Try changing only mass. One mass setting does not move. The check passes only when all three conditions are true.
 
 **Human data** compares the current run with published measurements and shows why a rigid air chamber is a poor model of an entire human event. The comparison remains available for every preset. The uniform-sphere energy ratio is a scale illustration. The model has no human injury, damage or extinction setting.
 

@@ -124,28 +124,36 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 189012,
+      "bytes": 184879,
       "maxBytes": 350000,
-      "sha256": "7faca75158b3ef2c3b6bfbb403933783d4f46739d10bb20e31186555d024ec47",
+      "sha256": "7d58e1501b6537be4734b267d0c63e1d229e37d85cd9642a3380ee8c6d0f09e0",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Designer)",
-      "sourceRevision": "3908ba16e26151126413acb75f2e5b1e713f146c",
+      "sourceRevision": "38c9af88a3fb79a4584e3c7731c227fee7f75710",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-15",
+      "rightsReviewedAt": "2026-12-16",
       "reviewerRole": "automated-capture-review",
       "replacementHistory": [
         {
           "path": "docs/media/readme/designer.png",
           "sha256": "ccfa9df4fd819ddf3c1a2302340345f5a35beb50accff732825b2e17ed94b4bf"
+        },
+        {
+          "path": "docs/media/readme/designer.png",
+          "sha256": "7faca75158b3ef2c3b6bfbb403933783d4f46739d10bb20e31186555d024ec47"
+        },
+        {
+          "path": "docs/media/readme/designer.png",
+          "sha256": "3cdbb42801ee2ba93a3773cbd79198fc885dd528c8d3477bfd9c91f8758c9c68"
         }
       ],
       "referencedBy": [
         "README.md",
         "docs/DESIGNER.md"
       ],
-      "alt": "Butt designer showing the animated Human cartoon buddy driven live by Rust RK4 flap motion"
+      "alt": "Valve bench section with two spring-damper masses and the displacement trace"
     },
     {
       "path": "docs/media/readme/anatomy.png",

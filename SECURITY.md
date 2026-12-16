@@ -29,11 +29,13 @@ redacted reproducer is sufficient.
 
 ## Security boundaries
 
-F.A.R.T. Lab ships both a dependency-free Go oracle (`fartapp`) and a six-crate
-safe Rust workspace (`fart`, `#![forbid(unsafe_code)]`) covering continuum
-physics, certified `.fart` archives (`fart.archive/v1`), offline procedural
-audio, an htop-style terminal lab (`fart-tui`), a thin native Godot 4 bridge
-(`fart-gdext`), and local MCP `2026-07-28` / A2A `1.0` adapters.
+Release bundles ship the six-crate safe Rust workspace (`fart`,
+`#![forbid(unsafe_code)]`) covering continuum physics, certified `.fart`
+archives (`fart.archive/v1`), offline procedural audio, an htop-style terminal
+lab (`fart-tui`), a thin native Godot 4 bridge (`fart-gdext`), and local MCP
+`2026-07-28` / A2A `1.0` adapters. The dependency-free Go oracle (`fartapp`)
+stays in the source tree and in CI as the differential check. It is not part
+of the release zip.
 
 Archive, transcript, scenario, TUF metadata, and content-pack readers treat all
 imported material as untrusted. Releases preserve offline operation, explicit

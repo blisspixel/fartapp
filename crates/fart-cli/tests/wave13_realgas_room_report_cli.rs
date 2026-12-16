@@ -83,6 +83,16 @@ fn peng_robinson_coupled_realgas_and_five_gas_voices_cli() {
         .as_f64()
         .unwrap();
     assert!(he_c > 950.0 && sf6_c < 145.0, "he={he_c}, sf6={sf6_c}");
+    for gas in gases {
+        let fun_title = gas["fun_title"].as_str().unwrap();
+        let science_title = gas["science_title"].as_str().unwrap();
+        let fun_caption = gas["fun_caption"].as_str().unwrap();
+        assert_ne!(fun_title, science_title);
+        let blob = format!("{fun_title} {fun_caption}").to_ascii_lowercase();
+        for word in ["cartoon", "kid", "buddy", "chipmunk", "darth", "monster"] {
+            assert!(!blob.contains(word), "{blob} contains {word}");
+        }
+    }
 }
 
 #[test]

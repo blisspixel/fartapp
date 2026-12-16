@@ -2,7 +2,7 @@
 
 [Designer](../DESIGNER.md) · [Valve equations](VALVE_DESIGN.md) · [Research index](README.md)
 
-A clinician inspecting the cartoon machine might ask which organ the two flaps represent. **Neither has a one-to-one anatomical counterpart.** They are two degrees of freedom in a forced acoustic model. A coincidentally convincing sound provides no evidence that we identified a muscle, a pressure trace or a clinical condition.
+A clinician inspecting the valve drawing might ask which organ the two flaps represent. **Neither has a one-to-one anatomical counterpart.** They are two degrees of freedom in a forced acoustic model. A coincidentally convincing sound provides no evidence that we identified a muscle, a pressure trace or a clinical condition.
 
 ![Human data panel with a simplified cross-section, reported muscle lengths and the simulated excess volume](../../docs/media/readme/anatomy.png)
 
