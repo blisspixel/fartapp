@@ -604,23 +604,42 @@ impl GeneralizedPlayService {
 }
 
 /// Return true iff a parsed JSON-RPC 2.0 MCP request invokes an audio-synthesizing
-/// tool (`valve_design` with `include_audio: true`), immune to JSON Unicode escapes.
+/// tool (`valve_design` with `include_audio: true`, `bench_spectrum`, or `bench_worksheet`
+/// containing `bench`/`design` cells), immune to JSON Unicode escapes.
 pub fn mcp_requests_audio(raw_line: &str) -> bool {
     let Ok(val) = serde_json::from_str::<Value>(raw_line) else {
         return false;
     };
-    val.get("method").and_then(Value::as_str) == Some("tools/call")
-        && val
-            .get("params")
-            .and_then(|p| p.get("name"))
-            .and_then(Value::as_str)
-            == Some("valve_design")
-        && val
-            .get("params")
-            .and_then(|p| p.get("arguments"))
-            .and_then(|a| a.get("include_audio"))
-            .and_then(Value::as_bool)
-            == Some(true)
+    if val.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return false;
+    }
+    let Some(params) = val.get("params") else {
+        return false;
+    };
+    match params.get("name").and_then(Value::as_str) {
+        Some("valve_design") => {
+            params
+                .get("arguments")
+                .and_then(|a| a.get("include_audio"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        }
+        Some("bench_spectrum") => true,
+        Some("bench_worksheet") => params
+            .get("arguments")
+            .and_then(|a| a.get("worksheet"))
+            .and_then(|w| w.get("cells"))
+            .and_then(Value::as_array)
+            .is_some_and(|cells| {
+                cells.iter().any(|c| {
+                    matches!(
+                        c.get("kind").and_then(Value::as_str),
+                        Some("bench" | "design")
+                    )
+                })
+            }),
+        _ => false,
+    }
 }
 
 /// Handle a single MCP `2026-07-28` JSON-RPC 2.0 request over stdio cleanly
@@ -743,7 +762,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"molecular_diameter_m":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"},
                 {"name": "propulsion_nozzle", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"scenario":{"type":"string"},"gas":{"type":"string"},"chamber_pressure_pa":{"type":"number"},"chamber_temperature_k":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"throat_area_m2":{"type":"number"},"area_ratio":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve a quasi-1D De Laval converging-diverging nozzle across all 6 regimes (normal shocks, Prandtl-Meyer fans, Isp, c*, CF, and Redlich-Kwong real-gas Z)"},
                 {"name": "propulsion_mission", "inputSchema":{"type":"object","additionalProperties":false,"required":["dry_mass_kg","propellant_mass_kg","specific_impulse_s"],"properties":{"body":{"type":"string"},"dry_mass_kg":{"type":"number"},"propellant_mass_kg":{"type":"number"},"specific_impulse_s":{"type":"number"},"thrust_n":{"type":"number"},"start_altitude_m":{"type":"number"},"target_altitude_m":{"type":"number"}}}, "description": "Evaluate Tsiolkovsky delta-v and Keplerian two-body Hohmann orbital transfer feasibility around Earth, Moon, Mars, Titan, or Silt"},
-                {"name": "propulsion_realgas", "inputSchema":{"type":"object","additionalProperties":false,"required":["gas","temperature_k","pressure_pa"],"properties":{"gas":{"type":"string"},"temperature_k":{"type":"number"},"pressure_pa":{"type":"number"}}}, "description": "Audit real-gas compressibility Z and ideal-gas departure for catalog propellants (air, n2, co2, ch4, h2, he, methalox)"},
+                {"name": "propulsion_realgas", "inputSchema":{"type":"object","additionalProperties":false,"required":["gas","temperature_k","pressure_pa"],"properties":{"gas":{"type":"string"},"temperature_k":{"type":"number"},"pressure_pa":{"type":"number"}}}, "description": "Audit real-gas compressibility Z and ideal-gas departure for catalog propellants (air, nitrogen-n2, co2, methane-ch4, hydrogen-h2, helium-he, lox-o2, methalox-exhaust)"},
                 {"name": "propulsion_launch", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"vehicle":{"type":"string"},"pitch_kick_deg":{"type":"number"},"target_altitude_m":{"type":"number"}}}, "description": "Simulate a multi-stage gravity-turn RK4 rocket ascent with US76/Mars atmosphere, Max-Q telemetry, stage separation, and closed loss ledger"},
                 {"name": "propulsion_transfer", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"from":{"type":"string"},"to":{"type":"string"},"tof_days":{"type":"number"},"transfer_angle_deg":{"type":"number"}}}, "description": "Solve a patched-conic universal-variable Lambert interplanetary transfer (C3, Oberth burns) and 9x9 porkchop delta-v grid"},
                 {"name": "bench_bellows", "inputSchema":{"type":"object","additionalProperties":false,"required":["volume_ml","area_mm2","overpressure_pa"],"properties":{"volume_ml":{"type":"number"},"final_volume_ml":{"type":"number"},"squeeze_s":{"type":"number"},"area_mm2":{"type":"number"},"compliance_mm2_per_kpa":{"type":"number"},"max_area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"},"closure":{"type":"string"},"trajectory":{"type":"string"},"max_duration_s":{"type":"number"},"steps":{"type":"integer"},"verify":{"type":"boolean"}}}, "description": "Run a moving-boundary bellows chamber discharge with boundary work accounting and optional N-vs-2N discretization verification"},
@@ -820,7 +839,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
             };
             match name {
                 "valve_design" => crate::designer::inspect(&args).map_err(|e| {
-                    let bounded: String = e.chars().filter(|c| !c.is_control()).take(128).collect();
+                    let bounded = crate::profiles::sanitize_token(&e);
                     (-32602, format!("invalid valve design: {bounded}"))
                 }),
                 "bench_worksheet" => {
@@ -832,8 +851,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                                 "content": [{"type": "text", "text": report}]
                             })),
                             Err(e) => {
-                                let bounded: String =
-                                    e.chars().filter(|c| !c.is_control()).take(128).collect();
+                                let bounded = crate::profiles::sanitize_token(&e);
                                 Err((-32602, format!("invalid worksheet: {bounded}")))
                             }
                         }

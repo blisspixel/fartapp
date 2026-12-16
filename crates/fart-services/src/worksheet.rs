@@ -487,7 +487,15 @@ pub fn evaluate_worksheet_checked(raw_json: &str) -> Result<(String, bool), Stri
             .ok_or_else(|| format!("cell '{id}' missing string 'kind'"))?;
         if matches!(
             kind,
-            "bench" | "design" | "solve" | "bellows" | "fit" | "launch" | "transfer"
+            "bench"
+                | "design"
+                | "solve"
+                | "bellows"
+                | "fit"
+                | "universe"
+                | "nozzle"
+                | "launch"
+                | "transfer"
         ) {
             heavy_cells += 1;
             if heavy_cells > MAX_HEAVY_CELLS {

@@ -61,35 +61,48 @@ impl RealGasSpecies {
         cp_r / (cp_r - 1.0)
     }
 
-    /// Ideal-gas molar enthalpy relative to `T_ref = 298.15 K` (J/mol) integrated analytically.
+    /// Ideal-gas molar enthalpy relative to `T_ref = 298.15 K` (J/mol) integrated analytically,
+    /// with exact constant-`c_p` continuation below 150 K and above 6000 K.
     pub fn ideal_enthalpy_j_mol(&self, temperature_k: f64) -> f64 {
         let t_ref = 298.15;
-        let t = temperature_k.clamp(150.0, 6_000.0);
+        let t_clamped = temperature_k.clamp(150.0, 6_000.0);
         let eval_poly = |c: [f64; 5], x: f64| -> f64 {
             x * (c[0] + x * (c[1] / 2.0 + x * (c[2] / 3.0 + x * (c[3] / 4.0 + x * (c[4] / 5.0)))))
         };
-        let integral_r = if t <= 1_000.0 {
-            eval_poly(self.nasa_low, t) - eval_poly(self.nasa_low, t_ref)
+        let mut integral_r = if t_clamped <= 1_000.0 {
+            eval_poly(self.nasa_low, t_clamped) - eval_poly(self.nasa_low, t_ref)
         } else {
             (eval_poly(self.nasa_low, 1_000.0) - eval_poly(self.nasa_low, t_ref))
-                + (eval_poly(self.nasa_high, t) - eval_poly(self.nasa_high, 1_000.0))
+                + (eval_poly(self.nasa_high, t_clamped) - eval_poly(self.nasa_high, 1_000.0))
         };
+        if temperature_k < 150.0 {
+            integral_r += self.ideal_cp_over_r(150.0) * (temperature_k - 150.0);
+        } else if temperature_k > 6_000.0 {
+            integral_r += self.ideal_cp_over_r(6_000.0) * (temperature_k - 6_000.0);
+        }
         UNIVERSAL_GAS_CONSTANT_J_MOL_K * integral_r
     }
 
-    /// Ideal-gas molar entropy integral `int_{T_ref}^{T} (c_p^0(T') / T') dT'` (J/(mol*K)).
+    /// Ideal-gas molar entropy integral `int_{T_ref}^{T} (c_p^0(T') / T') dT'` (J/(mol*K)),
+    /// with exact constant-`c_p` continuation below 150 K and above 6000 K.
     pub fn ideal_entropy_t_j_mol_k(&self, temperature_k: f64) -> f64 {
         let t_ref = 298.15;
-        let t = temperature_k.clamp(150.0, 6_000.0);
+        let t_pos = temperature_k.max(1.0);
+        let t_clamped = t_pos.clamp(150.0, 6_000.0);
         let eval_poly = |c: [f64; 5], x: f64| -> f64 {
             c[0] * x.ln() + x * (c[1] + x * (c[2] / 2.0 + x * (c[3] / 3.0 + x * (c[4] / 4.0))))
         };
-        let integral_r = if t <= 1_000.0 {
-            eval_poly(self.nasa_low, t) - eval_poly(self.nasa_low, t_ref)
+        let mut integral_r = if t_clamped <= 1_000.0 {
+            eval_poly(self.nasa_low, t_clamped) - eval_poly(self.nasa_low, t_ref)
         } else {
             (eval_poly(self.nasa_low, 1_000.0) - eval_poly(self.nasa_low, t_ref))
-                + (eval_poly(self.nasa_high, t) - eval_poly(self.nasa_high, 1_000.0))
+                + (eval_poly(self.nasa_high, t_clamped) - eval_poly(self.nasa_high, 1_000.0))
         };
+        if t_pos < 150.0 {
+            integral_r += self.ideal_cp_over_r(150.0) * (t_pos / 150.0).ln();
+        } else if t_pos > 6_000.0 {
+            integral_r += self.ideal_cp_over_r(6_000.0) * (t_pos / 6_000.0).ln();
+        }
         UNIVERSAL_GAS_CONSTANT_J_MOL_K * integral_r
     }
 }
@@ -612,9 +625,9 @@ pub fn solve_coupled_realgas_nozzle(
 
     let solve_isentropic_t = |p_target: f64, t_hint: f64| -> Result<PengRobinsonState, String> {
         let t_lo = (sp.critical_temperature_k * 0.45)
-            .max(30.0)
+            .max(1.5)
             .min(t_hint * 0.25);
-        let t_hi = (chamber_temp_k * 1.15).min(6_000.0);
+        let t_hi = (chamber_temp_k * 1.15).min(1e5);
         let f_s = |t_try: f64| -> f64 {
             peng_robinson_state(sp, t_try, p_target)
                 .map(|st| st.specific_entropy_j_kg_k - s0)
@@ -625,38 +638,44 @@ pub fn solve_coupled_realgas_nozzle(
         peng_robinson_state(sp, root_t, p_target)
     };
 
-    // March 16 logarithmically spaced pressure stations to locate the sonic throat (u = a_PR) and exit.
-    let mut throat_p = None;
-    let mut throat_t = None;
-    let mut max_flux = 0.0_f64;
-    let mut prev_t = chamber_temp_k;
-    let n_steps = 16usize;
-    let log_p0 = chamber_pressure_pa.ln();
-    let log_pe = exit_pressure_pa.ln();
-    let mut exit_state = chamber.clone();
-
-    for i in 1..=n_steps {
-        let frac = (i as f64) / (n_steps as f64);
-        let p_i = (log_p0 + frac * (log_pe - log_p0)).exp();
-        let st_i = solve_isentropic_t(p_i, prev_t)?;
-        prev_t = st_i.temperature_k;
-        let dh = (h0 - st_i.specific_enthalpy_j_kg).max(0.0);
-        let u_i = (2.0 * dh).sqrt();
-        let flux_i = st_i.density_kg_m3 * u_i;
-        if flux_i > max_flux && u_i <= st_i.sound_speed_m_s * 1.25 {
-            max_flux = flux_i;
-            throat_p = Some(p_i);
-            throat_t = Some(st_i.temperature_k);
-        }
-        if i == n_steps {
-            exit_state = st_i;
-        }
-    }
-
+    // Solve exit isentropic state directly.
+    let exit_state = solve_isentropic_t(exit_pressure_pa, chamber_temp_k)?;
     let dh_exit = (h0 - exit_state.specific_enthalpy_j_kg).max(0.0);
     let exit_velocity_m_s = (2.0 * dh_exit).sqrt();
     let exit_mach = exit_velocity_m_s / exit_state.sound_speed_m_s.max(1e-6);
     let specific_impulse_s = exit_velocity_m_s / STANDARD_GRAVITY_M_S2;
+
+    // When flow is choked (exit_mach >= 1.0), solve exact sonic throat u(P*) = a_PR(P*) via Brent-Dekker!
+    let (throat_p, throat_t, throat_flux) = if exit_mach >= 1.0 {
+        let f_sonic = |p_try: f64| -> f64 {
+            match solve_isentropic_t(p_try, chamber_temp_k) {
+                Ok(st) => {
+                    let u = (2.0 * (h0 - st.specific_enthalpy_j_kg).max(0.0)).sqrt();
+                    u - st.sound_speed_m_s
+                }
+                Err(_) => f64::NAN,
+            }
+        };
+        if let Ok((p_star, _, _, _)) = brent_dekker(
+            &f_sonic,
+            exit_pressure_pa,
+            chamber_pressure_pa * 0.9999,
+            1e-7,
+            64,
+        ) && let Ok(st_star) = solve_isentropic_t(p_star, chamber_temp_k)
+        {
+            let u_star = (2.0 * (h0 - st_star.specific_enthalpy_j_kg).max(0.0)).sqrt();
+            (
+                Some(p_star),
+                Some(st_star.temperature_k),
+                Some(st_star.density_kg_m3 * u_star),
+            )
+        } else {
+            (None, None, None)
+        }
+    } else {
+        (None, None, None)
+    };
 
     // Ideal calorically-perfect comparison at reference gamma
     let g = sp.reference_gamma;
@@ -674,13 +693,9 @@ pub fn solve_coupled_realgas_nozzle(
         isentropic_residual_j_kg_k: (exit_state.specific_entropy_j_kg_k - s0).abs(),
         chamber,
         exit: exit_state,
-        throat_pressure_pa: if exit_mach >= 1.0 { throat_p } else { None },
-        throat_temperature_k: if exit_mach >= 1.0 { throat_t } else { None },
-        choked_mass_flux_kg_m2_s: if exit_mach >= 1.0 && max_flux > 0.0 {
-            Some(max_flux)
-        } else {
-            None
-        },
+        throat_pressure_pa: throat_p,
+        throat_temperature_k: throat_t,
+        choked_mass_flux_kg_m2_s: throat_flux,
         exit_velocity_m_s,
         exit_mach,
         specific_impulse_s,

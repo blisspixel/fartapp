@@ -225,3 +225,84 @@ fn mcp_18_tools_worker_worksheet_and_ask_unification() {
         assert_eq!(rec["proposed_family"], expected_family, "prompt='{prompt}'");
     }
 }
+
+#[test]
+fn round7_mcp_and_worksheet_security_regressions() {
+    // 1. Worksheet heavy-cell budget caps `universe` and `nozzle` cells (MAX_HEAVY_CELLS = 8)
+    let mut cells = Vec::new();
+    for i in 0..9 {
+        cells.push(
+            json!({ "id": format!("u{i}"), "kind": "universe", "universe": "earth-standard" }),
+        );
+    }
+    let heavy_sheet = json!({
+        "schema": "fart.worksheet/v1",
+        "title": "Overbudget",
+        "cells": cells
+    });
+    let (sc, _, se) = run_fart_stdin(&["bench", "worksheet"], &heavy_sheet.to_string());
+    assert_ne!(sc, 0);
+    assert!(se.contains("heavy solver cell budget"), "stderr={se}");
+
+    // 2. Worksheet error strips BiDi overrides before echoing to stderr
+    let bidi_sheet = json!({
+        "schema": "fart.worksheet/v1",
+        "title": "BiDi",
+        "cells": [
+            { "id": "c1", "kind": "evil\u{202E}kind" }
+        ]
+    });
+    let (bc, _, be) = run_fart_stdin(&["bench", "worksheet"], &bidi_sheet.to_string());
+    assert_ne!(bc, 0);
+    assert!(!be.contains('\u{202E}'));
+
+    // 3. `mcp_requests_audio` counts both `bench_spectrum` and `bench_worksheet` (with bench/design cells)
+    //    against the 8-call audio synthesis DoS budget in `fart mcp stdio`.
+    let spec_req = json!({
+        "jsonrpc": "2.0",
+        "id": 10,
+        "method": "tools/call",
+        "params": {
+            "name": "bench_spectrum",
+            "arguments": { "volume_ml": 100.0, "area_mm2": 1.0, "cd": 0.8, "overpressure_pa": 930.0 }
+        }
+    });
+    let ws_audio_req = json!({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {
+            "name": "bench_worksheet",
+            "arguments": {
+                "worksheet": {
+                    "schema": "fart.worksheet/v1",
+                    "title": "audio-cell",
+                    "cells": [
+                        { "id": "b1", "kind": "bench", "volume_ml": 100.0, "area_mm2": 1.0, "cd": 0.8, "overpressure_pa": 930.0 }
+                    ]
+                }
+            }
+        }
+    });
+    assert!(fart_services::agent_play::mcp_requests_audio(
+        &spec_req.to_string()
+    ));
+    assert!(fart_services::agent_play::mcp_requests_audio(
+        &ws_audio_req.to_string()
+    ));
+    let mut mcp_stdin = String::new();
+    for _ in 0..5 {
+        mcp_stdin.push_str(&spec_req.to_string());
+        mcp_stdin.push('\n');
+    }
+    for _ in 0..4 {
+        mcp_stdin.push_str(&ws_audio_req.to_string());
+        mcp_stdin.push('\n');
+    }
+    let (mc, _, me) = run_fart_stdin(&["mcp", "stdio"], &mcp_stdin);
+    assert_ne!(mc, 0, "9 audio-synthesizing MCP calls must trip budget");
+    assert!(
+        me.contains("audio tool call budget"),
+        "expected audio tool call budget error, got stderr={me}"
+    );
+}

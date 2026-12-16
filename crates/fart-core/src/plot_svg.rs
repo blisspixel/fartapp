@@ -11,10 +11,17 @@ use std::fmt::Write as _;
 use crate::ascent::{AscentEvaluation, InterplanetaryTransferEvaluation};
 use crate::propulsion::NozzleEvaluation;
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn xml_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for c in raw.chars() {
-        if c.is_control() && c != ' ' {
+        if (c.is_control() && c != ' ') || is_bidi_control(c) {
             continue;
         }
         match c {
@@ -38,7 +45,8 @@ pub fn cividis_hex(t: f64) -> String {
         [0.735, 0.678, 0.424],
         [0.996, 0.910, 0.220],
     ];
-    let u = t.clamp(0.0, 1.0) * 4.0;
+    let safe_t = if t.is_finite() { t } else { 0.0 };
+    let u = safe_t.clamp(0.0, 1.0) * 4.0;
     let i0 = (u.floor() as usize).min(3);
     let f = u - (i0 as f64);
     let r = ((STOPS[i0][0] * (1.0 - f) + STOPS[i0 + 1][0] * f) * 255.0).round() as u8;
@@ -71,29 +79,49 @@ pub fn render_bench_svg(
     );
     svg.push_str("<rect x=\"56\" y=\"76\" width=\"788\" height=\"286\" rx=\"8\" fill=\"#ffffff\" stroke=\"#dededb\"/>\n");
 
-    let max_t = trace.iter().map(|x| x.0).fold(1e-6_f64, f64::max);
-    let max_p = trace.iter().map(|x| x.1).fold(1.0_f64, f64::max);
-    let max_m = trace.iter().map(|x| x.2).fold(1e-12_f64, f64::max);
+    let bounded_trace = &trace[..trace.len().min(4_096)];
+    let max_t = bounded_trace
+        .iter()
+        .filter(|x| x.0.is_finite())
+        .map(|x| x.0)
+        .fold(1e-6_f64, f64::max);
+    let max_p = bounded_trace
+        .iter()
+        .filter(|x| x.1.is_finite())
+        .map(|x| x.1)
+        .fold(1.0_f64, f64::max);
+    let max_m = bounded_trace
+        .iter()
+        .filter(|x| x.2.is_finite())
+        .map(|x| x.2)
+        .fold(1e-12_f64, f64::max);
 
     let mut p_pts = String::new();
     let mut m_pts = String::new();
-    for &(t, p, m) in trace {
+    for &(t, p, m) in bounded_trace {
+        if !(t.is_finite() && p.is_finite() && m.is_finite()) {
+            continue;
+        }
         let x = 76.0 + (t / max_t).clamp(0.0, 1.0) * 748.0;
         let yp = 342.0 - (p / max_p).clamp(0.0, 1.0) * 244.0;
         let ym = 342.0 - (m / max_m).clamp(0.0, 1.0) * 244.0;
         let _ = write!(p_pts, "{x:.1},{yp:.1} ");
         let _ = write!(m_pts, "{x:.1},{ym:.1} ");
     }
-    let _ = writeln!(
-        svg,
-        "<polyline fill=\"none\" stroke=\"#1a1a19\" stroke-width=\"2.4\" points=\"{}\"/>",
-        p_pts.trim()
-    );
-    let _ = writeln!(
-        svg,
-        "<polyline fill=\"none\" stroke=\"#a33e0e\" stroke-width=\"2.2\" stroke-dasharray=\"6,4\" points=\"{}\"/>",
-        m_pts.trim()
-    );
+    if !p_pts.is_empty() {
+        let _ = writeln!(
+            svg,
+            "<polyline fill=\"none\" stroke=\"#1a1a19\" stroke-width=\"2.4\" points=\"{}\"/>",
+            p_pts.trim()
+        );
+    }
+    if !m_pts.is_empty() {
+        let _ = writeln!(
+            svg,
+            "<polyline fill=\"none\" stroke=\"#a33e0e\" stroke-width=\"2.2\" stroke-dasharray=\"6,4\" points=\"{}\"/>",
+            m_pts.trim()
+        );
+    }
     let _ = writeln!(
         svg,
         "<text x=\"76\" y=\"388\" font-family=\"sans-serif\" font-size=\"12\" fill=\"#1a1a19\">Solid: Gauge Pressure (peak {:.1} Pa)   ·   Dashed: Mass Flow (peak {:.3} mg/s)   ·   Span: {:.2} ms</text>",
@@ -258,6 +286,9 @@ pub fn render_launch_svg(ev: &AscentEvaluation, sha256_short: &str) -> String {
     let mut s1 = String::new();
     let mut s2 = String::new();
     for pt in &ev.trajectory {
+        if !(pt.downrange_m.is_finite() && pt.altitude_m.is_finite()) {
+            continue;
+        }
         let x = 58.0 + (pt.downrange_m / max_dr).clamp(0.0, 1.0) * 760.0;
         let y = 342.0 - (pt.altitude_m / max_alt).clamp(0.0, 1.0) * 240.0;
         if pt.stage_index <= 1 {
@@ -310,29 +341,34 @@ pub fn render_transfer_svg(ev: &InterplanetaryTransferEvaluation, sha256_short: 
     );
     svg.push_str("<rect x=\"32\" y=\"76\" width=\"816\" height=\"286\" rx=\"8\" fill=\"#ffffff\" stroke=\"#dededb\"/>\n");
 
-    let min_dv = ev
+    let finite_dvs = ev
         .porkchop_grid
         .iter()
         .map(|c| c.total_dv_m_s)
-        .fold(f64::INFINITY, f64::min);
-    let max_dv = ev
-        .porkchop_grid
-        .iter()
-        .map(|c| c.total_dv_m_s)
-        .fold(min_dv + 1.0, f64::max);
+        .filter(|v| v.is_finite());
+    let min_dv = finite_dvs.clone().fold(f64::INFINITY, f64::min);
+    let min_dv = if min_dv.is_finite() {
+        min_dv
+    } else if ev.total_dv_m_s.is_finite() {
+        ev.total_dv_m_s
+    } else {
+        0.0
+    };
+    let max_dv = finite_dvs.fold(min_dv + 1.0, f64::max);
     let span = (max_dv - min_dv).max(1.0);
     let gx0 = 72.0;
     let gy0 = 96.0;
     let cw = 720.0 / 9.0;
     let ch = 234.0 / 9.0;
 
-    for (idx, cell) in ev.porkchop_grid.iter().take(81).enumerate() {
-        let row = idx / 9;
-        let col = idx % 9;
+    for cell in ev.porkchop_grid.iter().take(81) {
+        if !cell.total_dv_m_s.is_finite() || cell.row >= 9 || cell.col >= 9 {
+            continue;
+        }
         let norm = 1.0 - ((cell.total_dv_m_s - min_dv) / span).clamp(0.0, 1.0);
         let col_hex = cividis_hex(norm);
-        let rx = gx0 + (col as f64) * cw;
-        let ry = gy0 + ((8 - row) as f64) * ch;
+        let rx = gx0 + (cell.col as f64) * cw;
+        let ry = gy0 + ((8 - cell.row) as f64) * ch;
         let _ = writeln!(
             svg,
             "<rect x=\"{rx:.1}\" y=\"{ry:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{col_hex}\"/>",

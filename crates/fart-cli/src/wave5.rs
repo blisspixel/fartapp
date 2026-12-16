@@ -70,7 +70,7 @@ pub(super) fn run_quick_cmd(
                 None => {
                     return diagnostic(
                         stderr,
-                        "invalid preset; use reference, big-butt, small-butt, or 1..5\n",
+                        "invalid preset; use reference, big-butt, small-butt, 1..5, whoopee, squeaker, tuba, wet-splutter, bubble-pop, rocket-blast, ghost-whisper, or machine-gun\n",
                     );
                 }
             }
@@ -119,7 +119,7 @@ pub(super) fn run_quick_cmd(
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart quick [--preset reference|big-butt|small-butt|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
+                "usage: fart quick [--preset NAME|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--room NAME] [--flyby m/s] [--azimuth-deg deg] [--stereo] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
             );
         }
         i += 1;

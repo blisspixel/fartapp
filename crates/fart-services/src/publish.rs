@@ -20,10 +20,17 @@ use crate::propulsion::{
     NozzleOverrides, propulsion_launch_json, propulsion_nozzle_json, propulsion_transfer_json,
 };
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn tex_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for c in raw.chars() {
-        if c.is_control() && c != ' ' {
+        if (c.is_control() && c != ' ') || is_bidi_control(c) {
             continue;
         }
         match c {
@@ -96,7 +103,7 @@ fn report_bench(target: Option<&str>, format: &str) -> Result<String, String> {
     let cap = bench_capture(settings)?;
     let doc: Value = serde_json::from_str(&cap.report).map_err(|e| e.to_string())?;
     let t99 = doc["t99_s"].as_f64().unwrap_or(0.0);
-    let impulse = doc["impulse_n_s"].as_f64().unwrap_or(0.0);
+    let impulse = doc["impulse_ns"].as_f64().unwrap_or(0.0);
     let sha = doc["wav_sha256"].as_str().unwrap_or("unknown");
     let sha_short = &sha[..sha.len().min(16)];
     let trace: Vec<(f64, f64, f64)> = doc["trace"]
@@ -445,7 +452,12 @@ fn report_transfer(pair: &str, format: &str) -> Result<String, String> {
     let (from_id, to_id) = pair
         .split_once('-')
         .or_else(|| pair.split_once(':'))
-        .unwrap_or(("earth", "mars"));
+        .ok_or_else(|| {
+            format!(
+                "invalid transfer target '{}'; expected '<from>-<to>' (e.g. earth-mars)",
+                sanitize_token(pair)
+            )
+        })?;
     let raw = propulsion_transfer_json(from_id, to_id, None, None)?;
     let doc: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
     let sha = doc["record_sha256"].as_str().unwrap_or("unknown");

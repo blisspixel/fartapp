@@ -58,8 +58,8 @@ impl AtmosphereModel {
                 if h > 120_000.0 {
                     return (0.0, 0.0, 295.0);
                 }
-                // Piecewise US76 base layers: (h_base_m, T_base_k, lapse_k_m, P_base_pa)
-                const LAYERS: [(f64, f64, f64, f64); 7] = [
+                // Piecewise US76 base layers including mesopause isothermal decay: (h_base_m, T_base_k, lapse_k_m, P_base_pa)
+                const LAYERS: [(f64, f64, f64, f64); 8] = [
                     (0.0, 288.15, -0.0065, 101_325.0),
                     (11_000.0, 216.65, 0.0, 22_632.06),
                     (20_000.0, 216.65, 0.0010, 5_474.889),
@@ -67,6 +67,7 @@ impl AtmosphereModel {
                     (47_000.0, 270.65, 0.0, 110.9063),
                     (51_000.0, 270.65, -0.0028, 66.93887),
                     (71_000.0, 214.65, -0.0020, 3.956420),
+                    (84_852.0, 186.87, 0.0, 0.373_38),
                 ];
                 let r_air = 287.052_87;
                 let g0 = STANDARD_GRAVITY_M_S2;
@@ -94,20 +95,20 @@ impl AtmosphereModel {
     }
 }
 
-/// Smooth slender-body transonic drag coefficient `C_D(M)`.
+/// Continuous slender-body transonic drag coefficient `C_D(M)` peaking smoothly at `M = 1.05`.
 pub fn transonic_cd(mach: f64, cd_subsonic: f64) -> f64 {
     if !mach.is_finite() || mach <= 0.0 {
         return cd_subsonic;
     }
-    if mach < 0.8 {
+    if mach <= 0.8 {
         cd_subsonic
-    } else if mach <= 1.2 {
-        // Smooth transonic wave-drag bump peaking near M = 1.05.
-        let bump = (-((mach - 1.05) / 0.16).powi(2)).exp();
-        cd_subsonic * (1.0 + 0.85 * bump)
+    } else if mach <= 1.05 {
+        // C1-smooth rise from 1.0 at M=0.8 to peak 1.85 at M=1.05.
+        let s = (0.5 * PI * (mach - 0.8) / 0.25).sin();
+        cd_subsonic * (1.0 + 0.85 * s * s)
     } else {
-        // Supersonic decay toward slender-cone wave-drag asymptote.
-        let decay = 0.72 / (mach - 0.35).sqrt();
+        // Continuous supersonic decay from 1.85 at M=1.05 toward slender-cone asymptote 1.10.
+        let decay = 0.75 / (1.0 + 1.8 * (mach - 1.05)).sqrt();
         cd_subsonic * (1.10 + decay)
     }
 }
@@ -184,6 +185,12 @@ impl LaunchVehicleSpec {
         }
         if !self.pitch_kick_deg.is_finite() || !(0.5..=60.0).contains(&self.pitch_kick_deg) {
             return Err("pitch_kick_deg must be finite in [0.5, 60] deg".to_owned());
+        }
+        if !self.pitchover_altitude_m.is_finite() || self.pitchover_altitude_m < 0.0 {
+            return Err("pitchover_altitude_m must be finite and non-negative".to_owned());
+        }
+        if !self.min_safe_periapsis_m.is_finite() || self.min_safe_periapsis_m < 0.0 {
+            return Err("min_safe_periapsis_m must be finite and non-negative".to_owned());
         }
         if !self.dt_s.is_finite() || !(1e-3..=2.0).contains(&self.dt_s) {
             return Err("dt_s must be finite in [1e-3, 2.0] s".to_owned());
@@ -590,7 +597,7 @@ pub fn simulate_multistage_ascent(spec: &LaunchVehicleSpec) -> Result<AscentEval
         }
 
         let mdot = st.thrust_vac_n / (st.isp_vac_s * STANDARD_GRAVITY_M_S2);
-        let dt = spec.dt_s.min((stage_prop / mdot).max(1e-6));
+        let dt = spec.dt_s.min((stage_prop / mdot).max(1e-12));
 
         // RK4 integration over (r, theta, vr, vtheta, m)
         let deriv = |y: [f64; 5]| -> [f64; 5] {
@@ -688,7 +695,7 @@ pub fn simulate_multistage_ascent(spec: &LaunchVehicleSpec) -> Result<AscentEval
             break;
         }
 
-        if stage_prop <= 1e-9 {
+        if stage_prop <= st.propellant_mass_kg * 1e-9 {
             let dry_drop = st.dry_mass_kg;
             mass = (mass - dry_drop).max(spec.payload_mass_kg);
             stage_events.push(StageEvent {
@@ -882,15 +889,17 @@ pub fn solve_lambert_universal(
     if dnu.abs() < 1e-6 || (2.0 * PI - dnu).abs() < 1e-6 {
         return Err("transfer angle too close to 0 or 360 deg (degenerate Lambert arc)".to_owned());
     }
-    // Exact 180-deg Hohmann special case (`sin(dnu) == 0` -> analytical vis-viva).
+    // Exact 180-deg planar transfer (Hohmann when tof == t_h; general 2D planar elliptic/hyperbolic otherwise).
     if (dnu - PI).abs() < 1e-7 {
         let a_h = 0.5 * (r1 + r2);
         let t_h = PI * a_h * (a_h / mu).sqrt();
+        let t1 = [-r1_vec[1] / r1, r1_vec[0] / r1];
+        let t2 = [-r2_vec[1] / r2, r2_vec[0] / r2];
+        let r1_hat = [r1_vec[0] / r1, r1_vec[1] / r1];
+        let r2_hat = [r2_vec[0] / r2, r2_vec[1] / r2];
         if (tof_s - t_h).abs() / t_h < 1e-4 {
             let v1_mag = (2.0 * mu * r2 / (r1 * (r1 + r2))).sqrt();
             let v2_mag = (2.0 * mu * r1 / (r2 * (r1 + r2))).sqrt();
-            let t1 = [-r1_vec[1] / r1, r1_vec[0] / r1];
-            let t2 = [-r2_vec[1] / r2, r2_vec[0] / r2];
             return Ok(LambertSolution {
                 v1_m_s: [t1[0] * v1_mag, t1[1] * v1_mag],
                 v2_m_s: [t2[0] * v2_mag, t2[1] * v2_mag],
@@ -898,7 +907,75 @@ pub fn solve_lambert_universal(
                 tof_residual_rel: (tof_s - t_h).abs() / t_h,
             });
         }
-        return Err("exact 180-degree planar transfer requires Hohmann TOF".to_owned());
+        // For exact 180-deg transfer with arbitrary TOF: A = 0, y = r1 + r2, p = 2*r1*r2/(r1+r2).
+        let y = r1 + r2;
+        let eval_t180 = |z: f64| -> Option<f64> {
+            let c = stumpff_c(z);
+            let s = stumpff_s(z);
+            if c <= 0.0 || !c.is_finite() || !s.is_finite() {
+                return None;
+            }
+            let chi = (y / c).sqrt();
+            let tv = (chi.powi(3) * s) / mu.sqrt();
+            if tv.is_finite() && tv > 0.0 {
+                Some(tv)
+            } else {
+                None
+            }
+        };
+        let z_max = 4.0 * PI * PI - 1e-5;
+        let mut lo = -20.0_f64;
+        while let Some(tl) = eval_t180(lo) {
+            if tl <= tof_s || lo <= -1e4 {
+                break;
+            }
+            lo = lo * 2.0 - 1.0;
+        }
+        let mut hi = PI * PI;
+        while hi < z_max {
+            if eval_t180(hi).is_some_and(|th| th >= tof_s) {
+                break;
+            }
+            hi = 0.5 * (hi + z_max);
+            if (z_max - hi) < 1e-11 {
+                break;
+            }
+        }
+        let tl = eval_t180(lo).ok_or("failed to bracket 180-deg Lambert lower TOF")?;
+        let th = eval_t180(hi).ok_or("failed to bracket 180-deg Lambert upper TOF")?;
+        if tof_s < tl || tof_s > th {
+            return Err(
+                "requested TOF outside single-revolution 180-deg Lambert bracket".to_owned(),
+            );
+        }
+        let mut z = 0.5 * (lo + hi);
+        for _ in 0..96 {
+            z = 0.5 * (lo + hi);
+            let tz = eval_t180(z).ok_or("180-deg Lambert evaluation failed")?;
+            if (tz - tof_s).abs() / tof_s < 1e-12 || (hi - lo).abs() < 1e-13 {
+                break;
+            }
+            if tz < tof_s {
+                lo = z;
+            } else {
+                hi = z;
+            }
+        }
+        let t_final = eval_t180(z).ok_or("180-deg Lambert final evaluation failed")?;
+        let p_latus = (2.0 * r1 * r2) / y;
+        let vt1 = (mu * p_latus).sqrt() / r1;
+        let vt2 = (mu * p_latus).sqrt() / r2;
+        let vr_mag = (mu * (2.0 - z * stumpff_c(z)).max(0.0) / y).sqrt();
+        // Shorter-than-Hohmann dives inward (vr1 < 0) then outward (vr2 > 0); longer rises outward then falls.
+        let sign = if tof_s < t_h { -1.0 } else { 1.0 };
+        let vr1 = sign * vr_mag;
+        let vr2 = -sign * vr_mag;
+        return Ok(LambertSolution {
+            v1_m_s: [t1[0] * vt1 + r1_hat[0] * vr1, t1[1] * vt1 + r1_hat[1] * vr1],
+            v2_m_s: [t2[0] * vt2 + r2_hat[0] * vr2, t2[1] * vt2 + r2_hat[1] * vr2],
+            universal_z: z,
+            tof_residual_rel: (t_final - tof_s).abs() / tof_s,
+        });
     }
 
     let sin_dnu = dnu.sin();
@@ -937,14 +1014,16 @@ pub fn solve_lambert_universal(
     // Find valid lower bound z_lo where y(z) > 0 and t(z_lo) <= tof_s, and upper bound z_hi < 4*pi^2.
     let z_max = 4.0 * PI * PI - 1e-5;
     let mut z_lo = -20.0_f64;
+    let mut z_invalid: Option<f64> = None;
     while z_lo < z_max && eval_y(z_lo).is_none() {
+        z_invalid = Some(z_lo);
         z_lo += 0.25;
     }
     if eval_y(z_lo).is_none() {
-        // Refine lower bound with bisection from 0 downward
+        // Refine lower bound with bisection from -20 upward to 0
         let mut lo = -20.0;
         let mut hi = 0.0;
-        for _ in 0..40 {
+        for _ in 0..48 {
             let mid = 0.5 * (lo + hi);
             if eval_y(mid).is_some() {
                 hi = mid;
@@ -952,6 +1031,7 @@ pub fn solve_lambert_universal(
                 lo = mid;
             }
         }
+        z_invalid = Some(lo);
         z_lo = hi;
     }
     while let Some(t_lo) = eval_tof(z_lo) {
@@ -962,7 +1042,23 @@ pub fn solve_lambert_universal(
         if eval_y(next).is_some() {
             z_lo = next;
         } else {
+            z_invalid = Some(next);
             break;
+        }
+    }
+    // If t(z_lo) is still > tof_s because y(z) crosses zero between z_invalid and z_lo,
+    // bisect cleanly toward z_zero where t(z) -> 0+!
+    if let Some(mut bad_z) = z_invalid {
+        for _ in 0..64 {
+            if eval_tof(z_lo).is_some_and(|tl| tl <= tof_s) {
+                break;
+            }
+            let mid = 0.5 * (bad_z + z_lo);
+            if eval_y(mid).is_some() {
+                z_lo = mid;
+            } else {
+                bad_z = mid;
+            }
         }
     }
     let mut z_hi = 0.0_f64.max(z_lo + 0.1);
@@ -1091,6 +1187,10 @@ pub fn find_planet(id: &str) -> Option<PlanetOrbit> {
 /// One cell of a deterministic interplanetary porkchop delta-v grid.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PorkchopCell {
+    /// Grid row index (`0..9`, departure offset axis).
+    pub row: u8,
+    /// Grid column index (`0..9`, time-of-flight axis).
+    pub col: u8,
     /// Departure offset relative to ideal Hohmann launch window (days).
     pub departure_offset_days: f64,
     /// Time of flight (days).
@@ -1178,8 +1278,12 @@ pub fn evaluate_interplanetary_transfer(
     tof_days_opt: Option<f64>,
     transfer_angle_deg_opt: Option<f64>,
 ) -> Result<InterplanetaryTransferEvaluation, String> {
-    let from = find_planet(from_id).ok_or_else(|| format!("unknown planet '{from_id}'"))?;
-    let to = find_planet(to_id).ok_or_else(|| format!("unknown planet '{to_id}'"))?;
+    let from = find_planet(from_id).ok_or_else(|| {
+        "unknown departure planet; expected venus, earth, mars, or jupiter".to_owned()
+    })?;
+    let to = find_planet(to_id).ok_or_else(|| {
+        "unknown arrival planet; expected venus, earth, mars, or jupiter".to_owned()
+    })?;
     if from.id == to.id {
         return Err("departure and arrival planets must differ".to_owned());
     }
@@ -1230,6 +1334,8 @@ pub fn evaluate_interplanetary_transfer(
                 let total = c_dv1 + c_dv2;
                 if total.is_finite() && cell_c3.is_finite() {
                     let cell = PorkchopCell {
+                        row: di as u8,
+                        col: ti as u8,
                         departure_offset_days: dep_off_days,
                         tof_days: cell_tof,
                         transfer_angle_deg: dnu_deg,
@@ -1245,6 +1351,8 @@ pub fn evaluate_interplanetary_transfer(
         }
     }
     let optimal_cell = best.unwrap_or(PorkchopCell {
+        row: 4,
+        col: 4,
         departure_offset_days: 0.0,
         tof_days,
         transfer_angle_deg,

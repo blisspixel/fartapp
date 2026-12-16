@@ -175,6 +175,10 @@ impl Grid3D {
     /// Advance one explicit conservative 3D Rusanov step of duration `dt` with
     /// solid reflective room walls (exact mass and total energy conservation!).
     pub fn step_dt(&mut self, dt: f64) {
+        let _ = self.step_dt_inner(dt);
+    }
+
+    fn step_dt_inner(&mut self, dt: f64) -> bool {
         let nx = self.nx;
         let ny = self.ny;
         let nz = self.nz;
@@ -198,7 +202,7 @@ impl Grid3D {
                     && c.energy.is_finite()
             })
         {
-            return;
+            return false;
         }
         let g = self.gamma;
         let scale = dt / self.dx;
@@ -331,6 +335,7 @@ impl Grid3D {
         if valid {
             self.cells = next;
         }
+        valid
     }
 
     /// Checked explicit step refusing to commit any non-finite or non-positive density/pressure state.
@@ -338,9 +343,7 @@ impl Grid3D {
         if !dt.is_finite() || dt <= 0.0 {
             return Err("dt must be finite and positive".to_owned());
         }
-        let before = self.cells.clone();
-        self.step_dt(dt);
-        if self.cells == before {
+        if !self.step_dt_inner(dt) {
             return Err(
                 "3D Euler step rejected: non-positive density/pressure or non-finite state (reduce CFL/dt)"
                     .to_owned(),

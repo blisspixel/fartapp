@@ -56,7 +56,11 @@ fn multistage_gravity_turn_ascent_reaches_orbit_with_realistic_max_q_and_losses(
         ev.max_q_pa
     );
     assert!(ev.gravity_loss_m_s > 400.0 && ev.gravity_loss_m_s < 2_500.0);
-    assert!(ev.drag_loss_m_s > 20.0 && ev.drag_loss_m_s < 800.0);
+    assert!(
+        ev.drag_loss_m_s > 15.0 && ev.drag_loss_m_s < 800.0,
+        "unexpected drag_loss_m_s={}",
+        ev.drag_loss_m_s
+    );
     assert!(ev.pressure_loss_m_s > 10.0);
     assert!(
         ev.orbit_achieved,
@@ -168,4 +172,61 @@ fn universal_lambert_and_earth_mars_patched_conic_porkchop_match_jpl_values() {
     assert!(evaluate_interplanetary_transfer("earth", "earth", None, None).is_err());
     assert!(evaluate_interplanetary_transfer("earth", "mars", Some(2.0), None).is_err());
     assert!(evaluate_interplanetary_transfer("earth", "mars", None, Some(5.0)).is_err());
+}
+
+#[test]
+fn round7_ascent_lambert_and_field3d_regressions() {
+    // 1. US76 mesopause isothermal layer (84.852 km .. 86 km) is continuous & finite
+    let (p85, rho85, a85) = AtmosphereModel::EarthIsa1976.sample(85_500.0);
+    assert!(p85 > 0.1 && p85 < 1.0, "p85={p85}");
+    assert!(rho85 > 0.0 && a85 > 250.0 && a85 < 300.0);
+
+    // 2. Transonic Cd(M) is C0-continuous with single peak at M = 1.05
+    for &(m_lo, m_hi) in &[(0.799, 0.801), (1.049, 1.051), (1.299, 1.301)] {
+        let diff = (transonic_cd(m_hi, 0.30) - transonic_cd(m_lo, 0.30)).abs();
+        assert!(diff < 0.01, "discontinuity across {m_lo}..{m_hi}: {diff}");
+    }
+    assert!(transonic_cd(1.05, 0.30) > transonic_cd(0.95, 0.30));
+    assert!(transonic_cd(1.05, 0.30) > transonic_cd(1.15, 0.30));
+
+    // 3. Exact 180-deg Lambert arbitrary TOF (shorter & longer than Hohmann 258.9 d)
+    let em_hoh = evaluate_interplanetary_transfer("earth", "mars", None, None).unwrap();
+    let em_short = evaluate_interplanetary_transfer("earth", "mars", Some(200.0), Some(180.0))
+        .expect("180-deg short TOF should solve cleanly");
+    assert!(em_short.lambert_tof_residual_rel < 1e-10);
+    assert!(em_short.total_dv_m_s > em_hoh.total_dv_m_s);
+    let em_long = evaluate_interplanetary_transfer("earth", "mars", Some(320.0), Some(180.0))
+        .expect("180-deg long TOF should solve cleanly");
+    assert!(em_long.lambert_tof_residual_rel < 1e-10);
+    assert!(em_long.total_dv_m_s > em_hoh.total_dv_m_s);
+
+    // 4. Fast hyperbolic Lambert at dnu = 60 deg, TOF = 40 days (exercises y->0 lower-bound bisection)
+    let r1 = [AU_M, 0.0];
+    let ang = 60.0_f64.to_radians();
+    let r2 = [1.523679 * AU_M * ang.cos(), 1.523679 * AU_M * ang.sin()];
+    let hyp = solve_lambert_universal(r1, r2, 40.0 * SECONDS_PER_DAY, MU_SUN_M3_S2)
+        .expect("fast hyperbolic 60-deg arc must bracket cleanly");
+    assert!(hyp.universal_z < 0.0, "z={}", hyp.universal_z);
+    assert!(hyp.tof_residual_rel < 1e-10);
+
+    // 5. Vehicle pitchover & safe-periapsis validation fails closed
+    let mut bad_v = find_launch_vehicle("earth-leo-two-stage").unwrap();
+    bad_v.pitchover_altitude_m = -10.0;
+    assert!(simulate_multistage_ascent(&bad_v).is_err());
+    let mut bad_pe = find_launch_vehicle("earth-leo-two-stage").unwrap();
+    bad_pe.min_safe_periapsis_m = -5.0;
+    assert!(simulate_multistage_ascent(&bad_pe).is_err());
+
+    // 6. Porkchop cells carry explicit (row, col) coordinates in 0..9
+    assert!(em_hoh.porkchop_grid.iter().all(|c| c.row < 9 && c.col < 9));
+
+    // 7. Quiescent uniform 3D Euler grid is accepted by step_dt_checked
+    let mut grid = fart_core::field3d::Grid3D::room_puff(4, 4, 4, 0.05, 1.4);
+    let ambient = fart_core::field3d::Cons3D::from_primitive(1.2, 0.0, 0.0, 0.0, 101_325.0, 1.4);
+    grid.cells.fill(ambient);
+    let dt_taken = grid.step_dt_checked(1e-5);
+    assert!(
+        dt_taken.is_ok(),
+        "quiescent uniform 3D grid must not be rejected by step_dt_checked: {dt_taken:?}"
+    );
 }

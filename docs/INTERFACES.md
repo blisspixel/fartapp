@@ -22,7 +22,7 @@ a CLI archive, it is not ready to ship.
 The planned Rust workspace has strict dependency direction:
 
 The delivered six-crate Rust workspace (`fart-domain`, `fart-core`,
-`fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`, implementing all 46 CLI
+`fart-services`, `fart-tui`, `fart-gdext`, `fart-cli`, implementing all 47 CLI
 commands in `internal/cli/parity.tsv`) is described in [RUST_CORE.md](RUST_CORE.md)
 and [PROJECT_LAYOUT.md](PROJECT_LAYOUT.md). Some illustrative command sketches
 below (`fart lab`, `fart mcp serve`, `fart completions`, `fart audio render`)

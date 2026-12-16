@@ -184,6 +184,9 @@ pub fn apply_doppler_flyby(
     sound_speed_m_s: f64,
     closest_m: f64,
 ) -> Result<(Vec<f64>, f64, f64), String> {
+    if sample_rate_hz == 0 {
+        return Err("sample_rate_hz must be positive".to_owned());
+    }
     if !flyby_speed_m_s.is_finite() {
         return Err("flyby_speed_m_s must be finite".to_owned());
     }
@@ -192,6 +195,8 @@ pub fn apply_doppler_flyby(
     if beta >= 0.85 {
         return Err("flyby speed must remain subsonic (|v| < 0.85 * c)".to_owned());
     }
+    let dry_len = dry.len().min(MAX_ROOM_SAMPLES);
+    let dry = &dry[..dry_len];
     if dry.is_empty() || flyby_speed_m_s.abs() < 1e-6 {
         return Ok((dry.to_vec(), 1.0, 1.0));
     }
@@ -236,9 +241,11 @@ pub fn apply_room_acoustics(
     sample_rate_hz: u32,
     room: &RoomPreset,
 ) -> (Vec<f64>, usize) {
-    if dry.is_empty() || room.id == "anechoic" {
-        return (dry.to_vec(), 0);
+    let dry_capped = &dry[..dry.len().min(MAX_ROOM_SAMPLES)];
+    if dry_capped.is_empty() || sample_rate_hz == 0 || room.id == "anechoic" {
+        return (dry_capped.to_vec(), 0);
     }
+    let dry = dry_capped;
     let sr = sample_rate_hz as f64;
     let c = room.sound_speed_m_s.max(50.0);
     let rt60 = room.eyring_rt60_s();
@@ -256,23 +263,29 @@ pub fn apply_room_acoustics(
         let delay_samps = ((d_ground - d_direct) / c * sr).max(0.0);
         let g_ref = (1.0 - room.wall_absorption).sqrt() * (d_direct / d_ground);
         let extra = (delay_samps.ceil() as usize).min(4800);
-        let mut out = vec![0.0_f64; (dry.len() + extra).min(MAX_ROOM_SAMPLES)];
+        let mut out = vec![0.0_f64; dry.len().saturating_add(extra).min(MAX_ROOM_SAMPLES)];
+        let d_floor = delay_samps.floor() as usize;
+        let frac = delay_samps - delay_samps.floor();
         for (i, &x) in dry.iter().enumerate() {
             if i < out.len() {
                 out[i] += x;
             }
-            let d_idx = i + (delay_samps.floor() as usize);
-            let frac = delay_samps - delay_samps.floor();
-            if d_idx + 1 < out.len() {
+            if let Some(d_idx) = i.checked_add(d_floor)
+                && let Some(d_next) = d_idx.checked_add(1)
+                && d_next < out.len()
+            {
                 out[d_idx] += x * g_ref * (1.0 - frac);
-                out[d_idx + 1] += x * g_ref * frac;
+                out[d_next] += x * g_ref * frac;
             }
         }
         return (out, 1);
     }
 
     let tail_s = (rt60 * 0.85).clamp(0.15, 2.5);
-    let out_len = (dry.len() + (tail_s * sr) as usize).min(MAX_ROOM_SAMPLES);
+    let out_len = dry
+        .len()
+        .saturating_add((tail_s * sr) as usize)
+        .min(MAX_ROOM_SAMPLES);
     let mut out = vec![0.0_f64; out_len];
 
     // 1. 3D Allen-Berkley Image-Source Method (orders -2..=2 across X, Y, Z)
@@ -320,17 +333,19 @@ pub fn apply_room_acoustics(
     }
 
     // Sum direct + early reflections
-    for (i, &x) in dry.iter().enumerate() {
+    for (i, &x) in dry.iter().take(out_len).enumerate() {
         out[i] += x;
     }
     for &(delay_f, gain) in &taps {
         let d0 = delay_f.floor() as usize;
         let frac = delay_f - (d0 as f64);
         for (i, &x) in dry.iter().enumerate() {
-            let idx = i + d0;
-            if idx + 1 < out_len {
+            if let Some(idx) = i.checked_add(d0)
+                && let Some(idx_next) = idx.checked_add(1)
+                && idx_next < out_len
+            {
                 out[idx] += x * gain * (1.0 - frac);
-                out[idx + 1] += x * gain * frac;
+                out[idx_next] += x * gain * frac;
             }
         }
     }
@@ -395,13 +410,18 @@ pub fn binaural_pan_stereo(
     azimuth_deg: f64,
     sound_speed_m_s: f64,
 ) -> (Vec<f64>, Vec<f64>, f64) {
-    let az_deg = azimuth_deg.clamp(-90.0, 90.0);
+    let az_deg = if azimuth_deg.is_finite() {
+        azimuth_deg.clamp(-90.0, 90.0)
+    } else {
+        0.0
+    };
+    let sr = sample_rate_hz.clamp(8_000, 96_000);
     let theta = az_deg.to_radians();
     let head_radius_m = 0.0875;
     let c = sound_speed_m_s.max(50.0);
     // Exact Woodworth-Schlosberg formula: ITD = (a / c) * (|theta| + sin(|theta|))
     let itd_s = (head_radius_m / c) * (theta.abs() + theta.abs().sin());
-    let delay_samps = itd_s * (sample_rate_hz as f64);
+    let delay_samps = itd_s * (sr as f64);
     let d0 = delay_samps.floor() as usize;
     let frac = delay_samps - (d0 as f64);
 
@@ -469,9 +489,33 @@ pub fn encode_wav_pcm16_stereo(
     right: &[f64],
     sample_rate_hz: u32,
 ) -> (Vec<u8>, SafeListeningReceipt) {
-    let n = left.len().min(right.len());
-    let mut l_buf = left[..n].to_vec();
-    let mut r_buf = right[..n].to_vec();
+    encode_wav_pcm16_stereo_with_mode(
+        left,
+        right,
+        sample_rate_hz,
+        AudioRenderMode::PhysicalAcoustics,
+    )
+}
+
+/// Apply dual-channel BS.1770-5 digital ceiling limiting and encode stereo PCM16 WAV,
+/// preserving the caller's declared `AudioRenderMode`.
+pub fn encode_wav_pcm16_stereo_with_mode(
+    left: &[f64],
+    right: &[f64],
+    sample_rate_hz: u32,
+    audio_mode: AudioRenderMode,
+) -> (Vec<u8>, SafeListeningReceipt) {
+    let sr = sample_rate_hz.clamp(8_000, 96_000);
+    let max_frames = ((u32::MAX as usize - 44) / 4).min(MAX_ROOM_SAMPLES);
+    let n = left.len().min(right.len()).min(max_frames);
+    let mut l_buf: Vec<f64> = left[..n]
+        .iter()
+        .map(|&v| if v.is_finite() { v } else { 0.0 })
+        .collect();
+    let mut r_buf: Vec<f64> = right[..n]
+        .iter()
+        .map(|&v| if v.is_finite() { v } else { 0.0 })
+        .collect();
 
     let peak_limit = 10.0_f64.powf(SAFE_PEAK_CEILING_DBFS / 20.0);
     let rms_limit = 10.0_f64.powf(SAFE_RMS_CEILING_DBFS / 20.0);
@@ -524,16 +568,18 @@ pub fn encode_wav_pcm16_stereo(
     let rms_db = to_dbfs(final_rms);
 
     let data_bytes = (n as u32).saturating_mul(4);
+    let riff_size = 36_u32.saturating_add(data_bytes);
+    let byte_rate = sr.saturating_mul(4);
     let mut wav = Vec::with_capacity(44 + data_bytes as usize);
     wav.extend_from_slice(b"RIFF");
-    wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav.extend_from_slice(&riff_size.to_le_bytes());
     wav.extend_from_slice(b"WAVE");
     wav.extend_from_slice(b"fmt ");
     wav.extend_from_slice(&16_u32.to_le_bytes());
     wav.extend_from_slice(&1_u16.to_le_bytes()); // PCM
     wav.extend_from_slice(&2_u16.to_le_bytes()); // Stereo (2 channels)
-    wav.extend_from_slice(&sample_rate_hz.to_le_bytes());
-    wav.extend_from_slice(&(sample_rate_hz * 4).to_le_bytes()); // byte rate
+    wav.extend_from_slice(&sr.to_le_bytes());
+    wav.extend_from_slice(&byte_rate.to_le_bytes());
     wav.extend_from_slice(&4_u16.to_le_bytes()); // block align
     wav.extend_from_slice(&16_u16.to_le_bytes()); // bits per sample
     wav.extend_from_slice(b"data");
@@ -548,9 +594,9 @@ pub fn encode_wav_pcm16_stereo(
 
     let receipt = SafeListeningReceipt {
         standard: "BS.1770-5 digital ceiling (not ITU-T H.872 ear exposure)".to_owned(),
-        audio_mode: AudioRenderMode::PhysicalAcoustics,
-        sample_rate_hz,
-        duration_s: (n as f64) / (sample_rate_hz.max(1) as f64),
+        audio_mode,
+        sample_rate_hz: sr,
+        duration_s: (n as f64) / (sr as f64),
         true_peak_dbfs: peak_db,
         intersample_true_peak_dbfs: tp_db,
         rms_dbfs: rms_db,

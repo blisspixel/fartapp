@@ -1170,7 +1170,8 @@ func _draw_nozzle(s) -> void:
 	var gas_id: String = _clip(str(sp.get("gas_id", "air")), 24)
 	s._text(372, 394, "Chamber: %s Pa · %.0f K   ·   Ambient: %s Pa   ·   Gas: %s (γ=%.3f)   ·   A_e/A_t = %.2f" % [_sci(_num(sp, "chamber_pressure_pa", 0.0)), _num(sp, "chamber_temperature_k", 300.0), _sci(_num(sp, "ambient_pressure_pa", 0.0)), gas_id, _num(sp, "gamma", 1.4), _num(sp, "area_ratio", 1.0)], 12, s.ink)
 	var nid_safe: String = _safe_token(str(sp.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
-	s._text(372, 422, "CLI: fart propulsion nozzle %s   ·   SHA-256: %s" % [nid_safe, _clip(str(ev.get("record_sha256", "")), 20)], 12, s.accent, true)
+	var cli_str: String = "fart propulsion sweep shock-inside-bell --steps 9" if sweep_active else ("fart propulsion nozzle %s" % nid_safe)
+	s._text(372, 422, "CLI: %s   ·   SHA-256: %s" % [cli_str, _clip(str(ev.get("record_sha256", "")), 20)], 12, s.accent, true)
 
 	# Bottom-right card: Propulsion Performance, Real-Gas Z & KSP/JPL Hohmann Bench
 	s._box(348, 464, 892, 286)
@@ -1296,7 +1297,7 @@ func _draw_ascent(s) -> void:
 		s._text(clampf(sep_p.x + 8.0, ax0 + 8.0, ax0 + aw - 84.0), clampf(sep_p.y + 4.0, 180.0, 326.0), "Stage Sep", 11, s.ink, true)
 	if mq_pos.x > 0.0:
 		s.draw_circle(mq_pos, 5.0, Color("ff3b30"))
-		s._text(clampf(mq_pos.x + 8.0, ax0 + 8.0, ax0 + aw - 110.0), clampf(mq_pos.y - 12.0, 174.0, 316.0), "Max-Q (%.1f kPa)" % (_num(mq, "dynamic_pressure_pa", 0.0) / 1000.0), 11, Color("ff3b30"), true)
+		s._text(clampf(mq_pos.x + 12.0, ax0 + 12.0, ax0 + aw - 114.0), clampf(mq_pos.y + 6.0, 184.0, 324.0), "Max-Q (%.1f kPa)" % (_num(mq, "dynamic_pressure_pa", 0.0) / 1000.0), 11, Color("ff3b30"), true)
 	var alt_unit: String = "%.1f km" % (max_alt / 1000.0) if max_alt >= 1000.0 else "%.2f m" % max_alt
 	var dr_unit: String = "%.0f km" % (max_dr / 1000.0) if max_dr >= 1000.0 else "%.1f m" % max_dr
 	s._text(384, 170, "Altitude vs Downrange (S1 accent, S2 ink)  ·  Peak %s" % alt_unit, 11, s.ink, true)
@@ -1385,7 +1386,7 @@ func _draw_porkchop(s) -> void:
 	var orb_rect := Rect2(926, 152, 290, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), orb_rect)
 
-	var n_grid: int = maxi(int(_num(pk, "grid_size", 9.0)), 1)
+	var n_grid: int = clampi(int(_num(pk, "grid_size", 9.0)), 1, 32)
 	var min_dv: float = _num(pk, "min_dv_m_s", 1.0)
 	var max_dv: float = maxf(_num(pk, "max_dv_m_s", min_dv + 1.0), min_dv + 1.0)
 	var gx0: float = 416.0
@@ -1394,28 +1395,28 @@ func _draw_porkchop(s) -> void:
 	var gh: float = 152.0
 	var cw: float = gw / float(n_grid)
 	var ch: float = gh / float(n_grid)
-	var best_idx: int = -1
+	var best_row: int = -1
+	var best_col: int = -1
 	var best_val: float = 1e30
 	for ci in mini(cells.size(), n_grid * n_grid):
 		if cells[ci] is Dictionary:
 			var cell: Dictionary = cells[ci]
 			var dv_c: float = _num(cell, "total_dv_m_s", max_dv)
+			var row: int = clampi(int(_num(cell, "row", float(floori(float(ci) / float(n_grid))))), 0, n_grid - 1)
+			var col: int = clampi(int(_num(cell, "col", float(ci % n_grid))), 0, n_grid - 1)
 			if dv_c < best_val:
 				best_val = dv_c
-				best_idx = ci
-			var row: int = floori(float(ci) / float(n_grid))
-			var col: int = ci % n_grid
+				best_row = row
+				best_col = col
 			var norm_c: float = clampf((dv_c - min_dv) / (max_dv - min_dv), 0.0, 1.0)
 			# Invert so low-delta-v sweet spot glows bright!
 			var c_col: Color = s._heat(1.0 - norm_c)
 			var rx: float = gx0 + float(col) * cw
 			var ry: float = gy0 + float(n_grid - 1 - row) * ch
 			s.draw_rect(Rect2(rx + 1.0, ry + 1.0, cw - 2.0, ch - 2.0), c_col)
-	if best_idx >= 0:
-		var brow: int = floori(float(best_idx) / float(n_grid))
-		var bcol: int = best_idx % n_grid
-		var bx: float = gx0 + (float(bcol) + 0.5) * cw
-		var by: float = gy0 + (float(n_grid - 1 - brow) + 0.5) * ch
+	if best_row >= 0 and best_col >= 0:
+		var bx: float = gx0 + (float(best_col) + 0.5) * cw
+		var by: float = gy0 + (float(n_grid - 1 - best_row) + 0.5) * ch
 		s.draw_arc(Vector2(bx, by), 7.5, 0.0, TAU, 24, Color.WHITE, 2.2, true)
 		s.draw_arc(Vector2(bx, by), 9.2, 0.0, TAU, 24, Color.BLACK, 1.2, true)
 	s._text(384, 170, "9×9 Total Δv Porkchop (bright = low Δv %.2f km/s; circle = sweet spot)" % (min_dv / 1000.0), 11, s.ink, true)
@@ -1424,9 +1425,9 @@ func _draw_porkchop(s) -> void:
 	# Right mini-diagram: Heliocentric orbits + Hohmann/Lambert transfer ellipse
 	s._text(938, 170, "Heliocentric Transfer Arc", 11, s.ink, true)
 	var oc := Vector2(1071.0, 266.0)
-	var r_from_au: float = _num(fp, "semi_major_axis_au", 1.0)
-	var r_to_au: float = _num(tp, "semi_major_axis_au", 1.524)
-	var r_max_au: float = maxf(r_from_au, r_to_au)
+	var r_from_au: float = maxf(_num(fp, "semi_major_axis_au", 1.0), 0.05)
+	var r_to_au: float = maxf(_num(tp, "semi_major_axis_au", 1.524), 0.05)
+	var r_max_au: float = maxf(maxf(r_from_au, r_to_au), 0.05)
 	var r1_px: float = 28.0 + 48.0 * (r_from_au / r_max_au)
 	var r2_px: float = 28.0 + 48.0 * (r_to_au / r_max_au)
 	s.draw_circle(oc, 6.0, Color("f5b041"))

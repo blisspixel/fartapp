@@ -3,7 +3,7 @@
 
 use fart_core::ascent::{
     AU_M, AscentEvaluation, InterplanetaryTransferEvaluation, builtin_launch_vehicles,
-    builtin_planets, evaluate_interplanetary_transfer, find_launch_vehicle,
+    builtin_planets, evaluate_interplanetary_transfer, find_launch_vehicle, find_planet,
     simulate_multistage_ascent,
 };
 use fart_core::propulsion::{
@@ -835,6 +835,8 @@ fn transfer_eval_value(ev: &InterplanetaryTransferEvaluation) -> Result<Value, S
         .iter()
         .map(|cell| {
             json!({
+                "row": cell.row,
+                "col": cell.col,
                 "departure_offset_days": cell.departure_offset_days,
                 "tof_days": cell.tof_days,
                 "transfer_angle_deg": cell.transfer_angle_deg,
@@ -898,6 +900,18 @@ pub fn propulsion_transfer_json(
     tof_days: Option<f64>,
     transfer_angle_deg: Option<f64>,
 ) -> Result<String, String> {
+    if find_planet(from_id).is_none() {
+        return Err(format!(
+            "unknown departure planet '{}'; run `fart propulsion list`",
+            sanitize_token(from_id)
+        ));
+    }
+    if find_planet(to_id).is_none() {
+        return Err(format!(
+            "unknown arrival planet '{}'; run `fart propulsion list`",
+            sanitize_token(to_id)
+        ));
+    }
     let ev = evaluate_interplanetary_transfer(from_id, to_id, tof_days, transfer_angle_deg)?;
     Ok(transfer_eval_value(&ev)?.to_string())
 }

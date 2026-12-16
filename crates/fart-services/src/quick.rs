@@ -19,7 +19,7 @@ use fart_core::diagnostics::{
 };
 use fart_core::room_acoustics::{
     RoomRenderReport, apply_doppler_flyby, apply_room_acoustics, binaural_pan_stereo,
-    encode_wav_pcm16_stereo, find_room_preset,
+    encode_wav_pcm16_stereo_with_mode, find_room_preset,
 };
 use fart_domain::blowdown::AccuracyOptions;
 use serde_json::{Value, json};
@@ -137,6 +137,38 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
     if !(req.observer_distance_m.is_finite() && req.observer_distance_m > 0.0) {
         return Err("observer distance must be finite and positive".to_owned());
     }
+    if !(8_000..=96_000).contains(&req.sample_rate_hz) {
+        return Err("sample_rate_hz must be between 8000 and 96000 Hz".to_owned());
+    }
+    if !req.azimuth_deg.is_finite() {
+        return Err("azimuth_deg must be finite".to_owned());
+    }
+    let validated_room = if let Some(room_id) = req.room_preset.as_deref() {
+        Some(find_room_preset(room_id).ok_or_else(|| {
+            format!(
+                "unknown room preset '{}'; use anechoic, tiled-bathroom, concert-hall, quiet-library, outdoor-field, or mars-canyon",
+                crate::profiles::sanitize_token(room_id)
+            )
+        })?)
+    } else {
+        None
+    };
+    if let Some(v) = req.flyby_speed_m_s {
+        if !v.is_finite() {
+            return Err("flyby_speed_m_s must be finite".to_owned());
+        }
+        let sound_c = validated_room
+            .as_ref()
+            .map(|r| r.sound_speed_m_s)
+            .unwrap_or(343.2);
+        if v.abs() >= 0.85 * sound_c {
+            return Err(format!(
+                "flyby speed {:.2} m/s exceeds subsonic envelope (< {:.2} m/s)",
+                v,
+                0.85 * sound_c
+            ));
+        }
+    }
     let (mut morphology, preset_patch) = req.preset.build();
     morphology.observer_distance_m = req.observer_distance_m;
     if req.vacuum {
@@ -158,50 +190,46 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
     let audio = synthesize_procedural_audio(&morphology, req.audio_mode, req.sample_rate_hz)?;
 
     let post_active = req.room_preset.is_some() || req.flyby_speed_m_s.is_some() || req.stereo;
+    let fs = audio.listening.sample_rate_hz;
     let (final_wav_bytes, final_listening, room_acoustics) = if post_active && !req.vacuum {
-        let room_id = req.room_preset.as_deref().unwrap_or("anechoic");
-        let room = find_room_preset(room_id).ok_or_else(|| {
-            format!(
-                "unknown room preset '{}'; use anechoic, tiled-bathroom, concert-hall, quiet-library, outdoor-field, or mars-canyon",
-                crate::profiles::sanitize_token(room_id)
-            )
-        })?;
+        let room = match validated_room {
+            Some(r) => r,
+            None => {
+                find_room_preset("anechoic").ok_or_else(|| "missing anechoic preset".to_owned())?
+            }
+        };
         let sound_c = room.sound_speed_m_s;
         let flyby_v = req.flyby_speed_m_s.unwrap_or(0.0);
         let (after_doppler, app_ratio, rec_ratio) = apply_doppler_flyby(
             &audio.samples,
-            req.sample_rate_hz,
+            fs,
             flyby_v,
             sound_c,
             req.observer_distance_m.max(0.5),
         )?;
-        let (after_room, early_n) = apply_room_acoustics(&after_doppler, req.sample_rate_hz, &room);
-        let az = if req.azimuth_deg.is_finite() {
-            req.azimuth_deg.clamp(-90.0, 90.0)
-        } else {
-            return Err("azimuth_deg must be finite".to_owned());
-        };
+        let (after_room, early_n) = apply_room_acoustics(&after_doppler, fs, &room);
+        let az = req.azimuth_deg.clamp(-90.0, 90.0);
         let (wav_out, receipt_out, ch_out, itd_ms) = if req.stereo {
-            let (l_ch, r_ch, itd) =
-                binaural_pan_stereo(&after_room, req.sample_rate_hz, az, sound_c);
-            let (w, rec) = encode_wav_pcm16_stereo(&l_ch, &r_ch, req.sample_rate_hz);
+            let (l_ch, r_ch, itd) = binaural_pan_stereo(&after_room, fs, az, sound_c);
+            let (w, rec) = encode_wav_pcm16_stereo_with_mode(&l_ch, &r_ch, fs, req.audio_mode);
             (w, rec, 2_u16, itd)
         } else {
             // Re-encode mono with identical BS.1770-5 limiter ceiling
-            let (w_st, rec) = encode_wav_pcm16_stereo(&after_room, &after_room, req.sample_rate_hz);
+            let (w_st, rec) =
+                encode_wav_pcm16_stereo_with_mode(&after_room, &after_room, fs, req.audio_mode);
             // Downmix identical L/R PCM16 back to mono RIFF/WAVE
             let n_frames = (w_st.len().saturating_sub(44)) / 4;
             let data_bytes = (n_frames as u32).saturating_mul(2);
             let mut mono_wav = Vec::with_capacity(44 + data_bytes as usize);
             mono_wav.extend_from_slice(b"RIFF");
-            mono_wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+            mono_wav.extend_from_slice(&(36_u32.saturating_add(data_bytes)).to_le_bytes());
             mono_wav.extend_from_slice(b"WAVE");
             mono_wav.extend_from_slice(b"fmt ");
             mono_wav.extend_from_slice(&16_u32.to_le_bytes());
             mono_wav.extend_from_slice(&1_u16.to_le_bytes());
             mono_wav.extend_from_slice(&1_u16.to_le_bytes());
-            mono_wav.extend_from_slice(&req.sample_rate_hz.to_le_bytes());
-            mono_wav.extend_from_slice(&(req.sample_rate_hz * 2).to_le_bytes());
+            mono_wav.extend_from_slice(&fs.to_le_bytes());
+            mono_wav.extend_from_slice(&(fs.saturating_mul(2)).to_le_bytes());
             mono_wav.extend_from_slice(&2_u16.to_le_bytes());
             mono_wav.extend_from_slice(&16_u16.to_le_bytes());
             mono_wav.extend_from_slice(b"data");
@@ -226,6 +254,10 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
             listening_receipt: receipt_out.clone(),
         };
         (wav_out, receipt_out, Some(rr))
+    } else if req.vacuum && req.stereo {
+        let silent = vec![0.0_f64; audio.samples.len().max(1)];
+        let (w_st, rec) = encode_wav_pcm16_stereo_with_mode(&silent, &silent, fs, req.audio_mode);
+        (w_st, rec, None)
     } else {
         (audio.wav_bytes, audio.listening, None)
     };

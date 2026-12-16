@@ -658,7 +658,13 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
                 }
                 if all_passed { 0 } else { 1 }
             }
-            Err(e) => diagnostic(err, &format!("bench worksheet: {e}\n")),
+            Err(e) => diagnostic(
+                err,
+                &format!(
+                    "bench worksheet: {}\n",
+                    fart_services::profiles::sanitize_token(&e)
+                ),
+            ),
         };
     }
     let (positional, wav, force) = match parse_bench_wav_flags(args) {

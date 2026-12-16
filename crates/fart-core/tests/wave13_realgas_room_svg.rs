@@ -168,3 +168,52 @@ fn pure_rust_vector_svgs_render_valid_escaped_figures() {
     let tr_svg = render_transfer_svg(&tr, "feedface");
     assert!(tr_svg.contains("Earth -&gt; Mars"));
 }
+
+#[test]
+fn round7_realgas_room_and_svg_regressions() {
+    // 1. Cold-gas Peng-Robinson expansion below 150 K stays continuous and closes entropy + sonic throat
+    let he = find_real_gas_species("helium-he").unwrap();
+    let cold_noz = solve_coupled_realgas_nozzle(&he, 250.0, 1_500_000.0, 40_000.0)
+        .expect("cold-gas PR expansion below 150 K should succeed");
+    assert!(cold_noz.exit.temperature_k < 150.0);
+    assert!(
+        cold_noz.isentropic_residual_j_kg_k < 1e-2,
+        "ds={}",
+        cold_noz.isentropic_residual_j_kg_k
+    );
+    assert!(cold_noz.choked_mass_flux_kg_m2_s.is_some());
+
+    // 2. Room acoustics caps oversized inputs safely (no OOB panic) and guards sample_rate_hz == 0
+    let bath = find_room_preset("tiled-bathroom").unwrap();
+    let big_dry = vec![0.05_f64; 580_000];
+    let (capped, _) = apply_room_acoustics(&big_dry, 48_000, &bath);
+    assert_eq!(capped.len(), 576_000);
+    let (sr0, n0) = apply_room_acoustics(&[0.1, 0.2], 0, &bath);
+    assert_eq!(n0, 0);
+    assert_eq!(sr0.len(), 2);
+
+    // 3. Stereo WAV encoder sanitizes NaN/Inf and preserves DiagnosticSonification mode
+    let (wav, rec) = fart_core::room_acoustics::encode_wav_pcm16_stereo_with_mode(
+        &[0.1, f64::NAN, f64::INFINITY, -0.1],
+        &[0.1, -0.2, f64::NEG_INFINITY, 0.1],
+        48_000,
+        fart_core::acoustics::AudioRenderMode::DiagnosticSonification,
+    );
+    assert_eq!(&wav[0..4], b"RIFF");
+    assert_eq!(
+        rec.audio_mode,
+        fart_core::acoustics::AudioRenderMode::DiagnosticSonification
+    );
+    assert!(rec.true_peak_dbfs.is_finite());
+
+    // 4. SVG escapes BiDi overrides, filters NaN trace points, and handles cividis_hex(NaN)
+    assert!(cividis_hex(f64::NAN).starts_with('#'));
+    let svg = render_bench_svg(
+        "Title \u{202E}rtl\u{202C}",
+        &[(f64::NAN, 100.0, 1.0)],
+        0.1,
+        "deadbeef",
+    );
+    assert!(!svg.contains('\u{202E}'));
+    assert!(!svg.contains("points=\"\""));
+}

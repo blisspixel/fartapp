@@ -168,3 +168,245 @@ fn quick_room_doppler_binaural_stereo_and_lab_report_cli() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn round7_quick_and_report_regressions() {
+    // 1. Bench report prints real non-zero recoil impulse (not 0.0000e0)
+    let (cr, or, er) = run_fart(&["report", "bench", "100,1.0,0.8,930", "--format", "md"]);
+    assert_eq!(cr, 0, "stderr={er}");
+    assert!(
+        !or.contains("| Recoil impulse | 0.0000e0 N"),
+        "recoil impulse must be non-zero:\n{or}"
+    );
+
+    // 2. Malformed transfer target without '-' or ':' fails closed
+    let (cb, _, eb) = run_fart(&["report", "transfer", "earthmars", "--format", "md"]);
+    assert_ne!(cb, 0);
+    assert!(eb.contains("<from>-<to>"), "stderr={eb}");
+
+    // 3. Invalid --room fails closed even when --vacuum is set
+    let (cv, _, ev) = run_fart(&[
+        "quick",
+        "--vacuum",
+        "--room",
+        "bogus-room",
+        "--format",
+        "json",
+    ]);
+    assert_ne!(cv, 0);
+    assert!(ev.contains("unknown room preset"), "stderr={ev}");
+
+    // 4. --vacuum --stereo writes a 2-channel silent WAV
+    let dir = std::env::temp_dir().join(format!("fart-r7-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let vac_wav = dir.join("vac-stereo.wav");
+    let (cvs, ovs, evs) = run_fart(&[
+        "quick",
+        "--vacuum",
+        "--stereo",
+        "--wav",
+        vac_wav.to_str().unwrap(),
+        "--force",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(cvs, 0, "stderr={evs}");
+    let vdoc: Value = serde_json::from_str(&ovs).unwrap();
+    assert_eq!(vdoc["oscillator"]["vacuum_silence"], true);
+    let wbytes = std::fs::read(&vac_wav).unwrap();
+    assert_eq!(u16::from_le_bytes([wbytes[22], wbytes[23]]), 2);
+
+    // 5. --mode diagnostic --stereo preserves diagnostic-sonification in listening receipt
+    let (cd, od, ed) = run_fart(&[
+        "quick",
+        "--mode",
+        "diagnostic",
+        "--stereo",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(cd, 0, "stderr={ed}");
+    let ddoc: Value = serde_json::from_str(&od).unwrap();
+    assert_eq!(ddoc["listening"]["audio_mode"], "diagnostic_sonification");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn wave12_and_wave13_cli_flag_validation_and_help_matrix() {
+    // Valid help / short routes
+    for args in [
+        &["propulsion", "launch", "--help"][..],
+        &["propulsion", "transfer", "--help"],
+        &["propulsion", "sweep", "--help"],
+        &["propulsion", "realgas", "--help"],
+        &["propulsion", "list", "--help"],
+        &["universe", "gases", "--help"],
+        &["report", "nozzle", "--help"],
+        &["propulsion", "transfer"],
+        &["propulsion", "sweep"],
+        &["propulsion", "launch"],
+    ] {
+        let (c, _, e) = run_fart(args);
+        assert_eq!(c, 0, "expected 0 for {args:?}, stderr={e}");
+    }
+
+    // Invalid / duplicate / missing-arg / unknown-flag routes fail closed cleanly
+    for args in [
+        &["propulsion", "bogus"][..],
+        &["propulsion", "list", "extra"],
+        &["universe", "gases", "extra"],
+        &["propulsion", "launch", "v1", "v2"],
+        &["propulsion", "launch", "--unknown", "1"],
+        &[
+            "propulsion",
+            "launch",
+            "--pitch-kick-deg",
+            "5",
+            "--pitch-kick-deg",
+            "6",
+        ],
+        &[
+            "propulsion",
+            "launch",
+            "--target-alt-m",
+            "200000",
+            "--target-alt-m",
+            "250000",
+        ],
+        &["propulsion", "launch", "--pitch-kick-deg", "notnum"],
+        &["propulsion", "launch", "no-such-vehicle"],
+        &["propulsion", "transfer", "earth"],
+        &["propulsion", "transfer", "earth", "mars", "extra"],
+        &["propulsion", "transfer", "--unknown", "1"],
+        &[
+            "propulsion",
+            "transfer",
+            "--tof-days",
+            "200",
+            "--tof-days",
+            "210",
+        ],
+        &[
+            "propulsion",
+            "transfer",
+            "--transfer-angle-deg",
+            "120",
+            "--transfer-angle-deg",
+            "130",
+        ],
+        &["propulsion", "transfer", "--tof-days", "nan"],
+        &["propulsion", "transfer", "earth", "earth"],
+        &["propulsion", "sweep", "s1", "s2"],
+        &["propulsion", "sweep", "--unknown", "1"],
+        &["propulsion", "sweep", "--steps", "5", "--steps", "7"],
+        &["propulsion", "sweep", "--steps", "abc"],
+        &["propulsion", "sweep", "--steps", "99"],
+        &["propulsion", "realgas"],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "extra",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--coupled=yes",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--eos",
+            "peng-robinson",
+            "--eos",
+            "redlich-kwong",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--temp-k",
+            "300",
+            "--temp-k",
+            "350",
+            "--pressure-pa",
+            "101325",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+            "--pressure-pa",
+            "200000",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+            "--exit-pa",
+            "50000",
+            "--exit-pa",
+            "60000",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+            "--bogus",
+            "1",
+        ],
+        &[
+            "propulsion",
+            "realgas",
+            "air",
+            "--temp-k",
+            "300",
+            "--pressure-pa",
+            "101325",
+            "--eos",
+            "bogus",
+        ],
+        &["report", "nozzle", "t1", "t2"],
+        &["report", "nozzle", "--format", "md", "--format", "svg"],
+        &["report", "nozzle", "--output", "a.md", "--output", "b.md"],
+        &["report", "nozzle", "--output", ""],
+        &["report", "nozzle", "--force=1"],
+        &["report", "nozzle", "--unknown", "1"],
+        &["report", "bogus"],
+        &["report", "nozzle", "--format", "pdf"],
+        &["quick", "--room", ""],
+        &["quick", "--flyby", "nan"],
+        &["quick", "--azimuth-deg", "999"],
+        &["quick", "--bogus-flag"],
+    ] {
+        let (c, _, _) = run_fart(args);
+        assert_ne!(c, 0, "expected non-zero for {args:?}");
+    }
+}
