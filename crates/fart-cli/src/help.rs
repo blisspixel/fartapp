@@ -28,6 +28,7 @@ Play, worlds, sound & artifacts:
   bench        Solve a custom puff with traces, spectrum and recoil.
   calc         Exact rational units, GUM propagation, roots, intervals & fit.
   universe     Multiverse fundamental constants (c, k_B, h, G, N_A) & soundboard.
+  propulsion   De Laval nozzles, normal shocks, real-gas Z & Hohmann transfers.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -543,6 +544,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("data")] | [Some("data"), _] => Some(DATA),
         [Some("calc")] | [Some("calc"), _] => Some(CALC),
         [Some("universe")] | [Some("universe"), _] => Some(UNIVERSE),
+        [Some("propulsion")] | [Some("propulsion"), _] => Some(PROPULSION),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
         [Some("scenario")] | [Some("scenario"), _] => Some(SCENARIO),
@@ -748,9 +750,26 @@ Usage:
                               [--volume-ml ML] [--area-mm2 MM2] [--cd CD] [--overpressure-pa PA]
   fart universe compare <universe-a> <universe-b>
   fart universe soundboard
+  fart universe voices
 
 Defaults to earth-standard (exact CODATA 2018/2022 SI). Computes Planck scales,
 Knudsen rarefaction regime, thermal de Broglie quantum degeneracy, Chapman-Enskog
 viscosity, Reynolds/Froude/Strouhal/Mach numbers, relativistic beta = v/c & c/sqrt(3)
 causality bounds, and adaptive continuum blowdown when valid.
+";
+
+pub(super) const PROPULSION: &str = "\
+Aerospace De Laval nozzle, Rankine-Hugoniot normal shock, Redlich-Kwong real-gas Z, and orbital transfers
+
+Usage:
+  fart propulsion list
+  fart propulsion nozzle [scenario] [--gas ID] [--chamber-pa PA] [--chamber-k K]
+                                    [--ambient-pa PA] [--throat-m2 M2] [--area-ratio R]
+                                    [--molar-mass KG_MOL] [--gamma G]
+  fart propulsion mission [body] --dry-kg M --prop-kg M --isp S [--thrust-n N]
+                                 [--start-alt-m M] [--target-alt-m M]
+  fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA
+
+Defaults to earth-bench-de-laval (nozzle) and earth (mission). Returns canonical JSON
+with continuity residuals, entropy jump Delta s / R >= 0, and simulation-only scope notices.
 ";

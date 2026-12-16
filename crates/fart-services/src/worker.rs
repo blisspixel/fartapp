@@ -233,7 +233,7 @@ impl WorkerSession {
                             "protocol": WORKER_REQUEST_SCHEMA,
                             "max_line_bytes": MAX_WORKER_LINE_BYTES,
                             "max_requests": MAX_WORKER_REQUESTS,
-                            "operations": ["ping", "eval_bench", "eval_world", "eval_universe", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
+                            "operations": ["ping", "eval_bench", "eval_world", "eval_universe", "eval_nozzle", "eval_mission", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
                         }
                     })
                     .to_string(),
@@ -285,8 +285,8 @@ impl WorkerSession {
                     .to_string(),
                 ))
             }
-            "eval_bench" | "eval_world" | "eval_universe" | "calc_mach_area"
-            | "enclosure_frame" => {
+            "eval_bench" | "eval_world" | "eval_universe" | "eval_nozzle" | "eval_mission"
+            | "calc_mach_area" | "enclosure_frame" => {
                 if self.cancelled_ids.remove(&seq) {
                     return Ok(Some(
                         json!({
@@ -303,6 +303,8 @@ impl WorkerSession {
                     "eval_bench" => self.handle_eval_bench(seq, obj, started),
                     "eval_world" => self.handle_eval_world(seq, obj, started),
                     "eval_universe" => self.handle_eval_universe(seq, obj, started),
+                    "eval_nozzle" => self.handle_eval_nozzle(seq, obj, started),
+                    "eval_mission" => self.handle_eval_mission(seq, obj, started),
                     "calc_mach_area" => self.handle_calc_mach_area(seq, obj, started),
                     _ => self.handle_enclosure_frame(seq, obj, started, render_enclosure),
                 };
@@ -706,6 +708,196 @@ impl WorkerSession {
                     "schema": WORKER_RESPONSE_SCHEMA,
                     "seq": seq,
                     "op": "eval_universe",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": parsed
+                })
+                .to_string(),
+                Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
+            },
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
+        }
+    }
+
+    fn handle_eval_nozzle(
+        &self,
+        seq: u64,
+        obj: &serde_json::Map<String, Value>,
+        started: Instant,
+    ) -> String {
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "scenario",
+                "gas",
+                "chamber_pressure_pa",
+                "chamber_temperature_k",
+                "ambient_pressure_pa",
+                "throat_area_m2",
+                "area_ratio",
+                "molar_mass_kg_mol",
+                "gamma",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_nozzle", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
+        let sid = match obj.get("scenario") {
+            None => "earth-bench-de-laval",
+            Some(v) => match v.as_str() {
+                Some(s) if s.len() <= 64 && !s.chars().any(has_unsafe_text_char) => s,
+                _ => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'scenario' must be a safe string",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
+        let gas_id = match obj.get("gas") {
+            None => None,
+            Some(v) => match v.as_str() {
+                Some(s) if s.len() <= 64 && !s.chars().any(has_unsafe_text_char) => {
+                    Some(s.to_owned())
+                }
+                _ => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'gas' must be a safe string",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
+        let opt_f64 = |key: &str| -> Result<Option<f64>, String> {
+            match obj.get(key) {
+                None => Ok(None),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|x| x.is_finite())
+                    .map(Some)
+                    .ok_or_else(|| format!("'{key}' must be a finite number")),
+            }
+        };
+        let res = (|| -> Result<String, String> {
+            let ov = crate::propulsion::NozzleOverrides {
+                gas_id,
+                chamber_pressure_pa: opt_f64("chamber_pressure_pa")?,
+                chamber_temperature_k: opt_f64("chamber_temperature_k")?,
+                ambient_pressure_pa: opt_f64("ambient_pressure_pa")?,
+                throat_area_m2: opt_f64("throat_area_m2")?,
+                area_ratio: opt_f64("area_ratio")?,
+                molar_mass_kg_mol: opt_f64("molar_mass_kg_mol")?,
+                gamma: opt_f64("gamma")?,
+            };
+            crate::propulsion::propulsion_nozzle_json(sid, &ov)
+        })();
+        match res {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "eval_nozzle",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": parsed
+                })
+                .to_string(),
+                Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
+            },
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
+        }
+    }
+
+    fn handle_eval_mission(
+        &self,
+        seq: u64,
+        obj: &serde_json::Map<String, Value>,
+        started: Instant,
+    ) -> String {
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "body",
+                "dry_mass_kg",
+                "propellant_mass_kg",
+                "specific_impulse_s",
+                "thrust_n",
+                "start_altitude_m",
+                "target_altitude_m",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_mission", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
+        let body_id = match obj.get("body") {
+            None => "earth",
+            Some(v) => match v.as_str() {
+                Some(s) if s.len() <= 64 && !s.chars().any(has_unsafe_text_char) => s,
+                _ => {
+                    return error_response(
+                        seq,
+                        "invalid_input",
+                        "'body' must be a safe string",
+                        Vec::new(),
+                    );
+                }
+            },
+        };
+        let req_f64 = |key: &str| -> Result<f64, String> {
+            obj.get(key)
+                .and_then(Value::as_f64)
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| format!("'{key}' must be a finite number"))
+        };
+        let opt_f64 = |key: &str| -> Result<Option<f64>, String> {
+            match obj.get(key) {
+                None => Ok(None),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|x| x.is_finite())
+                    .map(Some)
+                    .ok_or_else(|| format!("'{key}' must be a finite number")),
+            }
+        };
+        let res = (|| -> Result<String, String> {
+            let body = fart_core::propulsion::find_orbital_body(body_id)
+                .ok_or_else(|| format!("unknown orbital body '{}'", sanitize_token(body_id)))?;
+            let spec = fart_core::propulsion::OrbitalMissionSpec {
+                body_id: body.id.clone(),
+                dry_mass_kg: req_f64("dry_mass_kg")?,
+                propellant_mass_kg: req_f64("propellant_mass_kg")?,
+                specific_impulse_s: req_f64("specific_impulse_s")?,
+                thrust_n: opt_f64("thrust_n")?,
+                start_altitude_m: opt_f64("start_altitude_m")?.unwrap_or(body.default_low_alt_m),
+                target_altitude_m: opt_f64("target_altitude_m")?
+                    .unwrap_or(body.default_target_alt_m),
+            };
+            crate::propulsion::propulsion_mission_json(&spec)
+        })();
+        match res {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "eval_mission",
                     "status": "ok",
                     "elapsed_us": started.elapsed().as_micros() as u64,
                     "result": parsed

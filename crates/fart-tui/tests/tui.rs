@@ -152,4 +152,21 @@ fn comparison_bench_retains_results_and_bounds_input() {
     session(&mut &b"q\n"[..], &mut bytes, false, true, true).unwrap();
     assert!(bytes.contains(&27));
     assert!(session(&mut &[b'x'; 65][..], &mut bytes, false, false, false).is_err());
+
+    // Wave 10 live Multiverse (`u`) and De Laval Nozzle (`n`) TUI overlays cycle cleanly and hide on wrap.
+    let mut wave10_out = Vec::new();
+    session(
+        &mut &b"u\nu\nu\nu\nu\nu\nu\nu\nu\nn\nn\nn\nn\nn\nn\nn\nn\nn\nq\n"[..],
+        &mut wave10_out,
+        false,
+        true,
+        false,
+    )
+    .unwrap();
+    let w10 = String::from_utf8(wave10_out).unwrap();
+    assert!(w10.contains("earth-standard") && w10.contains("cern-lhc-beamline"));
+    assert!(w10.contains("shock-inside-bell") && w10.contains("vacuum-methalox-upper"));
+    assert!(
+        w10.contains("Hid multiverse overlay.") && w10.contains("Hid De Laval nozzle overlay.")
+    );
 }

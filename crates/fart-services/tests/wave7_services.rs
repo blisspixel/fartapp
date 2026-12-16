@@ -189,7 +189,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 11);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 12);
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")
@@ -213,6 +213,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
             "universe_eval",
             r#"{"universe":"gamow-low-c","volume_ml":100,"area_mm2":1.0}"#,
         ),
+        ("propulsion_nozzle", r#"{"scenario":"shock-inside-bell"}"#),
         (
             "world_profile_eval",
             r#"{"world":"mars-jezero","volume_ml":100,"area_mm2":1.0,"cd":0.8,"overpressure_pa":930}"#,

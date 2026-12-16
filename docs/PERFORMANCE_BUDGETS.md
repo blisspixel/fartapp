@@ -40,3 +40,25 @@ users, and slow CPU-only machines compete on identical terms:
 - **Accessibility parity:** `--screen-reader`, `--ascii`, and `--no-joke` carry
   zero score or evaluation penalties, verified in
   `crates/fart-services/tests/wave13_assurance.rs`.
+
+## 4. Measured release worker baseline (`scripts/benchmark_worker.py`)
+
+Measured on Windows 11 (`10.0.26300-SP0`, `AMD64`, 32 logical CPUs) against the
+release `fart.exe` binary (`40` iterations of off-grid continuous `eval_bench`,
+plus multiverse, De Laval normal-shock nozzle, and Hohmann orbital checks):
+
+| Workload / Metric | Measured Baseline | Budget / Contract |
+| --- | --- | --- |
+| Worker cold start (warm OS cache, spawn + `ping`) | `9.36 ms` | `< 25 ms` |
+| Off-grid `eval_bench` (median / p95 / max) | `21.87 ms` / `23.17 ms` / `23.82 ms` | `< 150 ms` |
+| Invalid out-of-domain input rejection | `0.13 ms` | Zero silent clamping |
+| Multiverse `eval_universe` (`earth-standard`) | `1.64 ms` | `< 25 ms` |
+| De Laval `eval_nozzle` (`shock-inside-bell`, 33 stations + RK `Z`) | `0.78 ms` | `< 25 ms` |
+| Tsiolkovsky + Hohmann `eval_mission` (`earth` LEO->GEO) | `0.18 ms` | `< 25 ms` |
+| Peak process working set (RSS) | `5.77–6.43 MiB` | `< 32 MiB` |
+| Cancellation, invalid-recovery & no-occurrence conformance | Verified (`true`) | Mandatory |
+
+Reproduce on any machine with `python scripts/benchmark_worker.py <path-to-fart> 40`.
+Direct in-process GDExtension parity (`NativeEnclosureBridge::eval_offgrid_bench_json`,
+`eval_universe_json`, `eval_nozzle_json`) shares the identical `fart-services`
+solvers without process-pipe serialization overhead.

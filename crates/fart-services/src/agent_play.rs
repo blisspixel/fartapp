@@ -740,7 +740,8 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "world_profile_eval", "inputSchema":{"type":"object","additionalProperties":false,"required":["world"],"properties":{"world":{"type":"string"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate a bounded chamber discharge on a curated world profile (Earth, Everest, Mars, Titan, Venus, Moon, ISS)"},
                 {"name": "calc_convert", "inputSchema":{"type":"object","additionalProperties":false,"required":["value","from","to"],"properties":{"value":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"sigma":{"type":"number"},"ambient_pa":{"type":"number"},"ambient_sigma_pa":{"type":"number"}}}, "description": "Exact rational SI/aerospace unit conversion with gauge/absolute and temperature-interval frame guards"},
                 {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"},
-                {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"molecular_diameter_m":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"}
+                {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"molecular_diameter_m":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"},
+                {"name": "propulsion_nozzle", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"scenario":{"type":"string"},"gas":{"type":"string"},"chamber_pressure_pa":{"type":"number"},"chamber_temperature_k":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"throat_area_m2":{"type":"number"},"area_ratio":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve a quasi-1D De Laval converging-diverging nozzle across all 6 regimes (normal shocks, Prandtl-Meyer fans, Isp, c*, CF, and Redlich-Kwong real-gas Z)"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1153,6 +1154,75 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                                 opt_num("overpressure_pa")?.unwrap_or(930.0),
                             ];
                             crate::multiverse::universe_eval_json(uid, &ov, bench)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "propulsion_nozzle" => {
+                    let allowed = [
+                        "scenario",
+                        "gas",
+                        "chamber_pressure_pa",
+                        "chamber_temperature_k",
+                        "ambient_pressure_pa",
+                        "throat_area_m2",
+                        "area_ratio",
+                        "molar_mass_kg_mol",
+                        "gamma",
+                    ];
+                    if args.keys().any(|k| !allowed.contains(&k.as_str())) {
+                        Err((-32602, "unknown argument for propulsion_nozzle".to_owned()))
+                    } else {
+                        let sid = match args.get("scenario") {
+                            None => "earth-bench-de-laval",
+                            Some(Value::String(s))
+                                if s.len() <= 64
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                s.as_str()
+                            }
+                            _ => {
+                                return json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "error": {"code": -32602, "message": "scenario must be a safe string <= 64 bytes"}
+                                })
+                                .to_string();
+                            }
+                        };
+                        let gas_opt = match args.get("gas") {
+                            None => Ok(None),
+                            Some(Value::String(s))
+                                if s.len() <= 64
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                Ok(Some(s.clone()))
+                            }
+                            _ => Err((-32602, "gas must be a safe string <= 64 bytes".to_owned())),
+                        };
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("{key} must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let ov = crate::propulsion::NozzleOverrides {
+                                gas_id: gas_opt?,
+                                chamber_pressure_pa: opt_num("chamber_pressure_pa")?,
+                                chamber_temperature_k: opt_num("chamber_temperature_k")?,
+                                ambient_pressure_pa: opt_num("ambient_pressure_pa")?,
+                                throat_area_m2: opt_num("throat_area_m2")?,
+                                area_ratio: opt_num("area_ratio")?,
+                                molar_mass_kg_mol: opt_num("molar_mass_kg_mol")?,
+                                gamma: opt_num("gamma")?,
+                            };
+                            crate::propulsion::propulsion_nozzle_json(sid, &ov)
                                 .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
                         })();
                         res.map(|text| json!({"content": [{"type": "text", "text": text}]}))

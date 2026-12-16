@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "reviewedAt": "2026-12-14",
+  "reviewedAt": "2026-12-15",
   "assets": [
     {
       "path": "docs/media/readme/lab.png",
@@ -8,16 +8,16 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 174795,
+      "bytes": 174709,
       "maxBytes": 350000,
-      "sha256": "44fd295df74987d864f20b6fc1aab849e07852ca85bd465f4473b8cf8211aefd",
+      "sha256": "f92846ead86d88999c4945ff84ace97223896f5e45a33ba66543dd28c191bee2",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Lab)",
-      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-14",
+      "rightsReviewedAt": "2026-12-15",
       "reviewerRole": "automated-capture-review",
       "replacementHistory": [
         {
@@ -31,12 +31,16 @@
         {
           "path": "docs/media/readme/lab.png",
           "sha256": "3babcd4593085161a2166b6933d4f1a6ea0bef720c9ff2b8630bf9c9787602cb"
+        },
+        {
+          "path": "docs/media/readme/lab.png",
+          "sha256": "44fd295df74987d864f20b6fc1aab849e07852ca85bd465f4473b8cf8211aefd"
         }
       ],
       "referencedBy": [
         "README.md"
       ],
-      "alt": "Pressure, mass flow, signed samples and spectrum"
+      "alt": "Pressure, mass flow, Cividis spectrogram, depth switcher and top-right Settings gear"
     },
     {
       "path": "docs/media/readme/flight.png",
@@ -44,16 +48,16 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 160708,
+      "bytes": 166381,
       "maxBytes": 350000,
-      "sha256": "a520fca87bf45333790e1433203b963d113b18e09079f50a9cf75942f4762e82",
+      "sha256": "1b7ec688064ed26569e69d07909f2a2915c178bbdfa22c1a455cfe9549c92e84",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Flight)",
-      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-14",
+      "rightsReviewedAt": "2026-12-15",
       "reviewerRole": "automated-capture-review",
       "replacementHistory": [
         {
@@ -67,12 +71,16 @@
         {
           "path": "docs/media/readme/flight.png",
           "sha256": "23c531b7b1fb02e4f8ea4bdf2cd4444dfbe4964b2aee443d24802f3985defcb6"
+        },
+        {
+          "path": "docs/media/readme/flight.png",
+          "sha256": "a520fca87bf45333790e1433203b963d113b18e09079f50a9cf75942f4762e82"
         }
       ],
       "referencedBy": [
         "docs/LAB.md"
       ],
-      "alt": "A seed courier around Silt"
+      "alt": "Seed courier around Silt with Pe/Ap markers, eccentricity and velocity vector"
     },
     {
       "path": "docs/media/readme/map.png",
@@ -80,16 +88,16 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 210380,
+      "bytes": 221341,
       "maxBytes": 350000,
-      "sha256": "2a4af3bcd3935ef4b93628b9fddb61bad64003a5176fe9e6d20949b68a126bd9",
+      "sha256": "328dd1eca605ad8bc2d91ffdd17fe1e8cec9b161088a667f2327b78ebbe3719e",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Map)",
-      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-14",
+      "rightsReviewedAt": "2026-12-15",
       "reviewerRole": "automated-capture-review",
       "replacementHistory": [
         {
@@ -99,12 +107,16 @@
         {
           "path": "docs/media/readme/map.png",
           "sha256": "02c2d97fdd9c08dbdbf69a1342472d054548d180bf57dd45090c7e3a90c3c4cc"
+        },
+        {
+          "path": "docs/media/readme/map.png",
+          "sha256": "2a4af3bcd3935ef4b93628b9fddb61bad64003a5176fe9e6d20949b68a126bd9"
         }
       ],
       "referencedBy": [
         "docs/LAB.md"
       ],
-      "alt": "Clock contours across volume and opening"
+      "alt": "Clock contours across volume and opening with Cividis colormap"
     },
     {
       "path": "docs/media/readme/designer.png",
@@ -112,23 +124,28 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 173872,
+      "bytes": 189012,
       "maxBytes": 350000,
-      "sha256": "ccfa9df4fd819ddf3c1a2302340345f5a35beb50accff732825b2e17ed94b4bf",
+      "sha256": "7faca75158b3ef2c3b6bfbb403933783d4f46739d10bb20e31186555d024ec47",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Designer)",
-      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-14",
+      "rightsReviewedAt": "2026-12-15",
       "reviewerRole": "automated-capture-review",
-      "replacementHistory": [],
+      "replacementHistory": [
+        {
+          "path": "docs/media/readme/designer.png",
+          "sha256": "ccfa9df4fd819ddf3c1a2302340345f5a35beb50accff732825b2e17ed94b4bf"
+        }
+      ],
       "referencedBy": [
         "README.md",
         "docs/DESIGNER.md"
       ],
-      "alt": "Dual flap displacement and elevation controls"
+      "alt": "Butt designer showing the animated Human cartoon buddy driven live by Rust RK4 flap motion"
     },
     {
       "path": "docs/media/readme/anatomy.png",
@@ -136,22 +153,50 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 195615,
+      "bytes": 196847,
       "maxBytes": 350000,
-      "sha256": "efcac4e1d49a50aa492f7077a1834ca25c451c438dc5b7232474508b12f05052",
+      "sha256": "7883b56235da360d5c10d7d85a98f66abd9087118ae07aeae22af8d27ca91dcd",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Anatomy)",
-      "sourceRevision": "69681e44b23edf0f47b1651444f59ebc281f6fce",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
-      "rightsReviewedAt": "2026-12-14",
+      "rightsReviewedAt": "2026-12-15",
       "reviewerRole": "automated-capture-review",
-      "replacementHistory": [],
+      "replacementHistory": [
+        {
+          "path": "docs/media/readme/anatomy.png",
+          "sha256": "efcac4e1d49a50aa492f7077a1834ca25c451c438dc5b7232474508b12f05052"
+        }
+      ],
       "referencedBy": [
         "docs/research/ANATOMY.md"
       ],
-      "alt": "Anatomical schematic and volume evidence"
+      "alt": "Anatomical schematic and volume evidence with top-right Settings gear"
+    },
+    {
+      "path": "docs/media/readme/nozzle.png",
+      "kind": "current-desktop-capture",
+      "status": "current",
+      "width": 1280,
+      "height": 800,
+      "bytes": 203402,
+      "maxBytes": 350000,
+      "sha256": "135109808d22eb784ff87bdeeb4cfa998fce667a4fe7ae0e01117f81b78a4915",
+      "origin": "captured-from-project",
+      "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Nozzle)",
+      "sourceRevision": "c56f8b68d0444ed6e423f8e2b245af50eca9a571",
+      "license": "Apache-2.0",
+      "rightsStatus": "approved-for-public-repository",
+      "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
+      "rightsReviewedAt": "2026-12-15",
+      "reviewerRole": "automated-capture-review",
+      "replacementHistory": [],
+      "referencedBy": [
+        "README.md"
+      ],
+      "alt": "De Laval aerospace nozzle cutaway with standing normal shock, centerline Mach and pressure plot, Redlich-Kwong Z and Hohmann benchmarks"
     },
     {
       "path": "docs/media/readme/cli-v0.6-current.png",

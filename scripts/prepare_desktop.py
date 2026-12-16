@@ -172,8 +172,42 @@ def enclosure_bundle(binary):
     if soundboard.get("count") != 6 or len(soundboard.get("presets", [])) != 6:
         raise ValueError("expected 6 real-physics soundboard presets")
     for p in soundboard["presets"]:
-        if not p.get("pcm_base64"):
-            raise ValueError(f"soundboard preset {p.get('id')} missing pcm_base64")
+        if not p.get("pcm_base64") or len(p.get("waveform_peaks", [])) != 64:
+            raise ValueError(f"soundboard preset {p.get('id')} missing pcm_base64 or 64 waveform_peaks")
+
+    voices = json.loads(subprocess.check_output([binary, "universe", "voices"], timeout=120))
+    if voices.get("count") != 5 or len(voices.get("voices", [])) != 5:
+        raise ValueError("expected 5 real-physics planetary acoustic voices")
+    moon_voice = next((v for v in voices["voices"] if v.get("id") == "moon-vacuum"), None)
+    if not moon_voice or not moon_voice.get("vacuum_silence") or moon_voice.get("radiated_rms_pa") != 0.0:
+        raise ValueError("moon-vacuum voice must enforce exact zero-radiation silence")
+
+    # 8 De Laval converging-diverging aerospace/cryogenic nozzles + 3 orbital Hohmann benchmarks
+    nozzle_specs = [
+        ("earth-bench-de-laval", "Earth Micro"),
+        ("shock-inside-bell", "Normal Shock!"),
+        ("sea-level-methalox-booster", "SL Methalox"),
+        ("vacuum-methalox-upper", "Vac Methalox"),
+        ("iss-cold-gas-rcs", "ISS Cold N2"),
+        ("mars-isru-co2-jet", "Mars CO2"),
+        ("nuclear-thermal-h2", "Nuclear H2"),
+        ("cern-cryo-he-venturi", "CERN Cryo He"),
+    ]
+    nozzles = []
+    for nid, short_label in nozzle_specs:
+        nev = json.loads(subprocess.check_output([binary, "propulsion", "nozzle", nid], timeout=60))
+        nev["short_label"] = short_label
+        nozzles.append(nev)
+    if nozzles[1].get("regime", {}).get("id") != "shock-inside-nozzle":
+        raise ValueError("shock-inside-bell must solve in shock-inside-nozzle regime")
+    if nozzles[3].get("performance", {}).get("specific_impulse_s", 0) < 350.0:
+        raise ValueError("vacuum-methalox-upper must achieve vacuum Isp > 350 s")
+
+    missions_orb = [
+        json.loads(subprocess.check_output([binary, "propulsion", "mission", "silt-moonlet", "--dry-kg", "0.004", "--prop-kg", "0.0001", "--isp", "60"], timeout=60)),
+        json.loads(subprocess.check_output([binary, "propulsion", "mission", "mars", "--dry-kg", "12000", "--prop-kg", "28000", "--isp", "365", "--thrust-n", "600000"], timeout=60)),
+        json.loads(subprocess.check_output([binary, "propulsion", "mission", "earth", "--dry-kg", "10000", "--prop-kg", "30000", "--isp", "380", "--thrust-n", "1000000"], timeout=60)),
+    ]
 
     return {
         "modes": modes,
@@ -181,6 +215,9 @@ def enclosure_bundle(binary):
         "mach_area": mach_area,
         "universes": universes,
         "soundboard": soundboard,
+        "voices": voices,
+        "nozzles": nozzles,
+        "orbital_missions": missions_orb,
     }
 
 

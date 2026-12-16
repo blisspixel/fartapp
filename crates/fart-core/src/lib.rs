@@ -23,6 +23,7 @@ pub mod fit;
 pub mod identifiability;
 pub mod multiverse;
 pub mod prng;
+pub mod propulsion;
 pub mod quantities;
 pub mod restriction;
 pub mod roots;

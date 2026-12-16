@@ -4,7 +4,7 @@ extends Control
 const Library = preload("res://scripts/bench.gd")
 const ResponseMap = preload("res://scripts/response_map.gd")
 const TABS = ["Lab", "Flight", "Pier 9", "Inference", "Relay"]
-const THEMES = ["System", "Light", "Dark"]
+const THEMES = ["System", "Light", "Dark", "High Contrast"]
 const DEPTHS = ["Explorer", "Lab", "Research"]
 const TASKS = ["Free play", "Last call", "Photo finish", "Perfect alibi"]
 const DEFAULT = [2, 3, 2, 1]
@@ -23,6 +23,7 @@ var scheme := 0
 var humor := true
 var cmap_index := 0
 var reduced_motion := false
+var large_text := false
 var depth_mode := 1
 var settings_open := false
 var settings_panel := Panel.new()
@@ -99,10 +100,11 @@ func _ready() -> void:
 		return
 	var config := ConfigFile.new()
 	if not check and config.load(PROFILE) == OK:
-		scheme = clampi(int(config.get_value("lab", "theme", 0)), 0, 2)
+		scheme = clampi(int(config.get_value("lab", "theme", 0)), 0, THEMES.size() - 1)
 		humor = bool(config.get_value("lab", "humor", true))
 		cmap_index = clampi(int(config.get_value("lab", "colormap", 0)), 0, ResponseMap.CMAP_NAMES.size() - 1)
 		reduced_motion = bool(config.get_value("lab", "reduced_motion", false))
+		large_text = bool(config.get_value("lab", "large_text", false))
 		depth_mode = clampi(int(config.get_value("lab", "depth", 1)), 0, 2)
 	response.rebuild(cmap_index, data.axes)
 	library.visible = false
@@ -202,7 +204,7 @@ func _setup_settings_panel() -> void:
 	# Added last so the floating Settings drawer renders above all underlying buttons.
 	# Humor & Fun Mode lives exclusively inside this Gear Settings panel (never on the top menu row).
 	settings_panel.position = Vector2(886, 68)
-	settings_panel.size = Vector2(354, 390)
+	settings_panel.size = Vector2(354, 436)
 	settings_panel.visible = false
 	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_title.text = "Lab Settings"
@@ -216,13 +218,14 @@ func _setup_settings_panel() -> void:
 	settings_sub.size = Vector2(314, 20)
 	settings_sub.add_theme_font_size_override("font_size", 12)
 	settings_panel.add_child(settings_sub)
-	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle light, dark, or system theme")
+	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle System, Light, Dark, or WCAG AAA High Contrast theme")
 	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle Humor & Kid Fun Mode (cartoon buddy & silly titles) without altering physics or audio")
 	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
 	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
-	_settings_btn("set_depth", "", Rect2(20, 252, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
-	_settings_btn("set_worlds", "Multiverse & Soundboard  ->", Rect2(20, 298, 314, 38), _open_worlds_from_settings, "Open Multiverse Fundamental Constants (Earth SI default) and Playable Soundboard")
-	_settings_btn("set_close", "Done", Rect2(246, 346, 88, 32), _close_settings, "Close settings drawer")
+	_settings_btn("set_text", "", Rect2(20, 252, 314, 38), _text_scale_toggle, "Toggle large accessible text scale (+12%) without altering physics")
+	_settings_btn("set_depth", "", Rect2(20, 298, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
+	_settings_btn("set_worlds", "Multiverse, Sounds & Nozzle  ->", Rect2(20, 344, 314, 38), _open_worlds_from_settings, "Open Multiverse Fundamental Constants (Earth SI default), Playable Soundboard, and De Laval Nozzle Lab")
+	_settings_btn("set_close", "Done", Rect2(246, 392, 88, 32), _close_settings, "Close settings drawer")
 	add_child(settings_panel)
 
 func _open_worlds_from_settings() -> void:
@@ -280,14 +283,24 @@ func _style(bg: Color, border: Color, radius := 9, border_w := 1) -> StyleBoxFla
 	return s
 
 func _palette() -> void:
-	dark = scheme == 2 or (scheme == 0 and DisplayServer.is_dark_mode())
-	paper = Color("161616" if dark else "f8f8f7")
-	panel = Color("1d1d1d" if dark else "ffffff")
-	faint = Color("363636" if dark else "dededb")
-	soft = Color("303030" if dark else "ebebe9")
-	ink = Color("f3f3f2" if dark else "1a1a19")
-	muted = Color("ababaa" if dark else "61615f")
-	accent = Color("ffb473" if dark else "a33e0e")
+	var hc: bool = scheme == 3
+	dark = hc or scheme == 2 or (scheme == 0 and DisplayServer.is_dark_mode())
+	if hc:
+		paper = Color("000000")
+		panel = Color("0c0c0c")
+		faint = Color("5c5c5c")
+		soft = Color("1f1f1f")
+		ink = Color("ffffff")
+		muted = Color("d4d4d4")
+		accent = Color("ffd54f")
+	else:
+		paper = Color("161616" if dark else "f8f8f7")
+		panel = Color("1d1d1d" if dark else "ffffff")
+		faint = Color("363636" if dark else "dededb")
+		soft = Color("303030" if dark else "ebebe9")
+		ink = Color("f3f3f2" if dark else "1a1a19")
+		muted = Color("ababaa" if dark else "61615f")
+		accent = Color("ffb473" if dark else "a33e0e")
 	gear_icon = _gear_icon(ink)
 	library.apply_palette(paper, panel, faint, ink, muted, soft, accent)
 	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
@@ -325,9 +338,14 @@ func _close_settings() -> void:
 		_sync()
 
 func _theme_next() -> void:
-	scheme = (scheme + 1) % 3
+	scheme = (scheme + 1) % THEMES.size()
 	_palette()
 	_preferences()
+
+func _text_scale_toggle() -> void:
+	large_text = not large_text
+	_preferences()
+	_sync()
 
 func _cmap_next() -> void:
 	cmap_index = (cmap_index + 1) % ResponseMap.CMAP_NAMES.size()
@@ -401,6 +419,7 @@ func _preferences() -> void:
 	config.set_value("lab", "humor", humor)
 	config.set_value("lab", "colormap", cmap_index)
 	config.set_value("lab", "reduced_motion", reduced_motion)
+	config.set_value("lab", "large_text", large_text)
 	config.set_value("lab", "depth", depth_mode)
 	config.save(PROFILE)
 
@@ -445,6 +464,7 @@ func _sync() -> void:
 	settings_controls.set_humor.text = "Humor & Fun Mode:   " + ("On" if humor else "Off")
 	settings_controls.set_cmap.text = "Scientific colormap:   " + ResponseMap.CMAP_NAMES[cmap_index]
 	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
+	settings_controls.set_text.text = "Large text (+12%):   " + ("On" if large_text else "Off")
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
 	for sid in settings_controls:
 		var sb: Button = settings_controls[sid]
@@ -458,6 +478,7 @@ func _sync() -> void:
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			sb.add_theme_color_override(state, s_text)
 	enclosure.sync_controls(self)
+	designer.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
@@ -478,7 +499,7 @@ func _sync() -> void:
 		b.visible = (
 			(nav and page != 5)
 			or (page == 5 and id == "back")
-			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
+			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"] or (id == "designview" and humor and not designer.evidence and designer.who != 3)))
 			or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
 			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
@@ -898,8 +919,12 @@ func _save(path: String) -> void:
 	pending_csv = ""
 	queue_redraw()
 
+func _eff_px(px: int) -> int:
+	return roundi(float(px) * 1.12) if (large_text and px <= 16) else px
+
 func _text(x: float, y: float, s: String, px := 15, color := Color.TRANSPARENT, heavy := false) -> void:
-	draw_string(bold if heavy else font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink if color == Color.TRANSPARENT else color)
+	var eff_px: int = _eff_px(px)
+	draw_string(bold if heavy else font, Vector2(x, y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, eff_px, ink if color == Color.TRANSPARENT else color)
 
 func _box(x: float, y: float, w: float, h: float) -> void:
 	draw_style_box(_style(panel, faint, 14), Rect2(x, y, w, h))
@@ -944,12 +969,17 @@ func _sidebar() -> void:
 		var y := 188 + i * 86
 		_text(44, y, LABELS[i], 15, muted)
 		var label: String = UNITS[i] % data.axes[i][pick[i]]
-		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x, y, label, 16, ink, true)
+		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(16)).x, y, label, 16, ink, true)
 		_text(44, y + 54, str(data.axes[i][0]), 12, muted)
 		var high := str(data.axes[i][-1])
-		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, y + 54, high, 12, muted)
+		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(12)).x, y + 54, high, 12, muted)
 	_line(42, 520, 294)
-	_text(43, 545, "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa], 13, muted)
+	var pin_txt: String = (
+		"Pin %d mL · %.2f mm² · %.2f · %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+		if large_text
+		else "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+	)
+	_text(43, 545, pin_txt, 11 if large_text else 13, muted)
 	_line(42, 670, 294)
 
 func _spectrogram_probe_text(audio_dur: float) -> String:
@@ -1238,14 +1268,51 @@ func _flight() -> void:
 	if pts.size() > 1:
 		draw_polyline(pts, Color("bfa680"), 1.6, true)
 		path_phase = phase * (pts.size() - 1)
-		var probe := pts[int(path_phase)]
+		var probe_i: int = clampi(int(path_phase), 0, pts.size() - 1)
+		var probe := pts[probe_i]
 		if path_phase >= 1:
-			draw_polyline(pts.slice(0, int(path_phase) + 1), Color("fff0c7"), 2.8, true)
+			draw_polyline(pts.slice(0, probe_i + 1), Color("fff0c7"), 2.8, true)
+		# KSP-style periapsis (Pe) and apoapsis (Ap) orbit markers for bound conics (q < 2.0)
+		if q > 0.0 and q < 1.98:
+			var r_pe_m: float = 20.0 if q >= 1.0 else (20.0 * q / maxf(2.0 - q, 0.05))
+			var r_ap_m: float = (20.0 * q / maxf(2.0 - q, 0.05)) if q >= 1.0 else 20.0
+			var pe_ang: float = 0.0 if q >= 1.0 else PI
+			var ap_ang: float = PI if q >= 1.0 else 0.0
+			var pe_pt := center + Vector2(cos(pe_ang), -sin(pe_ang)) * r_pe_m * 7.3
+			var ap_pt := center + Vector2(cos(ap_ang), -sin(ap_ang)) * r_ap_m * 7.3
+			if sky.grow(-16).has_point(pe_pt) and r_pe_m >= 10.0:
+				draw_circle(pe_pt, 4.0, Color("6ec6ff"))
+				var pe_lbl_x: float = clampf(pe_pt.x + 8.0, center.x + 80.0, sky.end.x - 68.0) if pe_pt.x >= center.x else clampf(pe_pt.x - 66.0, sky.position.x + 10.0, center.x - 144.0)
+				_text(pe_lbl_x, pe_pt.y + 4.0, "Pe %.1fm" % r_pe_m, 11, Color("9ad8ff"), true)
+			if sky.grow(-16).has_point(ap_pt) and r_ap_m >= 10.0 and absf(r_ap_m - r_pe_m) > 0.8:
+				draw_circle(ap_pt, 4.0, Color("ff9e64"))
+				var ap_lbl_x: float = (
+					clampf(ap_pt.x + 8.0, center.x + 80.0, sky.end.x - 68.0)
+					if ap_pt.x >= center.x
+					else (ap_pt.x + 8.0 if ap_pt.x - 66.0 < sky.position.x + 10.0 else ap_pt.x - 66.0)
+				)
+				var ap_lbl_y: float = ap_pt.y - 10.0 if (ap_pt.x < center.x and ap_pt.x - 66.0 < sky.position.x + 10.0) else (ap_pt.y + 4.0)
+				_text(ap_lbl_x, ap_lbl_y, "Ap %.1fm" % r_ap_m, 11, Color("ffc299"), true)
+		# Velocity tangent vector arrow & launch recoil exhaust plume
+		if probe_i + 1 < pts.size():
+			var vel_dir := (pts[probe_i + 1] - probe).normalized()
+			if vel_dir.length_squared() > 0.5:
+				var tip := probe + vel_dir * 26.0
+				draw_line(probe, tip, Color("86efac"), 2.0, true)
+				var perp := Vector2(-vel_dir.y, vel_dir.x)
+				draw_polyline(PackedVector2Array([tip - vel_dir * 6.0 + perp * 3.5, tip, tip - vel_dir * 6.0 - perp * 3.5]), Color("86efac"), 1.8, true)
+				if scored and phase < 0.14 and not reduced_motion:
+					var plume_fade: float = clampf(1.0 - phase / 0.14, 0.0, 1.0)
+					for pk in 3:
+						var p_off: float = 10.0 + float(pk) * 9.0 + phase * 85.0
+						draw_circle(probe - vel_dir * p_off, 3.0 + float(pk) * 2.2, Color(Color("9ad98c"), 0.55 * plume_fade))
 		draw_circle(probe, 9, Color(1, 0.77, 0.45, 0.35))
 		draw_circle(probe, 4.5, Color("ffdc96"))
 	draw_texture_rect(body, Rect2(center - Vector2(74, 74), Vector2(148, 148)), false)
 	_text(392, 221, "Silt   /   Seed courier", 17, Color.WHITE, true)
-	_text(392, 681, "Orbit guide · 20 m radius      Replay by angle     /     View cropped", 13, Color("c4c4ca"))
+	var orb_ecc: float = absf(q - 1.0)
+	_text(392, 661, "Eccentricity e = %.3f   ·   %s" % [orb_ecc, "Hyperbolic escape" if q >= 2.0 else ("Near-circular ring" if orb_ecc <= 0.10 else "Keplerian ellipse")], 12, Color("d8e6f5"))
+	_text(392, 681, "Orbit guide · 20 m radius      Pe/Ap markers     /     View cropped", 13, Color("c4c4ca"))
 	_text(959, 216, "Hold the ring", 21, ink, true)
 	_text(959, 247, "Match circular speed squared", 14, muted)
 	_text(959, 267, "within 10% on a fictional moon.", 14, muted)
@@ -1395,6 +1462,15 @@ func _smoke() -> void:
 	_expect(reduced_motion, "reduced motion toggles on")
 	_motion_toggle()
 	_expect(not reduced_motion, "reduced motion toggles off")
+	_text_scale_toggle()
+	_expect(large_text, "large text toggles on")
+	_text_scale_toggle()
+	_expect(not large_text, "large text toggles off")
+	scheme = 3
+	_palette()
+	_expect(paper == Color("000000") and ink == Color("ffffff"), "high contrast theme applies WCAG AAA palette")
+	scheme = 0
+	_palette()
 	_close_settings()
 	_expect(not settings_open and not settings_panel.visible, "settings drawer closes")
 	var start: String = current.record_sha256
@@ -1513,6 +1589,16 @@ func _smoke() -> void:
 	designer.active = false
 	_sync()
 	await _capture("Designer")
+	designer.toggle_view()
+	await _capture("Chamber")
+	designer.toggle_view()
+	designer.preset(3)
+	designer.play()
+	designer.tick(0.18)
+	designer.active = false
+	_sync()
+	await _capture("Rocket")
+	designer.preset(0)
 	designer.compare()
 	await _capture("Anatomy")
 	designer.compare()
@@ -1531,7 +1617,7 @@ func _smoke() -> void:
 	_expect(controls.settings.icon != null and controls.settings.text == "", "settings uses gear icon without top-row humor button")
 	_page(8)
 	await get_tree().process_frame
-	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6, "enclosure bundle loaded modes, worlds, universes, and soundboard")
+	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6 and enclosure.voices.size() == 5 and enclosure.nozzles.size() == 8, "enclosure bundle loaded modes, worlds, universes, soundboard, voices, and nozzles")
 	# Sub-tab 0: Multiverse Lab (defaults to Earth CODATA SI)
 	_expect(str(enclosure.active_universe().get("universe", {}).get("id", "")) == "earth-standard", "multiverse defaults to earth-standard CODATA SI")
 	_expect(bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", false)), "earth-standard universe continuum valid")
@@ -1548,7 +1634,7 @@ func _smoke() -> void:
 	await get_tree().process_frame
 	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "quantum degeneracy withholds continuum blowdown")
 	enclosure.select_universe(0) # Reset to Earth SI
-	# Sub-tab 1: Playable Real-Physics Soundboard (Humor ON cartoon vs Humor OFF schematic + real audio stream)
+	# Sub-tab 1: Playable Real-Physics Soundboard + 5 Planetary Voices (Humor ON cartoon vs Humor OFF schematic + real audio stream)
 	enclosure.select_subtab(1)
 	await get_tree().process_frame
 	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows playful soundboard titles")
@@ -1556,12 +1642,28 @@ func _smoke() -> void:
 	enclosure.play_soundboard(1) # Classic Whoopee
 	await get_tree().process_frame
 	_expect(speaker.stream != null and speaker.stream.get_length() > 0.0, "soundboard decodes and loads real 48 kHz PCM16 clip")
+	enclosure.toggle_sound_bank() # Switch to 5 Planetary Voices
+	await get_tree().process_frame
+	enclosure.play_soundboard(4) # Moon Vacuum (exact silence)
+	await get_tree().process_frame
+	_expect(bool(enclosure.active_sound().get("vacuum_silence", false)), "moon vacuum voice enforces exact digital silence")
+	enclosure.toggle_sound_bank() # Restore 6 Fun Presets
 	_audio() # Restore sound off
 	_jokes() # Flip Humor OFF via Settings toggle
 	_expect(not humor and not controls.enc_snd0.text.contains("Squeaker") and not controls.enc_snd0.accessibility_name.contains("Squeaker"), "humor off switches soundboard titles and a11y labels to biology-neutral")
 	_jokes() # Restore Humor ON
-	# Sub-tab 2: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, and Off-Grid validation.
+	# Sub-tab 2: De Laval Aerospace Nozzle & Real-Gas Cutaway Lab
 	enclosure.select_subtab(2)
+	await get_tree().process_frame
+	enclosure.select_nozzle(1) # Standing normal shock inside bell
+	await get_tree().process_frame
+	_expect(str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "shock-inside-nozzle", "de laval shock-inside-bell solves normal shock regime")
+	await _capture("Nozzle")
+	enclosure.select_nozzle(3) # Vacuum Methalox upper stage
+	await get_tree().process_frame
+	_expect(float(enclosure.active_nozzle().get("performance", {}).get("specific_impulse_s", 0.0)) > 350.0, "vacuum methalox Isp > 350 s")
+	# Sub-tab 3: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, and Off-Grid validation.
+	enclosure.select_subtab(3)
 	await get_tree().process_frame
 	_expect(enclosure.active_frame().get("captions", []).size() > 0, "reference enclosure has source-linked captions")
 	_expect(enclosure.active_frame().get("accessibility_tree", []).size() > 0, "reference enclosure exposes accessibility tree nodes")

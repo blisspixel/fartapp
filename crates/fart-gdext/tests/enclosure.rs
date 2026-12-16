@@ -73,4 +73,23 @@ fn reference_enclosure_tiled_chamber_chill_no_occurrence_and_automation_work() {
     hostile.projection_label = "label \"quoted\" \\ \n\t\x07".to_owned();
     let escaped = NativeEnclosureBridge::frame_to_json(&hostile);
     assert!(escaped.contains("\\\"quoted\\\" \\\\ \\n\\t\\u0007"));
+
+    // Direct GDExtension off-grid bench, universe, and De Laval nozzle bridge parity.
+    let offgrid = NativeEnclosureBridge::eval_offgrid_bench_json(7, 123.5, 1.15, 0.77, 1450.0)
+        .expect("offgrid bench");
+    assert!(offgrid.contains("\"t99_s\"") && offgrid.contains("\"record_sha256\""));
+    let bad_offgrid = NativeEnclosureBridge::eval_offgrid_bench_json(8, 999.0, 0.1, 0.77, 1450.0);
+    assert!(bad_offgrid.unwrap_err().contains("out_of_domain"));
+
+    let univ = NativeEnclosureBridge::eval_universe_json(
+        "cern-lhc-beamline",
+        &Default::default(),
+        [100.0, 1.0, 0.8, 930.0],
+    )
+    .expect("gdext universe");
+    assert!(univ.contains("\"continuum_solver_valid\":false"));
+
+    let nozzle = NativeEnclosureBridge::eval_nozzle_json("shock-inside-bell", &Default::default())
+        .expect("gdext nozzle");
+    assert!(nozzle.contains("\"shock-inside-nozzle\""));
 }
