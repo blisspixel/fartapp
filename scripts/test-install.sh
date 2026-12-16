@@ -15,9 +15,9 @@ tag=${tag%-"$TARGET".zip}
 cp "${desktop[0]}" "$fixture"
 (
     cd "$fixture"
-    touch fart fartapp
-    chmod +x fart fartapp
-    zip -q "fartapp-$tag-$target.zip" fart fartapp
+    touch fart
+    chmod +x fart
+    zip -q "fartapp-$tag-$target.zip" fart
     cat >curl <<'SH'
 #!/bin/sh
 for arg do

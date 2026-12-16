@@ -7,7 +7,7 @@ Design a puff, hear real-physics valve synthesis, explore multiverse constants a
 
 ## Install
 
-The [rc.12 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.12) ships the native desktop app, terminal lab, and both command-line tools.
+The [rc.12 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.12) ships the native desktop app, the terminal lab, and the Rust command-line tool. The Go oracle stays in the source tree for differential checks. It is not in the release zip.
 Each command runs a versioned installer in your user account and verifies downloads against release checksums.
 
 **Linux and macOS** · x86-64 and ARM64

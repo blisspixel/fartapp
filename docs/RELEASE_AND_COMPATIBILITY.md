@@ -46,14 +46,16 @@ Every tagged release bundle follows a reproducible verification pipeline:
 1. **Checksums:** Deterministic `SHA256SUMS` covering all compiled binaries,
    schemas, completions (`fart config bash|zsh|fish|powershell`), and ROFF
    manpage (`fart config manpage`).
-2. **SBOM & provenance:** CycloneDX JSON inventory generated from locked `Cargo.lock`
-   and dependency-free `go.mod`, paired with GitHub artifact build provenance
+2. **SBOM & provenance:** CycloneDX JSON inventory generated from locked `Cargo.lock`,
+   paired with GitHub artifact build provenance
    attestations and TUF anti-rollback metadata verifiable offline via
-   `fart update verify`.
+   `fart update verify`. The inventory lists the Rust crates in the zip. It does
+   not list the Go oracle, which is not a release file.
 3. **Attestations & signing:** GitHub artifact attestations sign the release ZIPs,
    companion metadata JSONs, and `SHA256SUMS` prior to publication (these are not
    OS-native code signatures or Apple notarization); unsigned developer builds
-   report their exact commit hash via `fart version` and `fartapp version`.
+   report their commit via `fart version`. A source build of the Go oracle
+   reports its commit via `fartapp version`.
 4. **Install / uninstall hygiene:** Binaries are self-contained executables with
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.

@@ -144,6 +144,13 @@ Profile real workloads before adding another language or compute backend.
    Require a clean build, full verification and release rehearsal without Go
    before deleting the old implementation. Earlier Go milestones remain historical.
 
+The rc.12 packager puts `fart` and the desktop in the release and leaves
+`fartapp` out of the zip. CI still builds the Go oracle for parity. Stage 4,
+the Rust policy checker and the Go-free rehearsal, stays open in
+[#92](https://github.com/blisspixel/fartapp/issues/92). The numerical Go
+packages stay until that rehearsal. Rewriting them into the Rust tree and
+deleting the originals would remove the independent check.
+
 The [NASA Systems Engineering Handbook](https://nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf)
 and [NASA-STD-7009B](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf)
 inform the decision and model credibility criteria. Platform references include
