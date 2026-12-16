@@ -129,7 +129,7 @@
       "sha256": "3cdbb42801ee2ba93a3773cbd79198fc885dd528c8d3477bfd9c91f8758c9c68",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Designer)",
-      "sourceRevision": "b5070afda7ab52e76b3db81a698828e6f30c70b1",
+      "sourceRevision": "4f73bc9eee64a1057d9ed0bc75b4c36a19c47b24",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.8, its default interface font and the project mark",
