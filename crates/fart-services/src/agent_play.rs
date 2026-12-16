@@ -741,7 +741,13 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "calc_convert", "inputSchema":{"type":"object","additionalProperties":false,"required":["value","from","to"],"properties":{"value":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},"sigma":{"type":"number"},"ambient_pa":{"type":"number"},"ambient_sigma_pa":{"type":"number"}}}, "description": "Exact rational SI/aerospace unit conversion with gauge/absolute and temperature-interval frame guards"},
                 {"name": "calc_roots", "inputSchema":{"type":"object","additionalProperties":false,"required":["area_ratio"],"properties":{"area_ratio":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve all physical subsonic and supersonic branches of the isentropic Mach-area relation A/A*"},
                 {"name": "universe_eval", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"universe":{"type":"string"},"speed_of_light_m_s":{"type":"number"},"boltzmann_j_k":{"type":"number"},"planck_j_s":{"type":"number"},"gravitational_const_m3_kg_s2":{"type":"number"},"avogadro_per_mol":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"ambient_temperature_k":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"},"gravity_m_s2":{"type":"number"},"molecular_diameter_m":{"type":"number"},"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Evaluate continuum, Planck, Knudsen, quantum, and relativistic validity across Earth SI, planetary, CERN cryo-UHV, or custom fundamental-constant universes"},
-                {"name": "propulsion_nozzle", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"scenario":{"type":"string"},"gas":{"type":"string"},"chamber_pressure_pa":{"type":"number"},"chamber_temperature_k":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"throat_area_m2":{"type":"number"},"area_ratio":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve a quasi-1D De Laval converging-diverging nozzle across all 6 regimes (normal shocks, Prandtl-Meyer fans, Isp, c*, CF, and Redlich-Kwong real-gas Z)"}
+                {"name": "propulsion_nozzle", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"scenario":{"type":"string"},"gas":{"type":"string"},"chamber_pressure_pa":{"type":"number"},"chamber_temperature_k":{"type":"number"},"ambient_pressure_pa":{"type":"number"},"throat_area_m2":{"type":"number"},"area_ratio":{"type":"number"},"molar_mass_kg_mol":{"type":"number"},"gamma":{"type":"number"}}}, "description": "Solve a quasi-1D De Laval converging-diverging nozzle across all 6 regimes (normal shocks, Prandtl-Meyer fans, Isp, c*, CF, and Redlich-Kwong real-gas Z)"},
+                {"name": "propulsion_mission", "inputSchema":{"type":"object","additionalProperties":false,"required":["dry_mass_kg","propellant_mass_kg","specific_impulse_s"],"properties":{"body":{"type":"string"},"dry_mass_kg":{"type":"number"},"propellant_mass_kg":{"type":"number"},"specific_impulse_s":{"type":"number"},"thrust_n":{"type":"number"},"start_altitude_m":{"type":"number"},"target_altitude_m":{"type":"number"}}}, "description": "Evaluate Tsiolkovsky delta-v and Keplerian two-body Hohmann orbital transfer feasibility around Earth, Moon, Mars, Titan, or Silt"},
+                {"name": "propulsion_realgas", "inputSchema":{"type":"object","additionalProperties":false,"required":["gas","temperature_k","pressure_pa"],"properties":{"gas":{"type":"string"},"temperature_k":{"type":"number"},"pressure_pa":{"type":"number"}}}, "description": "Audit real-gas compressibility Z and ideal-gas departure for catalog propellants (air, n2, co2, ch4, h2, he, methalox)"},
+                {"name": "propulsion_launch", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"vehicle":{"type":"string"},"pitch_kick_deg":{"type":"number"},"target_altitude_m":{"type":"number"}}}, "description": "Simulate a multi-stage gravity-turn RK4 rocket ascent with US76/Mars atmosphere, Max-Q telemetry, stage separation, and closed loss ledger"},
+                {"name": "propulsion_transfer", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"from":{"type":"string"},"to":{"type":"string"},"tof_days":{"type":"number"},"transfer_angle_deg":{"type":"number"}}}, "description": "Solve a patched-conic universal-variable Lambert interplanetary transfer (C3, Oberth burns) and 9x9 porkchop delta-v grid"},
+                {"name": "bench_bellows", "inputSchema":{"type":"object","additionalProperties":false,"required":["volume_ml","area_mm2","overpressure_pa"],"properties":{"volume_ml":{"type":"number"},"final_volume_ml":{"type":"number"},"squeeze_s":{"type":"number"},"area_mm2":{"type":"number"},"compliance_mm2_per_kpa":{"type":"number"},"max_area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"},"closure":{"type":"string"},"trajectory":{"type":"string"},"max_duration_s":{"type":"number"},"steps":{"type":"integer"},"verify":{"type":"boolean"}}}, "description": "Run a moving-boundary bellows chamber discharge with boundary work accounting and optional N-vs-2N discretization verification"},
+                {"name": "bench_spectrum", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Synthesize a calibrated bench acoustic discharge and compute exact Parseval-verified radix-2 FFT spectral metrics"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1223,6 +1229,340 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                                 gamma: opt_num("gamma")?,
                             };
                             crate::propulsion::propulsion_nozzle_json(sid, &ov)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "propulsion_mission" => {
+                    let allowed = [
+                        "body",
+                        "dry_mass_kg",
+                        "propellant_mass_kg",
+                        "specific_impulse_s",
+                        "thrust_n",
+                        "start_altitude_m",
+                        "target_altitude_m",
+                    ];
+                    if args.keys().any(|k| !allowed.contains(&k.as_str())) {
+                        Err((-32602, "unknown argument for propulsion_mission".to_owned()))
+                    } else {
+                        let body = match args.get("body") {
+                            None => Ok("earth"),
+                            Some(Value::String(s))
+                                if s.len() <= 64
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                Ok(s.as_str())
+                            }
+                            _ => Err((-32602, "body must be a safe string <= 64 bytes".to_owned())),
+                        };
+                        let req_num = |key: &str| -> Result<f64, (i32, String)> {
+                            args.get(key)
+                                .and_then(Value::as_f64)
+                                .filter(|x| x.is_finite())
+                                .ok_or_else(|| (-32602, format!("{key} must be a finite number")))
+                        };
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("{key} must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            crate::propulsion::propulsion_mission_for_body_json(
+                                body?,
+                                req_num("dry_mass_kg")?,
+                                req_num("propellant_mass_kg")?,
+                                req_num("specific_impulse_s")?,
+                                opt_num("thrust_n")?,
+                                opt_num("start_altitude_m")?,
+                                opt_num("target_altitude_m")?,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "propulsion_realgas" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "gas" | "temperature_k" | "pressure_pa"))
+                    {
+                        Err((-32602, "unknown argument for propulsion_realgas".to_owned()))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let gas = args
+                                .get("gas")
+                                .and_then(Value::as_str)
+                                .filter(|s| {
+                                    !s.is_empty()
+                                        && s.len() <= 64
+                                        && !s.chars().any(crate::profiles::has_unsafe_text_char)
+                                })
+                                .ok_or_else(|| {
+                                    (-32602, "gas must be a safe string <= 64 bytes".to_owned())
+                                })?;
+                            let tk = args
+                                .get("temperature_k")
+                                .and_then(Value::as_f64)
+                                .filter(|x| x.is_finite())
+                                .ok_or_else(|| {
+                                    (-32602, "temperature_k must be a finite number".to_owned())
+                                })?;
+                            let pa = args
+                                .get("pressure_pa")
+                                .and_then(Value::as_f64)
+                                .filter(|x| x.is_finite())
+                                .ok_or_else(|| {
+                                    (-32602, "pressure_pa must be a finite number".to_owned())
+                                })?;
+                            crate::propulsion::propulsion_realgas_json(gas, tk, pa)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "propulsion_launch" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "vehicle" | "pitch_kick_deg" | "target_altitude_m"
+                        )
+                    }) {
+                        Err((-32602, "unknown argument for propulsion_launch".to_owned()))
+                    } else {
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("{key} must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let vehicle = match args.get("vehicle") {
+                                None => "earth-leo-two-stage",
+                                Some(Value::String(s))
+                                    if !s.is_empty()
+                                        && s.len() <= 64
+                                        && !s
+                                            .chars()
+                                            .any(crate::profiles::has_unsafe_text_char) =>
+                                {
+                                    s.as_str()
+                                }
+                                _ => {
+                                    return Err((
+                                        -32602,
+                                        "vehicle must be a safe string <= 64 bytes".to_owned(),
+                                    ));
+                                }
+                            };
+                            crate::propulsion::propulsion_launch_json(
+                                vehicle,
+                                opt_num("pitch_kick_deg")?,
+                                opt_num("target_altitude_m")?,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "propulsion_transfer" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "from" | "to" | "tof_days" | "transfer_angle_deg"
+                        )
+                    }) {
+                        Err((
+                            -32602,
+                            "unknown argument for propulsion_transfer".to_owned(),
+                        ))
+                    } else {
+                        let opt_num = |key: &str| -> Result<Option<f64>, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(None),
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).map(Some).ok_or_else(
+                                        || (-32602, format!("{key} must be a finite number")),
+                                    )
+                                }
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let opt_planet =
+                                |key: &str, default: &'static str| -> Result<&str, (i32, String)> {
+                                    match args.get(key) {
+                                        None => Ok(default),
+                                        Some(Value::String(s))
+                                            if !s.is_empty()
+                                                && s.len() <= 32
+                                                && !s
+                                                    .chars()
+                                                    .any(crate::profiles::has_unsafe_text_char) =>
+                                        {
+                                            Ok(s.as_str())
+                                        }
+                                        _ => Err((
+                                            -32602,
+                                            format!("{key} must be a safe string <= 32 bytes"),
+                                        )),
+                                    }
+                                };
+                            crate::propulsion::propulsion_transfer_json(
+                                opt_planet("from", "earth")?,
+                                opt_planet("to", "mars")?,
+                                opt_num("tof_days")?,
+                                opt_num("transfer_angle_deg")?,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "bench_bellows" => {
+                    let allowed = [
+                        "volume_ml",
+                        "final_volume_ml",
+                        "squeeze_s",
+                        "area_mm2",
+                        "compliance_mm2_per_kpa",
+                        "max_area_mm2",
+                        "cd",
+                        "overpressure_pa",
+                        "closure",
+                        "trajectory",
+                        "max_duration_s",
+                        "steps",
+                        "verify",
+                    ];
+                    if args.keys().any(|k| !allowed.contains(&k.as_str())) {
+                        Err((-32602, "unknown argument for bench_bellows".to_owned()))
+                    } else {
+                        let req_num = |key: &str| -> Result<f64, (i32, String)> {
+                            args.get(key)
+                                .and_then(Value::as_f64)
+                                .filter(|x| x.is_finite())
+                                .ok_or_else(|| (-32602, format!("{key} must be a finite number")))
+                        };
+                        let opt_num = |key: &str, default: f64| -> Result<f64, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(default),
+                                Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                    (-32602, format!("{key} must be a finite number"))
+                                }),
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let v0 = req_num("volume_ml")?;
+                            let area = req_num("area_mm2")?;
+                            let overp = req_num("overpressure_pa")?;
+                            let steps = match args.get("steps") {
+                                None => 2_000usize,
+                                Some(v) => {
+                                    let n = v.as_u64().ok_or_else(|| {
+                                        (-32602, "steps must be an integer".to_owned())
+                                    })?;
+                                    if !(100..=20_000).contains(&n) {
+                                        return Err((
+                                            -32602,
+                                            "steps must be in 100..=20000 for MCP".to_owned(),
+                                        ));
+                                    }
+                                    n as usize
+                                }
+                            };
+                            let verify = match args.get("verify") {
+                                None => false,
+                                Some(Value::Bool(b)) => *b,
+                                Some(_) => {
+                                    return Err((-32602, "verify must be a boolean".to_owned()));
+                                }
+                            };
+                            let closure = match args.get("closure") {
+                                None => "isothermal".to_owned(),
+                                Some(Value::String(s))
+                                    if matches!(s.as_str(), "isothermal" | "adiabatic") =>
+                                {
+                                    s.clone()
+                                }
+                                _ => {
+                                    return Err((
+                                        -32602,
+                                        "closure must be isothermal or adiabatic".to_owned(),
+                                    ));
+                                }
+                            };
+                            let trajectory = match args.get("trajectory") {
+                                None => "cosine".to_owned(),
+                                Some(Value::String(s))
+                                    if matches!(s.as_str(), "rigid" | "linear" | "cosine") =>
+                                {
+                                    s.clone()
+                                }
+                                _ => {
+                                    return Err((
+                                        -32602,
+                                        "trajectory must be rigid, linear, or cosine".to_owned(),
+                                    ));
+                                }
+                            };
+                            let req = crate::bench::BellowsRequest {
+                                initial_volume_ml: v0,
+                                final_volume_ml: opt_num("final_volume_ml", v0)?,
+                                squeeze_duration_s: opt_num("squeeze_s", 0.08)?,
+                                area_mm2: area,
+                                compliance_mm2_per_kpa: opt_num("compliance_mm2_per_kpa", 0.0)?,
+                                max_area_mm2: opt_num("max_area_mm2", area)?,
+                                cd: opt_num("cd", 0.8)?,
+                                overpressure_pa: overp,
+                                closure,
+                                trajectory,
+                                max_duration_s: opt_num("max_duration_s", 2.0)?,
+                                steps,
+                                verify,
+                            };
+                            crate::bench::bellows_report(&req)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "bench_spectrum" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "volume_ml" | "area_mm2" | "cd" | "overpressure_pa"
+                        )
+                    }) {
+                        Err((-32602, "unknown argument for bench_spectrum".to_owned()))
+                    } else {
+                        let opt_num = |key: &str, default: f64| -> Result<f64, (i32, String)> {
+                            match args.get(key) {
+                                None => Ok(default),
+                                Some(v) => v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                    (-32602, format!("{key} must be a finite number"))
+                                }),
+                            }
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let settings = [
+                                opt_num("volume_ml", 100.0)?,
+                                opt_num("area_mm2", 1.0)?,
+                                opt_num("cd", 0.8)?,
+                                opt_num("overpressure_pa", 930.0)?,
+                            ];
+                            let cap = crate::bench::capture(settings)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))?;
+                            crate::bench::spectrum_from_wav(&cap.wav)
                                 .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
                         })();
                         res.map(|text| json!({"content": [{"type": "text", "text": text}]}))

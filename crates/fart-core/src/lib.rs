@@ -13,6 +13,7 @@ mod numeric;
 use numeric::{product_over, sum_products_over};
 
 pub mod acoustics;
+pub mod ascent;
 pub mod bellows;
 pub mod blowdown;
 pub mod diagnostics;

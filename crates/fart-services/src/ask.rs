@@ -111,6 +111,85 @@ pub fn compile_dry_run(prose: &str) -> Result<AskReceipt, &'static str> {
             target_path: "/profile_id",
             matched_text: lower[pos..pos + len].to_owned(),
         });
+    } else if let Some((pos, len)) = lower
+        .find("porkchop")
+        .map(|p| (p, 8))
+        .or_else(|| lower.find("lambert").map(|p| (p, 7)))
+        .or_else(|| lower.find("interplanetary").map(|p| (p, 14)))
+    {
+        family = "propulsion-transfer";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/propulsion/transfer",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
+    } else if let Some((pos, len)) = lower
+        .find("multi-stage")
+        .map(|p| (p, 11))
+        .or_else(|| lower.find("max-q").map(|p| (p, 5)))
+        .or_else(|| lower.find("ascent").map(|p| (p, 6)))
+        .or_else(|| lower.find("launch").map(|p| (p, 6)))
+    {
+        family = "propulsion-launch";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/propulsion/launch",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
+    } else if let Some((pos, len)) = lower
+        .find("de laval")
+        .map(|p| (p, 8))
+        .or_else(|| lower.find("nozzle").map(|p| (p, 6)))
+        .or_else(|| lower.find("normal shock").map(|p| (p, 12)))
+    {
+        family = "propulsion-nozzle";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/propulsion/nozzle",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
+    } else if let Some((pos, len)) = lower
+        .find("multiverse")
+        .map(|p| (p, 10))
+        .or_else(|| lower.find("planck").map(|p| (p, 6)))
+        .or_else(|| lower.find("fundamental constant").map(|p| (p, 20)))
+        .or_else(|| lower.find("universe").map(|p| (p, 8)))
+    {
+        family = "universe";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/universe/constants",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
+    } else if let Some((pos, len)) = lower
+        .find("soundboard")
+        .map(|p| (p, 10))
+        .or_else(|| lower.find("planetary voice").map(|p| (p, 15)))
+    {
+        family = "soundboard";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/universe/soundboard",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
+    } else if let Some((pos, len)) = lower
+        .find("convert")
+        .map(|p| (p, 7))
+        .or_else(|| lower.find("mach-area").map(|p| (p, 9)))
+        .or_else(|| lower.find("area ratio").map(|p| (p, 10)))
+    {
+        family = "calc";
+        spans.push(SourceSpan {
+            start_byte: pos,
+            end_byte: pos + len,
+            target_path: "/calc/operation",
+            matched_text: lower[pos..pos + len].to_owned(),
+        });
     } else if let Some(pos) = lower.find("reservoir") {
         family = "reservoir";
         spans.push(SourceSpan {
@@ -136,6 +215,7 @@ pub fn compile_dry_run(prose: &str) -> Result<AskReceipt, &'static str> {
         ambiguities.push("operation_family_inferred_as_walk_requires_confirmation");
     }
 
+    let needs_continuum_closure = matches!(family, "walk" | "reservoir" | "restriction");
     let closure = if let Some(pos) = lower.find("adiabatic") {
         spans.push(SourceSpan {
             start_byte: pos,
@@ -152,7 +232,7 @@ pub fn compile_dry_run(prose: &str) -> Result<AskReceipt, &'static str> {
             matched_text: "isothermal".to_owned(),
         });
         Some("rigid-isothermal")
-    } else if family != "reference" {
+    } else if needs_continuum_closure {
         assumptions.push("closure_unspecified_candidate_rigid_isothermal");
         ambiguities.push("select_explicit_closure_before_execution");
         Some("rigid-isothermal")

@@ -759,17 +759,20 @@ causality bounds, and adaptive continuum blowdown when valid.
 ";
 
 pub(super) const PROPULSION: &str = "\
-Aerospace De Laval nozzle, Rankine-Hugoniot normal shock, Redlich-Kwong real-gas Z, and orbital transfers
+Aerospace De Laval nozzle, Rankine-Hugoniot normal shock, multi-stage ascent, Lambert porkchop, and real-gas Z
 
 Usage:
   fart propulsion list
   fart propulsion nozzle [scenario] [--gas ID] [--chamber-pa PA] [--chamber-k K]
                                     [--ambient-pa PA] [--throat-m2 M2] [--area-ratio R]
                                     [--molar-mass KG_MOL] [--gamma G]
+  fart propulsion sweep [scenario] [--steps 3..=25]
   fart propulsion mission [body] --dry-kg M --prop-kg M --isp S [--thrust-n N]
                                  [--start-alt-m M] [--target-alt-m M]
+  fart propulsion launch [vehicle] [--pitch-kick-deg DEG] [--target-alt-m M]
+  fart propulsion transfer [from to] [--tof-days D] [--transfer-angle-deg DEG]
   fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA
 
-Defaults to earth-bench-de-laval (nozzle) and earth (mission). Returns canonical JSON
-with continuity residuals, entropy jump Delta s / R >= 0, and simulation-only scope notices.
+Defaults to earth-bench-de-laval (nozzle), earth (mission), earth-leo-two-stage (launch),
+and earth -> mars (transfer). Returns canonical JSON with residuals and simulation-only scope notices.
 ";

@@ -320,7 +320,7 @@ func _palette() -> void:
 	sample_table.add_theme_stylebox_override("selected_focus", _style(soft, accent, 6, 2))
 	sample_table.add_theme_color_override("font_color", ink)
 	sample_table.add_theme_color_override("font_selected_color", ink)
-	for slider in knobs + designer.sliders:
+	for slider in knobs + designer.sliders + enclosure.sliders:
 		var track := _style(muted, muted, 2)
 		track.content_margin_top = 2
 		track.content_margin_bottom = 2
@@ -462,6 +462,8 @@ func _sync() -> void:
 	controls.pulse.text = "Stop" if designer.active else "Pulse"
 	for slider in designer.sliders:
 		slider.visible = page == 7
+	for slider in enclosure.sliders:
+		slider.visible = page == 8 and enclosure.slider_visible()
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.settings.text = "×" if settings_open else ""
@@ -1700,6 +1702,19 @@ func _smoke() -> void:
 	enclosure.select_nozzle(3) # Vacuum Methalox upper stage
 	await get_tree().process_frame
 	_expect(float(enclosure.active_nozzle().get("performance", {}).get("specific_impulse_s", 0.0)) > 350.0, "vacuum methalox Isp > 350 s")
+	enclosure._on_sweep_slider(8.0) # Scrub P0/Pb sweep to underexpanded Prandtl-Meyer
+	await get_tree().process_frame
+	_expect(enclosure.sweep_active and str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "underexpanded-prandtl-meyer", "P0/Pb sweep slider reaches underexpanded Prandtl-Meyer")
+	enclosure.select_nozzle_view(1) # Multi-Stage Ascent
+	await get_tree().process_frame
+	_expect(bool(enclosure.active_launch().get("orbit", {}).get("orbit_achieved", false)), "multi-stage ascent vehicle achieves orbit")
+	await _capture("Ascent")
+	enclosure.select_nozzle_view(2) # Interplanetary Porkchop
+	await get_tree().process_frame
+	_expect(enclosure.active_transfer().get("porkchop", {}).get("cells", []).size() == 81, "interplanetary porkchop has 81 grid cells")
+	await _capture("Porkchop")
+	enclosure.select_nozzle_view(0)
+	enclosure.select_nozzle(0)
 	# Sub-tab 3: 3.0 Native Enclosure, No-Occurrence conformance, Chill comfort controls, and Off-Grid validation.
 	enclosure.select_subtab(3)
 	await get_tree().process_frame

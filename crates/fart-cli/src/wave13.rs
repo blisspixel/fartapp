@@ -24,8 +24,9 @@ use fart_services::multiverse::{
 };
 use fart_services::profiles::sanitize_token;
 use fart_services::propulsion::{
-    NozzleOverrides, propulsion_list_json, propulsion_mission_for_body_json,
-    propulsion_nozzle_json, propulsion_realgas_json,
+    NozzleOverrides, propulsion_launch_json, propulsion_list_json,
+    propulsion_mission_for_body_json, propulsion_nozzle_json, propulsion_nozzle_sweep_json,
+    propulsion_realgas_json, propulsion_transfer_json,
 };
 use fart_services::worker::{MAX_WORKER_LINE_BYTES, WorkerSession};
 
@@ -1533,9 +1534,12 @@ pub(super) fn run_propulsion_cmd(
         "nozzle" => run_propulsion_nozzle(rest, stdout, stderr),
         "mission" => run_propulsion_mission(rest, stdout, stderr),
         "realgas" => run_propulsion_realgas(rest, stdout, stderr),
+        "launch" => run_propulsion_launch(rest, stdout, stderr),
+        "transfer" => run_propulsion_transfer(rest, stdout, stderr),
+        "sweep" => run_propulsion_sweep(rest, stdout, stderr),
         _ => diagnostic(
             stderr,
-            "unknown propulsion subcommand; use list, nozzle, mission, or realgas\n",
+            "unknown propulsion subcommand; use list, nozzle, mission, realgas, launch, transfer, or sweep\n",
         ),
     }
 }
@@ -1854,6 +1858,236 @@ fn run_propulsion_realgas(args: &[OsString], stdout: &mut dyn Write, stderr: &mu
         Err(e) => diagnostic(
             stderr,
             &format!("propulsion realgas failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_propulsion_launch(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut vehicle_id = "earth-leo-two-stage".to_owned();
+    let mut saw_vehicle = false;
+    let mut pitch_kick_deg: Option<f64> = None;
+    let mut target_alt_m: Option<f64> = None;
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion launch: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if saw_vehicle {
+                return diagnostic(
+                    stderr,
+                    "propulsion launch: unexpected extra positional argument\n",
+                );
+            }
+            vehicle_id = tok.to_owned();
+            saw_vehicle = true;
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        if !matches!(flag, "--pitch-kick-deg" | "--target-alt-m") {
+            return diagnostic(
+                stderr,
+                &format!(
+                    "propulsion launch: unknown option '{}'\n",
+                    sanitize_token(flag)
+                ),
+            );
+        }
+        let val =
+            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
+                Ok(v) => v,
+                Err(e) => return diagnostic(stderr, &format!("propulsion launch: {e}\n")),
+            };
+        match flag {
+            "--pitch-kick-deg" => {
+                if pitch_kick_deg.is_some() {
+                    return diagnostic(stderr, "propulsion launch: duplicate --pitch-kick-deg\n");
+                }
+                pitch_kick_deg = Some(val);
+            }
+            "--target-alt-m" => {
+                if target_alt_m.is_some() {
+                    return diagnostic(stderr, "propulsion launch: duplicate --target-alt-m\n");
+                }
+                target_alt_m = Some(val);
+            }
+            _ => unreachable!(),
+        }
+        i += 1;
+    }
+    match propulsion_launch_json(&vehicle_id, pitch_kick_deg, target_alt_m) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion launch failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_propulsion_transfer(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut positionals: Vec<String> = Vec::new();
+    let mut tof_days: Option<f64> = None;
+    let mut transfer_angle_deg: Option<f64> = None;
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion transfer: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if positionals.len() >= 2 {
+                return diagnostic(
+                    stderr,
+                    "propulsion transfer: unexpected extra positional argument\n",
+                );
+            }
+            positionals.push(tok.to_owned());
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        if !matches!(flag, "--tof-days" | "--transfer-angle-deg") {
+            return diagnostic(
+                stderr,
+                &format!(
+                    "propulsion transfer: unknown option '{}'\n",
+                    sanitize_token(flag)
+                ),
+            );
+        }
+        let val =
+            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
+                Ok(v) => v,
+                Err(e) => return diagnostic(stderr, &format!("propulsion transfer: {e}\n")),
+            };
+        match flag {
+            "--tof-days" => {
+                if tof_days.is_some() {
+                    return diagnostic(stderr, "propulsion transfer: duplicate --tof-days\n");
+                }
+                tof_days = Some(val);
+            }
+            "--transfer-angle-deg" => {
+                if transfer_angle_deg.is_some() {
+                    return diagnostic(
+                        stderr,
+                        "propulsion transfer: duplicate --transfer-angle-deg\n",
+                    );
+                }
+                transfer_angle_deg = Some(val);
+            }
+            _ => unreachable!(),
+        }
+        i += 1;
+    }
+    let (from_id, to_id) = match positionals.as_slice() {
+        [] => ("earth", "mars"),
+        [a, b] => (a.as_str(), b.as_str()),
+        _ => {
+            return diagnostic(
+                stderr,
+                "usage: fart propulsion transfer [<from-planet> <to-planet>] [--tof-days D] [--transfer-angle-deg DEG]\n",
+            );
+        }
+    };
+    match propulsion_transfer_json(from_id, to_id, tof_days, transfer_angle_deg) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion transfer failed: {}\n", sanitize_token(&e)),
+        ),
+    }
+}
+
+fn run_propulsion_sweep(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    if args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help")) {
+        return output(help::PROPULSION.as_bytes(), stdout, stderr);
+    }
+    let mut scenario = "shock-inside-bell".to_owned();
+    let mut saw_scenario = false;
+    let mut steps: usize = 9;
+    let mut saw_steps = false;
+    let mut end_opts = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "propulsion sweep: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if end_opts || !tok.starts_with('-') {
+            if saw_scenario {
+                return diagnostic(
+                    stderr,
+                    "propulsion sweep: unexpected extra positional argument\n",
+                );
+            }
+            scenario = tok.to_owned();
+            saw_scenario = true;
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        if flag != "--steps" {
+            return diagnostic(
+                stderr,
+                &format!(
+                    "propulsion sweep: unknown option '{}'\n",
+                    sanitize_token(flag)
+                ),
+            );
+        }
+        if saw_steps {
+            return diagnostic(stderr, "propulsion sweep: duplicate --steps\n");
+        }
+        let raw = match next_flag_val(args, &mut i, inline, flag) {
+            Ok(s) => s,
+            Err(e) => return diagnostic(stderr, &format!("propulsion sweep: {e}\n")),
+        };
+        match raw.parse::<usize>() {
+            Ok(n) => {
+                steps = n;
+                saw_steps = true;
+            }
+            Err(_) => {
+                return diagnostic(
+                    stderr,
+                    "propulsion sweep: --steps must be an integer in 3..=25\n",
+                );
+            }
+        }
+        i += 1;
+    }
+    match propulsion_nozzle_sweep_json(&scenario, steps) {
+        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+        Err(e) => diagnostic(
+            stderr,
+            &format!("propulsion sweep failed: {}\n", sanitize_token(&e)),
         ),
     }
 }

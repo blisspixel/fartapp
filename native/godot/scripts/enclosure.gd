@@ -27,6 +27,19 @@ const ALLOWED_NOZZLES = [
 	"nuclear-thermal-h2",
 	"cern-cryo-he-venturi",
 ]
+const ALLOWED_VEHICLES = [
+	"earth-leo-two-stage",
+	"mars-ascent-vehicle",
+	"lunar-ascent-stage",
+	"silt-seed-hopper",
+]
+const ALLOWED_PLANETS = [
+	"venus",
+	"earth",
+	"mars",
+	"jupiter",
+]
+const NOZZLE_VIEW_LABELS = ["Cutaway", "Ascent", "Porkchop"]
 const ALLOWED_SOUNDS = [
 	"squeaker",
 	"whoopee",
@@ -85,14 +98,23 @@ var universes := []
 var soundboard_presets := []
 var voices := []
 var nozzles := []
+var nozzle_sweep_frames := []
+var launches := []
+var transfers := []
 var orbital_missions := []
 var mach_area := {}
+var sliders: Array[HSlider] = []
 
-var subtab := 0 # 0 = Multiverse (Earth default), 1 = Sounds & Voices, 2 = De Laval Nozzle, 3 = 3.0 Enclosure
+var subtab := 0 # 0 = Multiverse (Earth default), 1 = Sounds & Voices, 2 = De Laval Nozzle / Ascent / Porkchop, 3 = 3.0 Enclosure
 var universe_index := 0 # 0 = earth-standard (CODATA SI default)
 var sound_bank := 0 # 0 = 6 Fun Presets, 1 = 5 Planetary Voices
 var sound_index := 0
+var nozzle_view := 0 # 0 = De Laval Cutaway, 1 = Multi-Stage Ascent, 2 = Interplanetary Porkchop
 var nozzle_index := 0
+var sweep_active := false
+var sweep_index := 2
+var launch_index := 0
+var transfer_index := 0
 var mode_index := 0
 var no_flashing := true
 var chill_muted := false
@@ -112,7 +134,7 @@ func setup(studio) -> bool:
 		studio.get_tree().quit(3)
 		return false
 	var fa := FileAccess.open("res://enclosure.json", FileAccess.READ)
-	if fa == null or fa.get_length() > 16 * 1024 * 1024:
+	if fa == null or fa.get_length() > 24 * 1024 * 1024:
 		if fa != null:
 			fa.close()
 		push_error("Unreadable or oversized res://enclosure.json; rebuild with scripts/prepare_desktop.py")
@@ -155,6 +177,14 @@ func setup(studio) -> bool:
 	soundboard_presets = raw_sb_presets
 	voices = raw_voice_list
 	nozzles = raw_nozzles
+	var raw_sweep: Variant = bundle.get("nozzle_sweep", null)
+	if raw_sweep is Dictionary:
+		var raw_frames: Variant = (raw_sweep as Dictionary).get("frames", null)
+		nozzle_sweep_frames = raw_frames if raw_frames is Array else []
+	var raw_launches: Variant = bundle.get("launches", null)
+	launches = raw_launches if raw_launches is Array else []
+	var raw_transfers: Variant = bundle.get("transfers", null)
+	transfers = raw_transfers if raw_transfers is Array else []
 	orbital_missions = raw_orb if raw_orb is Array else []
 	if modes.size() != 7 or worlds.size() != 7 or universes.size() < 8 or soundboard_presets.size() != 6 or voices.size() != 5 or nozzles.size() != 8:
 		push_error("Rebuild res://enclosure.json with scripts/prepare_desktop.py")
@@ -210,7 +240,16 @@ func setup(studio) -> bool:
 	studio.controls.enc_snd_audio.accessibility_name = "Toggle soundboard audio playback on or off"
 	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 544, 260, 36), copy_cli)
 
-	# Sub-tab 2: 8 Aerospace / Cryogenic De Laval Nozzles + Copy CLI
+	# Sub-tab 2: 3-Mode Propulsion Lab (De Laval Cutaway + Live P0/Pb Shock Slider | Multi-Stage Ascent | Porkchop)
+	for mv in NOZZLE_VIEW_LABELS.size():
+		studio._btn(
+			"enc_noz_m" + str(mv),
+			NOZZLE_VIEW_LABELS[mv],
+			Rect2(40 + mv * 88, 150, 84, 30),
+			select_nozzle_view.bind(mv)
+		)
+		studio.controls["enc_noz_m" + str(mv)].add_theme_font_size_override("font_size", 12)
+		studio.controls["enc_noz_m" + str(mv)].accessibility_name = "Propulsion view " + NOZZLE_VIEW_LABELS[mv]
 	for i in mini(nozzles.size(), 8):
 		var n_entry: Variant = nozzles[i]
 		var raw_nlbl: String = str((n_entry as Dictionary).get("short_label", "Nozzle " + str(i))) if n_entry is Dictionary else ("Nozzle " + str(i))
@@ -218,12 +257,49 @@ func setup(studio) -> bool:
 		studio._btn(
 			"enc_noz" + str(i),
 			nlbl,
-			Rect2(40 + (i % 2) * 134, 178 + floori(float(i) / 2.0) * 40, 126, 34),
+			Rect2(40 + (i % 2) * 134, 206 + floori(float(i) / 2.0) * 38, 126, 32),
 			select_nozzle.bind(i)
 		)
-		studio.controls["enc_noz" + str(i)].add_theme_font_size_override("font_size", 13)
+		studio.controls["enc_noz" + str(i)].add_theme_font_size_override("font_size", 12)
 		studio.controls["enc_noz" + str(i)].accessibility_name = "Select De Laval nozzle " + _clip(raw_nlbl, 48)
-	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 356, 260, 36), copy_cli)
+	studio._btn("enc_noz_sweep", "Shock Sweep: Off", Rect2(40, 366, 260, 32), toggle_nozzle_sweep)
+	studio.controls.enc_noz_sweep.add_theme_font_size_override("font_size", 12)
+	studio.controls.enc_noz_sweep.accessibility_name = "Toggle interactive P0/Pb normal-shock pressure sweep"
+	var sweep_slider := HSlider.new()
+	sweep_slider.min_value = 0
+	sweep_slider.max_value = maxi(nozzle_sweep_frames.size() - 1, 1)
+	sweep_slider.step = 1
+	sweep_slider.value = sweep_index
+	sweep_slider.position = Vector2(40, 424)
+	sweep_slider.size = Vector2(260, 24)
+	sweep_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	sweep_slider.accessibility_name = "Scrub nozzle chamber-to-ambient pressure ratio P0/Pb"
+	sweep_slider.value_changed.connect(_on_sweep_slider)
+	studio.add_child(sweep_slider)
+	sliders.append(sweep_slider)
+	for li in mini(launches.size(), 4):
+		var l_entry: Variant = launches[li]
+		var raw_llbl: String = str((l_entry as Dictionary).get("short_label", "Vehicle " + str(li))) if l_entry is Dictionary else ("Vehicle " + str(li))
+		studio._btn(
+			"enc_noz_l" + str(li),
+			_clip(raw_llbl, 24),
+			Rect2(40, 206 + li * 42, 260, 36),
+			select_launch.bind(li)
+		)
+		studio.controls["enc_noz_l" + str(li)].add_theme_font_size_override("font_size", 13)
+		studio.controls["enc_noz_l" + str(li)].accessibility_name = "Select launch vehicle " + _clip(raw_llbl, 48)
+	for ti in mini(transfers.size(), 2):
+		var t_entry: Variant = transfers[ti]
+		var raw_tlbl: String = str((t_entry as Dictionary).get("short_label", "Transfer " + str(ti))) if t_entry is Dictionary else ("Transfer " + str(ti))
+		studio._btn(
+			"enc_noz_t" + str(ti),
+			_clip(raw_tlbl, 24),
+			Rect2(40, 206 + ti * 44, 260, 38),
+			select_transfer.bind(ti)
+		)
+		studio.controls["enc_noz_t" + str(ti)].add_theme_font_size_override("font_size", 13)
+		studio.controls["enc_noz_t" + str(ti)].accessibility_name = "Select interplanetary transfer " + _clip(raw_tlbl, 48)
+	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 464, 260, 36), copy_cli)
 
 	# Sub-tab 3: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
 	for i in MODE_LABELS.size():
@@ -263,9 +339,43 @@ func select_mode(idx: int) -> void:
 		host._sync()
 
 func select_nozzle(idx: int) -> void:
-	nozzle_index = clampi(idx, 0, nozzles.size() - 1)
+	nozzle_index = clampi(idx, 0, maxi(nozzles.size() - 1, 0))
+	sweep_active = false
 	if host:
 		host._sync()
+
+func select_nozzle_view(idx: int) -> void:
+	nozzle_view = clampi(idx, 0, NOZZLE_VIEW_LABELS.size() - 1)
+	if host:
+		host._sync()
+
+func toggle_nozzle_sweep() -> void:
+	if nozzle_sweep_frames.is_empty():
+		return
+	sweep_active = not sweep_active
+	if host:
+		host._sync()
+
+func _on_sweep_slider(val: float) -> void:
+	if nozzle_sweep_frames.is_empty():
+		return
+	sweep_index = clampi(int(round(val)), 0, nozzle_sweep_frames.size() - 1)
+	sweep_active = true
+	if host:
+		host._sync()
+
+func select_launch(idx: int) -> void:
+	launch_index = clampi(idx, 0, maxi(launches.size() - 1, 0))
+	if host:
+		host._sync()
+
+func select_transfer(idx: int) -> void:
+	transfer_index = clampi(idx, 0, maxi(transfers.size() - 1, 0))
+	if host:
+		host._sync()
+
+func slider_visible() -> bool:
+	return subtab == 2 and nozzle_view == 0 and not nozzle_sweep_frames.is_empty()
 
 func toggle_sound_bank() -> void:
 	sound_bank = 1 - sound_bank
@@ -322,8 +432,20 @@ func active_sound() -> Dictionary:
 	return {}
 
 func active_nozzle() -> Dictionary:
+	if sweep_active and sweep_index >= 0 and sweep_index < nozzle_sweep_frames.size() and nozzle_sweep_frames[sweep_index] is Dictionary:
+		return nozzle_sweep_frames[sweep_index]
 	if nozzle_index >= 0 and nozzle_index < nozzles.size() and nozzles[nozzle_index] is Dictionary:
 		return nozzles[nozzle_index]
+	return {}
+
+func active_launch() -> Dictionary:
+	if launch_index >= 0 and launch_index < launches.size() and launches[launch_index] is Dictionary:
+		return launches[launch_index]
+	return {}
+
+func active_transfer() -> Dictionary:
+	if transfer_index >= 0 and transfer_index < transfers.size() and transfers[transfer_index] is Dictionary:
+		return transfers[transfer_index]
 	return {}
 
 func play_soundboard(idx: int) -> void:
@@ -460,10 +582,25 @@ func copy_cli() -> void:
 			var pid: String = str(p.get("id", "whoopee"))
 			cmd = "fart quick --preset %s --format json" % _safe_token(pid, ALLOWED_SOUNDS, "whoopee")
 	elif subtab == 2:
-		var nz: Dictionary = active_nozzle()
-		var nspec: Dictionary = nz.get("spec", {}) if nz.get("spec", null) is Dictionary else {}
-		var nid: String = _safe_token(str(nspec.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
-		cmd = "fart propulsion nozzle %s" % nid
+		if nozzle_view == 1:
+			var lv: Dictionary = active_launch()
+			var veh: Dictionary = lv.get("vehicle", {}) if lv.get("vehicle", null) is Dictionary else {}
+			var vid: String = _safe_token(str(veh.get("id", "earth-leo-two-stage")), ALLOWED_VEHICLES, "earth-leo-two-stage")
+			cmd = "fart propulsion launch %s" % vid
+		elif nozzle_view == 2:
+			var tr: Dictionary = active_transfer()
+			var fp: Dictionary = tr.get("from_planet", {}) if tr.get("from_planet", null) is Dictionary else {}
+			var tp: Dictionary = tr.get("to_planet", {}) if tr.get("to_planet", null) is Dictionary else {}
+			var fid: String = _safe_token(str(fp.get("id", "earth")), ALLOWED_PLANETS, "earth")
+			var tid: String = _safe_token(str(tp.get("id", "mars")), ALLOWED_PLANETS, "mars")
+			cmd = "fart propulsion transfer %s %s" % [fid, tid]
+		elif sweep_active:
+			cmd = "fart propulsion sweep shock-inside-bell --steps 9"
+		else:
+			var nz: Dictionary = active_nozzle()
+			var nspec: Dictionary = nz.get("spec", {}) if nz.get("spec", null) is Dictionary else {}
+			var nid: String = _safe_token(str(nspec.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
+			cmd = "fart propulsion nozzle %s" % nid
 	else:
 		var f: Dictionary = active_frame()
 		var cli_mode: String = _safe_token(str(f.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
@@ -483,7 +620,13 @@ func control_visible(id: String) -> bool:
 			return false
 		return id.begins_with("enc_snd")
 	if subtab == 2:
-		return id.begins_with("enc_noz")
+		if id.begins_with("enc_noz_m") or id == "enc_noz_copy":
+			return true
+		if nozzle_view == 0:
+			return (id.begins_with("enc_noz") and not id.begins_with("enc_noz_l") and not id.begins_with("enc_noz_t"))
+		if nozzle_view == 1:
+			return id.begins_with("enc_noz_l")
+		return id.begins_with("enc_noz_t")
 	return id.begins_with("enc_mode") or id in ["enc_offgrid_ok", "enc_offgrid_bad", "enc_chill_flash", "enc_chill_mute", "enc_copy_cli"]
 
 func control_active(id: String) -> bool:
@@ -493,8 +636,16 @@ func control_active(id: String) -> bool:
 		return true
 	if subtab == 1 and id == "enc_snd" + str(sound_index):
 		return true
-	if subtab == 2 and id == "enc_noz" + str(nozzle_index):
-		return true
+	if subtab == 2:
+		if id == "enc_noz_m" + str(nozzle_view):
+			return true
+		if nozzle_view == 0:
+			if sweep_active:
+				return id == "enc_noz_sweep"
+			return id == "enc_noz" + str(nozzle_index)
+		if nozzle_view == 1:
+			return id == "enc_noz_l" + str(launch_index)
+		return id == "enc_noz_t" + str(transfer_index)
 	if subtab == 3 and id == "enc_mode" + str(mode_index):
 		return true
 	return false
@@ -516,6 +667,13 @@ func sync_controls(s) -> void:
 			btn.accessibility_name = ("Play sound preset " if s.humor else "Synthesize acoustic preset ") + _clip(label, 48)
 	s.controls.enc_snd_play.text = "Play Sound!" if s.humor else "Synthesize"
 	s.controls.enc_snd_play.accessibility_name = "Play selected real-physics acoustic preset"
+	if s.controls.has("enc_noz_sweep"):
+		if sweep_active and not nozzle_sweep_frames.is_empty():
+			var sf: Dictionary = active_nozzle()
+			var pr_v: float = _num(sf, "pressure_ratio_p0_over_pb", 1.0)
+			s.controls.enc_noz_sweep.text = "Sweep ON · P0/Pb = %s" % _sci(pr_v)
+		else:
+			s.controls.enc_noz_sweep.text = "Shock Sweep: Drag P0/Pb"
 
 func _num(d: Dictionary, key: String, fallback: float = 0.0) -> float:
 	var v: Variant = d.get(key, null)
@@ -857,6 +1015,12 @@ func _draw_soundboard(s) -> void:
 	s._text(372, 724, "Turning Humor off in the top-right Settings menu removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
 
 func _draw_nozzle(s) -> void:
+	if nozzle_view == 1:
+		_draw_ascent(s)
+		return
+	if nozzle_view == 2:
+		_draw_porkchop(s)
+		return
 	var ev: Dictionary = active_nozzle()
 	if ev.is_empty():
 		return
@@ -868,17 +1032,19 @@ func _draw_nozzle(s) -> void:
 	var raw_prof: Variant = ev.get("axial_profile", [])
 	var prof: Array = raw_prof if raw_prof is Array else []
 
-	s._text(42, 164, "De Laval Aerospace Nozzles", 17, s.ink, true)
-	s._text(42, 424, "Aerospace Solver Legend", 15, s.ink, true)
-	s._text(42, 450, "• Mach fill uses active Settings", 12, s.muted)
-	s._text(42, 468, "  scientific colormap (Cividis/etc)", 12, s.muted)
-	s._text(42, 492, "• Bright vertical bar = standing", 12, s.muted)
-	s._text(42, 510, "  Rankine-Hugoniot normal shock", 12, s.muted)
-	s._text(42, 534, "• Rays at exit = Prandtl-Meyer", 12, s.muted)
-	s._text(42, 552, "  underexpanded expansion fan", 12, s.muted)
-	s._text(42, 578, "• Redlich-Kwong Z flags real-gas", 12, s.muted)
-	s._text(42, 596, "  departures (>2% from ideal gas)", 12, s.muted)
-	s._text(42, 628, "CLI: fart propulsion nozzle|mission", 12, s.accent, true)
+	s._text(42, 198, "De Laval Aerospace Nozzles", 15, s.ink, true)
+	var pr_live: float = _num(sp, "chamber_pressure_pa", 0.0) / maxf(_num(sp, "ambient_pressure_pa", 1.0), 1e-3)
+	s._text(42, 416, "P0/Pb Shock Slider (%s)" % ("Vac" if _num(sp, "ambient_pressure_pa", 0.0) <= 0.0 else _sci(pr_live)), 12, s.accent if sweep_active else s.muted, sweep_active)
+	s._text(42, 524, "Aerospace Solver Legend", 14, s.ink, true)
+	s._text(42, 548, "• Drag P0/Pb slider to march", 12, s.muted)
+	s._text(42, 566, "  normal shock -> PM expansion", 12, s.muted)
+	s._text(42, 590, "• Bright vertical bar = standing", 12, s.muted)
+	s._text(42, 608, "  Rankine-Hugoniot normal shock", 12, s.muted)
+	s._text(42, 632, "• Rays at exit = Prandtl-Meyer", 12, s.muted)
+	s._text(42, 650, "  underexpanded expansion fan", 12, s.muted)
+	s._text(42, 676, "• Redlich-Kwong Z flags real-gas", 12, s.muted)
+	s._text(42, 694, "  departures (>2% from ideal gas)", 12, s.muted)
+	s._text(42, 724, "CLI: fart propulsion nozzle|launch", 11, s.accent, true)
 
 	# Top-right card: Mach-colored 33-station De Laval Cutaway + Centerline Mach/P Plot
 	s._box(348, 102, 892, 344)
@@ -1046,6 +1212,261 @@ func _draw_nozzle(s) -> void:
 			s._text(372, oy, "• %s  |  Δv avail %s m/s vs Hohmann %s m/s  [%s]" % [bname, _sci(dv_av), _sci(dv_req), "FEASIBLE" if ok_m else "SHORT"], 12, s.ink if ok_m else s.accent)
 			oy += 22
 	s._text(372, 732, "Scope: quasi-1D ideal-gas + adiabatic shock + Redlich-Kwong audit + 2-body Keplerian transfer (simulation only).", 11, s.muted)
+
+func _draw_ascent(s) -> void:
+	var ev: Dictionary = active_launch()
+	if ev.is_empty():
+		return
+	var veh: Dictionary = ev.get("vehicle", {}) if ev.get("vehicle", null) is Dictionary else {}
+	var loss: Dictionary = ev.get("losses", {}) if ev.get("losses", null) is Dictionary else {}
+	var mq: Dictionary = ev.get("max_q", {}) if ev.get("max_q", null) is Dictionary else {}
+	var orb: Dictionary = ev.get("orbit", {}) if ev.get("orbit", null) is Dictionary else {}
+	var raw_tr: Variant = ev.get("trajectory", [])
+	var trace: Array = raw_tr if raw_tr is Array else []
+	var raw_se: Variant = ev.get("stage_events", [])
+	var stage_ev: Array = raw_se if raw_se is Array else []
+
+	s._text(42, 198, "Multi-Stage Launch Vehicles", 15, s.ink, true)
+	s._text(42, 526, "Gravity-Turn RK4 Solver", 14, s.ink, true)
+	s._text(42, 552, "• US76 7-layer Earth / Mars CO2", 12, s.muted)
+	s._text(42, 570, "  atmosphere + transonic Cd(M)", 12, s.muted)
+	s._text(42, 594, "• Stage separation + closed Δv", 12, s.muted)
+	s._text(42, 612, "  gravity/drag/pressure ledger", 12, s.muted)
+	s._text(42, 640, "CLI: fart propulsion launch", 12, s.accent, true)
+
+	# Top-right card: Altitude vs Downrange Ascent Arc + Dynamic Pressure / Mach Plot
+	s._box(348, 102, 892, 344)
+	var vname: String = _clip(str(veh.get("display_name", "Launch Vehicle")), 62)
+	var ok_orb: bool = bool(orb.get("orbit_achieved", false))
+	s._text(372, 134, _clip(vname + ("   [ORBIT ACHIEVED]" if ok_orb else "   [SUBORBITAL]"), 86), 17, s.ink if ok_orb else s.accent, true)
+
+	var arc_rect := Rect2(372, 152, 538, 212)
+	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), arc_rect)
+	var q_rect := Rect2(926, 152, 290, 212)
+	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), q_rect)
+
+	var tr_n: int = mini(trace.size(), 96)
+	var max_dr: float = 1.0
+	var max_alt: float = 1.0
+	var max_t: float = 1.0
+	var max_q: float = 1.0
+	var max_m: float = 1.0
+	for ti in tr_n:
+		if trace[ti] is Dictionary:
+			var pt: Dictionary = trace[ti]
+			max_dr = maxf(max_dr, _num(pt, "downrange_m", 0.0))
+			max_alt = maxf(max_alt, _num(pt, "altitude_m", 0.0))
+			max_t = maxf(max_t, _num(pt, "time_s", 0.0))
+			max_q = maxf(max_q, _num(pt, "dynamic_pressure_pa", 0.0))
+			max_m = maxf(max_m, _num(pt, "mach", 0.0))
+
+	var ax0: float = 396.0
+	var aw: float = 486.0
+	var ay_bot: float = 336.0
+	var ah: float = 152.0
+	s.draw_line(Vector2(ax0, ay_bot), Vector2(ax0 + aw, ay_bot), s.faint, 1.0)
+	var s1_pts := PackedVector2Array()
+	var s2_pts := PackedVector2Array()
+	var mq_t: float = _num(mq, "time_s", -1.0)
+	var mq_pos := Vector2(-1.0, -1.0)
+	var best_mq_dt: float = 1e18
+	for ti in tr_n:
+		if trace[ti] is Dictionary:
+			var pt: Dictionary = trace[ti]
+			var gx: float = ax0 + clampf(_num(pt, "downrange_m", 0.0) / max_dr, 0.0, 1.0) * aw
+			var gy: float = ay_bot - clampf(_num(pt, "altitude_m", 0.0) / max_alt, 0.0, 1.0) * ah
+			var stg_i: int = int(_num(pt, "stage_index", 1.0))
+			if stg_i <= 1:
+				s1_pts.append(Vector2(gx, gy))
+			else:
+				if s2_pts.is_empty() and s1_pts.size() > 0:
+					s2_pts.append(s1_pts[s1_pts.size() - 1])
+				s2_pts.append(Vector2(gx, gy))
+			var dt_mq: float = absf(_num(pt, "time_s", 0.0) - mq_t)
+			if _num(mq, "dynamic_pressure_pa", 0.0) > 0.0 and dt_mq < best_mq_dt:
+				best_mq_dt = dt_mq
+				mq_pos = Vector2(gx, gy)
+	if s1_pts.size() > 1:
+		s.draw_polyline(s1_pts, s.accent, 2.8, true)
+	if s2_pts.size() > 1:
+		s.draw_polyline(s2_pts, s.ink, 2.6, true)
+	if s2_pts.size() > 0:
+		var sep_p: Vector2 = s2_pts[0]
+		s.draw_circle(sep_p, 5.0, s.ink)
+		s._text(clampf(sep_p.x + 8.0, ax0 + 8.0, ax0 + aw - 84.0), clampf(sep_p.y + 4.0, 180.0, 326.0), "Stage Sep", 11, s.ink, true)
+	if mq_pos.x > 0.0:
+		s.draw_circle(mq_pos, 5.0, Color("ff3b30"))
+		s._text(clampf(mq_pos.x + 8.0, ax0 + 8.0, ax0 + aw - 110.0), clampf(mq_pos.y - 12.0, 174.0, 316.0), "Max-Q (%.1f kPa)" % (_num(mq, "dynamic_pressure_pa", 0.0) / 1000.0), 11, Color("ff3b30"), true)
+	var alt_unit: String = "%.1f km" % (max_alt / 1000.0) if max_alt >= 1000.0 else "%.2f m" % max_alt
+	var dr_unit: String = "%.0f km" % (max_dr / 1000.0) if max_dr >= 1000.0 else "%.1f m" % max_dr
+	s._text(384, 170, "Altitude vs Downrange (S1 accent, S2 ink)  ·  Peak %s" % alt_unit, 11, s.ink, true)
+	s._text(384, 356, "Pad (0)                                         Downrange %s" % dr_unit, 10, s.muted)
+
+	# Right mini-plot: Dynamic Pressure q(t) & Mach(t)
+	s._text(938, 170, "Max-Q q(t) (accent) & Speed (ink)", 11, s.ink, true)
+	var qx0: float = 942.0
+	var qw: float = 256.0
+	var qy_bot: float = 336.0
+	var qh: float = 142.0
+	s.draw_line(Vector2(qx0, qy_bot), Vector2(qx0 + qw, qy_bot), s.faint, 1.0)
+	var q_pts := PackedVector2Array()
+	var v_pts := PackedVector2Array()
+	var max_v: float = maxf(_num(orb, "final_speed_m_s", 1.0), 1e-6)
+	for ti in tr_n:
+		if trace[ti] is Dictionary:
+			var pt: Dictionary = trace[ti]
+			var tx: float = qx0 + clampf(_num(pt, "time_s", 0.0) / max_t, 0.0, 1.0) * qw
+			var qy: float = qy_bot - clampf(_num(pt, "dynamic_pressure_pa", 0.0) / max_q, 0.0, 1.0) * qh
+			var vy: float = qy_bot - clampf(_num(pt, "speed_m_s", 0.0) / max_v, 0.0, 1.0) * qh
+			q_pts.append(Vector2(tx, qy))
+			v_pts.append(Vector2(tx, vy))
+	if q_pts.size() > 1 and _num(mq, "dynamic_pressure_pa", 0.0) > 0.0:
+		s.draw_polyline(q_pts, s.accent, 2.2, true)
+	if v_pts.size() > 1:
+		s.draw_polyline(v_pts, s.ink, 2.0, true)
+	s._text(938, 356, "t = 0 s                       Burnout %.1f s" % _num(orb, "burnout_time_s", 0.0), 10, s.muted)
+
+	var vid_safe: String = _safe_token(str(veh.get("id", "earth-leo-two-stage")), ALLOWED_VEHICLES, "earth-leo-two-stage")
+	s._text(372, 394, "Liftoff Mass: %s kg  ·  Payload: %s kg  ·  Liftoff TWR: %.2f  ·  Stages: %d" % [_sci(_num(veh, "liftoff_mass_kg", 0.0)), _sci(_num(veh, "payload_mass_kg", 0.0)), _num(veh, "liftoff_twr", 0.0), int(_num(veh, "stage_count", 1.0))], 12, s.ink)
+	s._text(372, 422, "CLI: fart propulsion launch %s   ·   SHA-256: %s" % [vid_safe, _clip(str(ev.get("record_sha256", "")), 20)], 12, s.accent, true)
+
+	# Bottom-right card: Closed Delta-V Loss Ledger & Final Keplerian Orbit
+	s._box(348, 464, 892, 286)
+	s._text(372, 496, "Closed Delta-V Loss Ledger & Final Orbital Insertion", 16, s.ink, true)
+	var dv_id: float = _num(loss, "ideal_vacuum_dv_m_s", 0.0)
+	var dv_del: float = _num(loss, "delivered_dv_m_s", 0.0)
+	var dv_g: float = _num(loss, "gravity_loss_m_s", 0.0)
+	var dv_d: float = _num(loss, "drag_loss_m_s", 0.0)
+	var dv_p: float = _num(loss, "pressure_loss_m_s", 0.0)
+	s._text(372, 532, "Ideal Vac Δv = %s m/s   ·   Delivered Δv = %s m/s   ·   Final Speed = %s m/s" % [_sci(dv_id), _sci(dv_del), _sci(_num(orb, "final_speed_m_s", 0.0))], 14, s.accent, true)
+	s._text(372, 560, "Gravity Loss = %s m/s   ·   Aero Drag Loss = %s m/s   ·   Back-Pressure Loss = %s m/s" % [_sci(dv_g), _sci(dv_d), _sci(dv_p)], 13, s.ink)
+	var pe_alt: float = _num(orb, "final_periapsis_altitude_m", 0.0)
+	var ap_v: Variant = orb.get("final_apoapsis_altitude_m", null)
+	var ap_txt: String = (_sci(float(ap_v)) + " m") if ((ap_v is int or ap_v is float) and is_finite(float(ap_v))) else "hyperbolic"
+	s._text(372, 588, "Final Orbit: Periapsis = %s m   ·   Apoapsis = %s   ·   Eccentricity e = %.4f" % [_sci(pe_alt), ap_txt, _num(orb, "final_eccentricity", 0.0)], 13, s.ink)
+	s._line(372, 612, 1216)
+	var sy: int = 640
+	s._text(372, sy, "Max-Q = %s Pa at t = %.1f s (alt = %s m, M = %.2f)" % [_sci(_num(mq, "dynamic_pressure_pa", 0.0)), _num(mq, "time_s", 0.0), _sci(_num(mq, "altitude_m", 0.0)), _num(mq, "mach", 0.0)], 13, s.ink, true)
+	sy += 24
+	for si in mini(stage_ev.size(), 2):
+		if stage_ev[si] is Dictionary:
+			var se: Dictionary = stage_ev[si]
+			s._text(372, sy, "• Stage %d (%s) burnout at t = %.1f s · alt = %s m · speed = %s m/s" % [int(_num(se, "stage_index", 1.0)), _clip(str(se.get("stage_name", "Stage")), 24), _num(se, "time_s", 0.0), _sci(_num(se, "altitude_m", 0.0)), _sci(_num(se, "speed_m_s", 0.0))], 12, s.muted)
+			sy += 22
+	s._text(372, 732, "Scope: planar 2D RK4 multi-stage ascent with US76/Mars atmosphere; omits Earth rotation, winds, and 3D inclination.", 11, s.muted)
+
+func _draw_porkchop(s) -> void:
+	var ev: Dictionary = active_transfer()
+	if ev.is_empty():
+		return
+	var fp: Dictionary = ev.get("from_planet", {}) if ev.get("from_planet", null) is Dictionary else {}
+	var tp: Dictionary = ev.get("to_planet", {}) if ev.get("to_planet", null) is Dictionary else {}
+	var tr: Dictionary = ev.get("transfer", {}) if ev.get("transfer", null) is Dictionary else {}
+	var pk: Dictionary = ev.get("porkchop", {}) if ev.get("porkchop", null) is Dictionary else {}
+	var raw_cells: Variant = pk.get("cells", [])
+	var cells: Array = raw_cells if raw_cells is Array else []
+
+	s._text(42, 198, "Interplanetary Transfers", 15, s.ink, true)
+	s._text(42, 526, "Universal Lambert Solver", 14, s.ink, true)
+	s._text(42, 552, "• Stumpff C(z), S(z) elliptic,", 12, s.muted)
+	s._text(42, 570, "  parabolic & hyperbolic arcs", 12, s.muted)
+	s._text(42, 594, "• 9×9 Porkchop Δv grid colored", 12, s.muted)
+	s._text(42, 612, "  by active CVD-safe colormap", 12, s.muted)
+	s._text(42, 640, "CLI: fart propulsion transfer", 12, s.accent, true)
+
+	# Top-right card: 9x9 Porkchop Heatmap + Heliocentric Transfer Orbit Diagram
+	s._box(348, 102, 892, 344)
+	var fname: String = _clip(str(fp.get("display_name", "Earth")), 20)
+	var tname: String = _clip(str(tp.get("display_name", "Mars")), 20)
+	s._text(372, 134, "Patched-Conic Lambert Porkchop   /   %s -> %s" % [fname, tname], 18, s.ink, true)
+
+	var map_rect := Rect2(372, 152, 538, 212)
+	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), map_rect)
+	var orb_rect := Rect2(926, 152, 290, 212)
+	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), orb_rect)
+
+	var n_grid: int = maxi(int(_num(pk, "grid_size", 9.0)), 1)
+	var min_dv: float = _num(pk, "min_dv_m_s", 1.0)
+	var max_dv: float = maxf(_num(pk, "max_dv_m_s", min_dv + 1.0), min_dv + 1.0)
+	var gx0: float = 416.0
+	var gy0: float = 178.0
+	var gw: float = 468.0
+	var gh: float = 152.0
+	var cw: float = gw / float(n_grid)
+	var ch: float = gh / float(n_grid)
+	var best_idx: int = -1
+	var best_val: float = 1e30
+	for ci in mini(cells.size(), n_grid * n_grid):
+		if cells[ci] is Dictionary:
+			var cell: Dictionary = cells[ci]
+			var dv_c: float = _num(cell, "total_dv_m_s", max_dv)
+			if dv_c < best_val:
+				best_val = dv_c
+				best_idx = ci
+			var row: int = floori(float(ci) / float(n_grid))
+			var col: int = ci % n_grid
+			var norm_c: float = clampf((dv_c - min_dv) / (max_dv - min_dv), 0.0, 1.0)
+			# Invert so low-delta-v sweet spot glows bright!
+			var c_col: Color = s._heat(1.0 - norm_c)
+			var rx: float = gx0 + float(col) * cw
+			var ry: float = gy0 + float(n_grid - 1 - row) * ch
+			s.draw_rect(Rect2(rx + 1.0, ry + 1.0, cw - 2.0, ch - 2.0), c_col)
+	if best_idx >= 0:
+		var brow: int = floori(float(best_idx) / float(n_grid))
+		var bcol: int = best_idx % n_grid
+		var bx: float = gx0 + (float(bcol) + 0.5) * cw
+		var by: float = gy0 + (float(n_grid - 1 - brow) + 0.5) * ch
+		s.draw_arc(Vector2(bx, by), 7.5, 0.0, TAU, 24, Color.WHITE, 2.2, true)
+		s.draw_arc(Vector2(bx, by), 9.2, 0.0, TAU, 24, Color.BLACK, 1.2, true)
+	s._text(384, 170, "9×9 Total Δv Porkchop (bright = low Δv %.2f km/s; circle = sweet spot)" % (min_dv / 1000.0), 11, s.ink, true)
+	s._text(384, 354, "X: Time of Flight (0.65..1.35 × Hohmann)   ·   Y: Departure Offset (days)", 10, s.muted)
+
+	# Right mini-diagram: Heliocentric orbits + Hohmann/Lambert transfer ellipse
+	s._text(938, 170, "Heliocentric Transfer Arc", 11, s.ink, true)
+	var oc := Vector2(1071.0, 266.0)
+	var r_from_au: float = _num(fp, "semi_major_axis_au", 1.0)
+	var r_to_au: float = _num(tp, "semi_major_axis_au", 1.524)
+	var r_max_au: float = maxf(r_from_au, r_to_au)
+	var r1_px: float = 28.0 + 48.0 * (r_from_au / r_max_au)
+	var r2_px: float = 28.0 + 48.0 * (r_to_au / r_max_au)
+	s.draw_circle(oc, 6.0, Color("f5b041"))
+	s.draw_arc(oc, r1_px, 0.0, TAU, 48, s.muted, 1.5, true)
+	s.draw_arc(oc, r2_px, 0.0, TAU, 48, s.ink, 1.5, true)
+	var arc_pts := PackedVector2Array()
+	var ang_rad: float = deg_to_rad(clampf(_num(tr, "transfer_angle_deg", 180.0), 30.0, 330.0))
+	for ai in 33:
+		var u: float = float(ai) / 32.0
+		var th: float = u * ang_rad
+		var rr: float = lerpf(r1_px, r2_px, 0.5 - 0.5 * cos(u * PI))
+		arc_pts.append(oc + Vector2(rr * cos(th), -rr * sin(th)))
+	if arc_pts.size() > 1:
+		s.draw_polyline(arc_pts, s.accent, 2.6, true)
+		s.draw_circle(arc_pts[0], 4.0, s.ink)
+		s.draw_circle(arc_pts[arc_pts.size() - 1], 4.5, s.accent)
+	s._text(938, 356, "Sun (center) · %.2f AU -> %.2f AU" % [r_from_au, r_to_au], 10, s.muted)
+
+	var fid_s: String = _safe_token(str(fp.get("id", "earth")), ALLOWED_PLANETS, "earth")
+	var tid_s: String = _safe_token(str(tp.get("id", "mars")), ALLOWED_PLANETS, "mars")
+	s._text(372, 394, "Time of Flight: %.1f days (Hohmann %.1f d)   ·   Transfer Angle: %.1f°   ·   Synodic: %.1f d" % [_num(tr, "tof_days", 0.0), _num(tr, "hohmann_tof_days", 0.0), _num(tr, "transfer_angle_deg", 180.0), _num(tr, "synodic_period_days", 0.0)], 12, s.ink)
+	s._text(372, 422, "CLI: fart propulsion transfer %s %s   ·   SHA-256: %s" % [fid_s, tid_s, _clip(str(ev.get("record_sha256", "")), 20)], 12, s.accent, true)
+
+	# Bottom-right card: Departure C3, Hyperbolic Excess & Oberth Burns
+	s._box(348, 464, 892, 286)
+	s._text(372, 496, "Patched-Conic Oberth Departure / Arrival Budget & Residual", 16, s.ink, true)
+	var c3: float = _num(tr, "departure_c3_km2_s2", 0.0)
+	var vinf1: float = _num(tr, "departure_v_inf_m_s", 0.0) / 1000.0
+	var dv_dep: float = _num(tr, "departure_burn_dv_m_s", 0.0) / 1000.0
+	var vinf2: float = _num(tr, "arrival_v_inf_m_s", 0.0) / 1000.0
+	var dv_arr: float = _num(tr, "arrival_capture_dv_m_s", 0.0) / 1000.0
+	var dv_tot: float = _num(tr, "total_dv_m_s", 0.0) / 1000.0
+	var lam_res: float = _num(tr, "tof_residual_rel", 0.0)
+	s._text(372, 534, "Characteristic Energy C3 = %.2f km²/s²   ·   Total Mission Δv = %.3f km/s" % [c3, dv_tot], 15, s.accent, true)
+	s._text(372, 566, "Departure: v_inf = %.3f km/s   ·   Parking-Orbit Oberth Burn Δv1 = %.3f km/s" % [vinf1, dv_dep], 13, s.ink)
+	s._text(372, 594, "Arrival:   v_inf = %.3f km/s   ·   Capture Burn Δv2 = %.3f km/s" % [vinf2, dv_arr], 13, s.ink)
+	s._line(372, 622, 1216)
+	s._text(372, 650, "Lambert TOF Closure Residual: %s   ·   Porkchop Range: %.2f .. %.2f km/s" % [_sci(lam_res), min_dv / 1000.0, max_dv / 1000.0], 13, s.ink, true)
+	s._text(372, 680, "Tune TOF or transfer angle via CLI/MCP:  fart propulsion transfer earth mars --tof-days 180 --transfer-angle-deg 150", 12, s.muted)
+	s._text(372, 732, "Scope: coplanar circular-planet patched-conic universal Lambert; omits eccentricity, inclination, and gravity assists.", 11, s.muted)
 
 func _draw_enclosure(s) -> void:
 	var frame: Dictionary = active_frame()
