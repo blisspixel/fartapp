@@ -92,7 +92,7 @@ func TestHandbookMatchesParityCatalog(t *testing.T) {
 		}
 	}
 	for _, phrase := range []string{
-		"go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.11",
+		"go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.12",
 		"go install ./cmd/fartapp",
 		"cargo install --locked --path crates/fart-cli",
 		"fartapp completion bash",

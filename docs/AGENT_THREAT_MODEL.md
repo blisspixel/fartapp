@@ -8,7 +8,7 @@ matched-baseline evaluation methodology for F.A.R.T. Lab.
 
 - **MCP (`2026-07-28` stdio JSON-RPC):** Exposed via `fart mcp describe` and
   `fart mcp stdio` (`crates/fart-services/src/agent_play.rs`). Supports
-  `initialize`, `ping`, `tools/list`, `tools/call` (12 read-only tools including
+  `initialize`, `ping`, `tools/list`, `tools/call` (18 read-only tools including
   `valve_design`, `bench_worksheet`, `equation_lookup`, `world_profile_eval`,
   `calc_convert`, `calc_roots`, `universe_eval`, and `propulsion_nozzle`), `resources/list`, and `resources/read`
   over bounded line-delimited stdin/stdout with zero ambient network listening.

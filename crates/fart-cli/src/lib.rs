@@ -207,6 +207,9 @@ pub fn run(
     if args.first().is_some_and(|arg| arg == "propulsion") {
         return wave13::run_propulsion_cmd(&args[1..], stdout, stderr);
     }
+    if args.first().is_some_and(|arg| arg == "report") {
+        return wave13::run_report_cmd(&args[1..], stdout, stderr);
+    }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);
     }

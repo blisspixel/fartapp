@@ -458,7 +458,7 @@ fart mcp stdio
 ```
 
 Planned broader stateful session tools (for future interactive ranked agent play
-beyond the current 12 read-only tools) include:
+beyond the current 18 read-only tools) include:
 
 - `scenario_draft`
 - `scenario_validate`

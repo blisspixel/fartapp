@@ -106,7 +106,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.11
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.12
 ```
 
 `fartapp version` prints the module version from that install. A commit is
@@ -161,8 +161,9 @@ commands leave an existing file unchanged unless `--force` is also given.
 | profile | no | yes | Saved world/character profiles, three-depth workbench, mystery/duet handoff, offline equation reference |
 | data | no | yes | Uneven-time harmonic WLS, planetary radiometer channels, hidden-trace puzzle, parallel streaming scale, worker latency bench |
 | calc | no | yes | Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, LM trace fitting |
-| universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, real-physics soundboard, and planetary acoustic voices |
-| propulsion | no | yes | De Laval converging-diverging nozzles, Rankine-Hugoniot normal shocks, Redlich-Kwong real-gas compressibility `Z`, and Tsiolkovsky/Hohmann orbital transfers |
+| universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, real-physics soundboard, planetary voices, and 5-gas laboratory voices |
+| propulsion | no | yes | De Laval converging-diverging nozzles, Rankine-Hugoniot normal shocks, `P0/Pb` sweeps, Peng-Robinson/Redlich-Kwong real-gas EOS, multi-stage ascent, Hohmann & Lambert porkchop transfers |
+| report | no | yes | Pure-Rust reproducible Markdown, LaTeX (`booktabs`), and Cividis vector SVG lab reports (`bench`, `nozzle`, `launch`, `transfer`) |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
 | broadcast | no | yes | Rust CLI |
@@ -232,11 +233,11 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI (`fart`) implements all 46 commands in `internal/cli/parity.tsv`,
+The native Rust CLI (`fart`) implements all 47 commands in `internal/cli/parity.tsv`,
 spanning core physics & law probes (`law`, `scenario`, `reservoir`, `restriction`,
 `walk`, `evidence`, `assurance`, `reference`, `field`, `surrogate`, `model`,
-`capability`, `expand`), workbench, calculator, multiverse & propulsion (`vent`,
-`bench`, `profile`, `data`, `calc`, `universe`, `propulsion`, `worker`, `dock`),
+`capability`, `expand`), workbench, calculator, multiverse, propulsion & reports (`vent`,
+`bench`, `profile`, `data`, `calc`, `universe`, `propulsion`, `report`, `worker`, `dock`),
 play/worlds/audio/artifacts (`quick`, `quickplay`, `broadcast`, `chill`,
 `freestyle`, `ensemble`, `translate`, `symphony`, `radio`, `artifact`, `card`),
 and sessions/archives/agents/operations (`play`, `archive`, `ask`, `mcp`, `a2a`,

@@ -19,15 +19,16 @@ use fart_services::go_compat::{
 };
 use fart_services::lab10::generate_config_asset;
 use fart_services::multiverse::{
-    UniverseOverrides, soundboard_bundle_json, universe_compare_json, universe_eval_json,
-    universe_list_json, world_voices_bundle_json,
+    UniverseOverrides, gas_voices_bundle_json, soundboard_bundle_json, universe_compare_json,
+    universe_eval_json, universe_list_json, world_voices_bundle_json,
 };
 use fart_services::profiles::sanitize_token;
 use fart_services::propulsion::{
     NozzleOverrides, propulsion_launch_json, propulsion_list_json,
     propulsion_mission_for_body_json, propulsion_nozzle_json, propulsion_nozzle_sweep_json,
-    propulsion_realgas_json, propulsion_transfer_json,
+    propulsion_realgas_eos_json, propulsion_transfer_json,
 };
+use fart_services::publish::generate_lab_report;
 use fart_services::worker::{MAX_WORKER_LINE_BYTES, WorkerSession};
 
 use crate::{diagnostic, help, is_valid_output_path, output};
@@ -1297,11 +1298,26 @@ pub(super) fn run_universe_cmd(
                 ),
             }
         }
+        "gases" => {
+            if rest.len() == 1 && matches!(rest[0].to_str(), Some("-h" | "--help")) {
+                return output(help::UNIVERSE.as_bytes(), stdout, stderr);
+            }
+            if !rest.is_empty() {
+                return diagnostic(stderr, "usage: fart universe gases\n");
+            }
+            match gas_voices_bundle_json() {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(
+                    stderr,
+                    &format!("universe gases failed: {}\n", sanitize_token(&e)),
+                ),
+            }
+        }
         "eval" => run_universe_eval(rest, stdout, stderr),
         "compare" => run_universe_compare(rest, stdout, stderr),
         _ => diagnostic(
             stderr,
-            "unknown universe subcommand; use list, eval, compare, soundboard, or voices\n",
+            "unknown universe subcommand; use list, eval, compare, soundboard, voices, or gases\n",
         ),
     }
 }
@@ -1793,6 +1809,10 @@ fn run_propulsion_realgas(args: &[OsString], stdout: &mut dyn Write, stderr: &mu
     let mut gas_id: Option<String> = None;
     let mut temp_k: Option<f64> = None;
     let mut pressure_pa: Option<f64> = None;
+    let mut eos = "redlich-kwong".to_owned();
+    let mut saw_eos = false;
+    let mut coupled = false;
+    let mut exit_pa: Option<f64> = None;
     let mut end_opts = false;
     let mut i = 0usize;
     while i < args.len() {
@@ -1816,44 +1836,81 @@ fn run_propulsion_realgas(args: &[OsString], stdout: &mut dyn Write, stderr: &mu
             continue;
         }
         let (flag, inline) = split_flag_inline(tok);
-        if !matches!(flag, "--temp-k" | "--pressure-pa") {
-            return diagnostic(
-                stderr,
-                &format!(
-                    "propulsion realgas: unknown option '{}'\n",
-                    sanitize_token(flag)
-                ),
-            );
-        }
-        let val =
-            match next_flag_val(args, &mut i, inline, flag).and_then(|s| parse_f64_arg(s, flag)) {
-                Ok(v) => v,
-                Err(e) => return diagnostic(stderr, &format!("propulsion realgas: {e}\n")),
-            };
         match flag {
-            "--temp-k" => {
-                if temp_k.is_some() {
-                    return diagnostic(stderr, "propulsion realgas: duplicate --temp-k\n");
+            "--coupled" => {
+                if inline.is_some() {
+                    return diagnostic(stderr, "propulsion realgas: --coupled takes no value\n");
                 }
-                temp_k = Some(val);
+                coupled = true;
             }
-            "--pressure-pa" => {
-                if pressure_pa.is_some() {
-                    return diagnostic(stderr, "propulsion realgas: duplicate --pressure-pa\n");
+            "--eos" => {
+                if saw_eos {
+                    return diagnostic(stderr, "propulsion realgas: duplicate --eos\n");
                 }
-                pressure_pa = Some(val);
+                match next_flag_val(args, &mut i, inline, flag) {
+                    Ok(v) => {
+                        eos = v.to_owned();
+                        saw_eos = true;
+                    }
+                    Err(e) => return diagnostic(stderr, &format!("propulsion realgas: {e}\n")),
+                }
             }
-            _ => unreachable!(),
+            "--temp-k" | "--pressure-pa" | "--exit-pa" => {
+                let val = match next_flag_val(args, &mut i, inline, flag)
+                    .and_then(|s| parse_f64_arg(s, flag))
+                {
+                    Ok(v) => v,
+                    Err(e) => return diagnostic(stderr, &format!("propulsion realgas: {e}\n")),
+                };
+                match flag {
+                    "--temp-k" => {
+                        if temp_k.is_some() {
+                            return diagnostic(stderr, "propulsion realgas: duplicate --temp-k\n");
+                        }
+                        temp_k = Some(val);
+                    }
+                    "--pressure-pa" => {
+                        if pressure_pa.is_some() {
+                            return diagnostic(
+                                stderr,
+                                "propulsion realgas: duplicate --pressure-pa\n",
+                            );
+                        }
+                        pressure_pa = Some(val);
+                    }
+                    "--exit-pa" => {
+                        if exit_pa.is_some() {
+                            return diagnostic(stderr, "propulsion realgas: duplicate --exit-pa\n");
+                        }
+                        exit_pa = Some(val);
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            _ => {
+                return diagnostic(
+                    stderr,
+                    &format!(
+                        "propulsion realgas: unknown option '{}'\n",
+                        sanitize_token(flag)
+                    ),
+                );
+            }
         }
         i += 1;
     }
     let (Some(gid), Some(tk), Some(pa)) = (gas_id, temp_k, pressure_pa) else {
         return diagnostic(
             stderr,
-            "usage: fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA\n",
+            "usage: fart propulsion realgas <gas-id> --temp-k K --pressure-pa PA [--eos redlich-kwong|peng-robinson] [--coupled] [--exit-pa PA]\n",
         );
     };
-    match propulsion_realgas_json(&gid, tk, pa) {
+    let coupled_exit = if coupled || exit_pa.is_some() {
+        Some(exit_pa.unwrap_or(101_325.0))
+    } else {
+        None
+    };
+    match propulsion_realgas_eos_json(&gid, tk, pa, &eos, coupled_exit) {
         Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
         Err(e) => diagnostic(
             stderr,
@@ -2090,4 +2147,106 @@ fn run_propulsion_sweep(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             &format!("propulsion sweep failed: {}\n", sanitize_token(&e)),
         ),
     }
+}
+
+/// Dispatch `fart report <bench|nozzle|launch|transfer> [target] [--format md|tex|svg] [--output PATH] [--force]`.
+pub(super) fn run_report_cmd(
+    args: &[OsString],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.is_empty()
+        || (args.len() == 1 && matches!(args[0].to_str(), Some("-h" | "--help" | "help")))
+    {
+        return output(help::REPORT.as_bytes(), stdout, stderr);
+    }
+    let Some(kind) = args[0].to_str() else {
+        return diagnostic(stderr, "report: invalid UTF-8 subcommand\n");
+    };
+    let mut target: Option<String> = None;
+    let mut format = "md".to_owned();
+    let mut saw_format = false;
+    let mut out_path: Option<OsString> = None;
+    let mut force = false;
+    let mut end_opts = false;
+    let mut i = 1usize;
+    while i < args.len() {
+        let Some(tok) = args[i].to_str() else {
+            return diagnostic(stderr, "report: invalid UTF-8 argument\n");
+        };
+        if !end_opts && tok == "--" {
+            end_opts = true;
+            i += 1;
+            continue;
+        }
+        if !end_opts && matches!(tok, "-h" | "--help") {
+            return output(help::REPORT.as_bytes(), stdout, stderr);
+        }
+        if end_opts || !tok.starts_with('-') {
+            if target.is_some() {
+                return diagnostic(stderr, "report: unexpected extra positional argument\n");
+            }
+            target = Some(tok.to_owned());
+            i += 1;
+            continue;
+        }
+        let (flag, inline) = split_flag_inline(tok);
+        match flag {
+            "--format" => {
+                if saw_format {
+                    return diagnostic(stderr, "report: duplicate --format\n");
+                }
+                match next_flag_val(args, &mut i, inline, flag) {
+                    Ok(v) => {
+                        format = v.to_owned();
+                        saw_format = true;
+                    }
+                    Err(e) => return diagnostic(stderr, &format!("report: {e}\n")),
+                }
+            }
+            "--output" => {
+                if out_path.is_some() {
+                    return diagnostic(stderr, "report: duplicate --output\n");
+                }
+                let raw = match next_flag_val(args, &mut i, inline, flag) {
+                    Ok(v) => OsString::from(v),
+                    Err(e) => return diagnostic(stderr, &format!("report: {e}\n")),
+                };
+                if !is_valid_output_path(&raw) {
+                    return diagnostic(stderr, "report: --output requires a valid file path\n");
+                }
+                out_path = Some(raw);
+            }
+            "--force" => {
+                if inline.is_some() {
+                    return diagnostic(stderr, "report: --force takes no value\n");
+                }
+                force = true;
+            }
+            _ => {
+                return diagnostic(
+                    stderr,
+                    &format!("report: unknown option '{}'\n", sanitize_token(flag)),
+                );
+            }
+        }
+        i += 1;
+    }
+
+    let rendered = match generate_lab_report(kind, target.as_deref(), &format) {
+        Ok(s) => s,
+        Err(e) => return diagnostic(stderr, &format!("report failed: {}\n", sanitize_token(&e))),
+    };
+    if let Some(ref p) = out_path {
+        if let Err(e) =
+            fart_services::quick::write_wav_atomic(Path::new(p), rendered.as_bytes(), force)
+        {
+            return diagnostic(
+                stderr,
+                &format!("report write failed: {}\n", sanitize_token(&e)),
+            );
+        }
+        return 0;
+    }
+    output(rendered.as_bytes(), stdout, stderr)
 }

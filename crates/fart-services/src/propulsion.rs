@@ -16,6 +16,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::profiles::sanitize_token;
+use fart_core::realgas::{
+    find_real_gas_species, peng_robinson_state, solve_coupled_realgas_nozzle,
+};
 
 /// Schema for `fart propulsion list`.
 pub const PROPULSION_LIST_SCHEMA: &str = "fart.propulsion-list/v1";
@@ -572,6 +575,101 @@ pub fn propulsion_realgas_json(
     let mut out = payload;
     out["record_sha256"] = json!(sha);
     Ok(out.to_string())
+}
+
+/// Evaluate real-gas EOS (`redlich-kwong` or `peng-robinson` with NASA7 `c_p(T)/R`,
+/// Joule-Thomson `mu_JT`, real-gas speed of sound, and optional coupled isentropic nozzle expansion).
+pub fn propulsion_realgas_eos_json(
+    gas_id: &str,
+    temperature_k: f64,
+    pressure_pa: f64,
+    eos: &str,
+    coupled_exit_pa: Option<f64>,
+) -> Result<String, String> {
+    match eos {
+        "redlich-kwong" | "rk" => {
+            if coupled_exit_pa.is_some() {
+                return Err(
+                    "--coupled real-gas nozzle expansion requires --eos peng-robinson".to_owned(),
+                );
+            }
+            propulsion_realgas_json(gas_id, temperature_k, pressure_pa)
+        }
+        "peng-robinson" | "pr" => {
+            let sp = find_real_gas_species(gas_id).ok_or_else(|| {
+                format!(
+                    "unknown real-gas species '{}'; supported: air, nitrogen-n2, lox-o2, co2, methane-ch4, hydrogen-h2, helium-he, methalox-exhaust, sf6",
+                    sanitize_token(gas_id)
+                )
+            })?;
+            let st = peng_robinson_state(&sp, temperature_k, pressure_pa)?;
+            let coupled = if let Some(pe) = coupled_exit_pa {
+                let nz = solve_coupled_realgas_nozzle(&sp, temperature_k, pressure_pa, pe)?;
+                Some(json!({
+                    "exit_pressure_pa": pe,
+                    "exit_temperature_k": nz.exit.temperature_k,
+                    "exit_compressibility_z": nz.exit.compressibility_z,
+                    "throat_pressure_pa": nz.throat_pressure_pa,
+                    "throat_temperature_k": nz.throat_temperature_k,
+                    "choked_mass_flux_kg_m2_s": nz.choked_mass_flux_kg_m2_s,
+                    "exit_velocity_m_s": nz.exit_velocity_m_s,
+                    "exit_mach": nz.exit_mach,
+                    "specific_impulse_s": nz.specific_impulse_s,
+                    "ideal_comparison_velocity_m_s": nz.ideal_comparison_velocity_m_s,
+                    "ideal_comparison_isp_s": nz.ideal_comparison_isp_s,
+                    "isp_real_vs_ideal_pct": nz.isp_real_vs_ideal_pct,
+                    "isentropic_residual_j_kg_k": nz.isentropic_residual_j_kg_k
+                }))
+            } else {
+                None
+            };
+            let payload = json!({
+                "schema": PROPULSION_REALGAS_SCHEMA,
+                "gas": {
+                    "id": sp.id,
+                    "display_name": sp.display_name,
+                    "molar_mass_kg_mol": sp.molar_mass_kg_mol,
+                    "critical_temperature_k": sp.critical_temperature_k,
+                    "critical_pressure_pa": sp.critical_pressure_pa,
+                    "acentric_factor": sp.acentric_factor
+                },
+                "state": {
+                    "temperature_k": temperature_k,
+                    "pressure_pa": pressure_pa
+                },
+                "audit": {
+                    "eos": "peng-robinson-1976-nasa7",
+                    "compressibility_z": st.compressibility_z,
+                    "ideal_departure_pct": st.ideal_departure_pct,
+                    "reduced_temperature": st.reduced_temperature,
+                    "reduced_pressure": st.reduced_pressure,
+                    "cubic_residual": st.cubic_residual,
+                    "density_kg_m3": st.density_kg_m3,
+                    "fugacity_coeff": st.fugacity_coeff,
+                    "enthalpy_departure_j_kg": st.enthalpy_departure_j_kg,
+                    "entropy_departure_j_kg_k": st.entropy_departure_j_kg_k,
+                    "ideal_gamma_nasa7": st.ideal_gamma,
+                    "real_cp_j_kg_k": st.real_cp_j_kg_k,
+                    "real_cv_j_kg_k": st.real_cv_j_kg_k,
+                    "sound_speed_m_s": st.sound_speed_m_s,
+                    "ideal_sound_speed_m_s": st.ideal_sound_speed_m_s,
+                    "joule_thomson_k_per_pa": st.joule_thomson_k_per_pa,
+                    "real_gas_warning": st.real_gas_warning,
+                    "regime_note": st.regime_note
+                },
+                "coupled_nozzle": coupled,
+                "model_scope": "Peng-Robinson (1976) cubic EOS with minimum-fugacity root selection and NASA7 ideal-gas heat capacity polynomials; simulation only, not NIST REFPROP multi-parameter empirical validation"
+            });
+            let sha = canonical_sha256(&payload)?;
+            let mut out = payload;
+            out["record_sha256"] = json!(sha);
+            Ok(out.to_string())
+        }
+        other => Err(format!(
+            "unsupported EOS '{}'; expected redlich-kwong or peng-robinson",
+            sanitize_token(other)
+        )),
+    }
 }
 
 fn ascent_eval_value(ev: &AscentEvaluation) -> Result<Value, String> {

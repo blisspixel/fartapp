@@ -463,6 +463,7 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
             observer_distance_m: 1.0,
             vacuum: false,
             no_joke: false,
+            ..QuickRunRequest::default()
         };
         let rep = run_quick(&req)?;
         let pcm_bytes = if rep.wav_bytes.len() > 44 {
@@ -659,6 +660,140 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
         "count": voices.len(),
         "physics_note": "Same 100 mL / 930 Pa chamber synthesized with planet-specific R, gamma, viscosity, P, T, and rho; non-vacuum playback is peak-normalized while radiated_rms_pa retains physical pressure; Moon vacuum enforces exact zero radiated pressure.",
         "voices": voices
+    })
+    .to_string())
+}
+
+/// Synthesize the same calibrated 100 mL / 930 Pa Earth sea-level chamber filled with 5 distinct
+/// laboratory gases (Dry Air, Helium-4, Methane, CO2, and SF6) using exact gas R, gamma, density,
+/// and viscosity through the coupled Rust two-mass oscillator and monopole radiator.
+pub fn gas_voices_bundle_json() -> Result<String, String> {
+    use fart_core::acoustics::{SourceMorphology, synthesize_procedural_audio};
+
+    struct GasVoiceSpec {
+        id: &'static str,
+        fun_title: &'static str,
+        science_title: &'static str,
+        molar_mass_kg_mol: f64,
+        gamma: f64,
+        viscosity_pa_s: f64,
+        character_style: &'static str,
+        fun_caption: &'static str,
+        science_caption: &'static str,
+    }
+
+    let specs = [
+        GasVoiceSpec {
+            id: "air",
+            fun_title: "Dry Earth Air",
+            science_title: "Dry Air (28.96 g/mol, c = 343 m/s)",
+            molar_mass_kg_mol: 0.028_964_7,
+            gamma: 1.40,
+            viscosity_pa_s: 1.81e-5,
+            character_style: "cheek-balloon",
+            fun_caption: "Everyday Earth air — baseline speed of sound at 343 m/s!",
+            science_caption: "R = 287.05 J/(kg*K), gamma = 1.40, rho = 1.204 kg/m^3, c = 343.2 m/s.",
+        },
+        GasVoiceSpec {
+            id: "helium-he",
+            fun_title: "Helium Chipmunk!",
+            science_title: "Helium-4 (4.00 g/mol, c = 1008 m/s)",
+            molar_mass_kg_mol: 0.004_002_6,
+            gamma: 1.667,
+            viscosity_pa_s: 1.96e-5,
+            character_style: "whoopee-cushion",
+            fun_caption: "ZOOM! Super-light Helium rushes out nearly 3x faster than air — zippy chipmunk squeak!",
+            science_caption: "R = 2077.3 J/(kg*K), gamma = 1.667, rho = 0.166 kg/m^3, c = 1008 m/s; ultra-fast blowdown.",
+        },
+        GasVoiceSpec {
+            id: "methane-ch4",
+            fun_title: "Methane Spark",
+            science_title: "Methane CH4 (16.04 g/mol, c = 445 m/s)",
+            molar_mass_kg_mol: 0.016_042_5,
+            gamma: 1.305,
+            viscosity_pa_s: 1.10e-5,
+            character_style: "astro-butt",
+            fun_caption: "Lighter than air! Snappy 445 m/s hydrocarbon puff.",
+            science_caption: "R = 518.3 J/(kg*K), gamma = 1.305, rho = 0.667 kg/m^3, c = 445 m/s.",
+        },
+        GasVoiceSpec {
+            id: "co2",
+            fun_title: "Fizzy Soda CO2",
+            science_title: "Carbon Dioxide CO2 (44.01 g/mol, c = 267 m/s)",
+            molar_mass_kg_mol: 0.044_009_5,
+            gamma: 1.289,
+            viscosity_pa_s: 1.47e-5,
+            character_style: "bubble-cloud",
+            fun_caption: "Heavy bubbly CO2 — slower, deeper, chunkier acoustic rumble!",
+            science_caption: "R = 188.92 J/(kg*K), gamma = 1.289, rho = 1.829 kg/m^3, c = 267 m/s.",
+        },
+        GasVoiceSpec {
+            id: "sf6",
+            fun_title: "SF6 Monster Bass!",
+            science_title: "Sulfur Hexafluoride SF6 (146.1 g/mol, c = 135 m/s)",
+            molar_mass_kg_mol: 0.146_055,
+            gamma: 1.094,
+            viscosity_pa_s: 1.52e-5,
+            character_style: "ninja-puff",
+            fun_caption: "5x heavier than air (c = 135 m/s)! Ultra-deep slow-motion Darth-Vader baritone rumble!",
+            science_caption: "R = 56.93 J/(kg*K), gamma = 1.094, rho = 6.07 kg/m^3, c = 135.1 m/s; slow dense monopole.",
+        },
+    ];
+
+    let r_univ = 8.314_462_618_f64;
+    let p_amb = 101_325.0_f64;
+    let t_amb = 293.15_f64;
+    let mut out = Vec::with_capacity(specs.len());
+    for sp in &specs {
+        let gas_r = r_univ / sp.molar_mass_kg_mol;
+        let rho_amb = p_amb / (gas_r * t_amb);
+        let mut morph = SourceMorphology::reference_pfft();
+        morph.ambient_pressure_pa = p_amb;
+        morph.ambient_temperature_k = t_amb;
+        morph.ambient_density_kg_m3 = rho_amb;
+        morph.gas_constant_j_kg_k = gas_r;
+        morph.gamma = sp.gamma;
+        morph.dynamic_viscosity_pa_s = sp.viscosity_pa_s;
+        let synth = synthesize_procedural_audio(
+            &morph,
+            AudioRenderMode::PhysicalAcoustics,
+            DEFAULT_SAMPLE_RATE_HZ,
+        )?;
+        let pcm_bytes = if synth.wav_bytes.len() > 44 {
+            &synth.wav_bytes[44..]
+        } else {
+            &[][..]
+        };
+        let wav_sha = sha256_hex(&synth.wav_bytes);
+        out.push(json!({
+            "id": sp.id,
+            "fun_title": sp.fun_title,
+            "science_title": sp.science_title,
+            "character_style": sp.character_style,
+            "fun_caption": sp.fun_caption,
+            "science_caption": sp.science_caption,
+            "molar_mass_kg_mol": sp.molar_mass_kg_mol,
+            "gas_constant_j_kg_k": gas_r,
+            "gamma": sp.gamma,
+            "ambient_density_kg_m3": rho_amb,
+            "sound_speed_m_s": synth.aeroacoustics.sound_speed_m_s,
+            "fundamental_hz": synth.oscillator.fundamental_flutter_hz,
+            "radiated_rms_pa": synth.oscillator.radiated_rms_pa,
+            "estimated_spl_db": synth.oscillator.estimated_spl_db,
+            "intersample_true_peak_dbfs": synth.listening.intersample_true_peak_dbfs,
+            "sample_rate_hz": synth.listening.sample_rate_hz,
+            "samples": pcm_bytes.len() / 2,
+            "waveform_peaks": pcm16_waveform_peaks(pcm_bytes, 64),
+            "pcm_base64": base64_encode(pcm_bytes),
+            "wav_sha256": wav_sha
+        }));
+    }
+
+    Ok(json!({
+        "schema": "fart.gas-voices/v1",
+        "count": out.len(),
+        "physics_note": "Same 100 mL / 1 mm^2 / 930 Pa chamber at 101.3 kPa, 293.15 K filled with 5 distinct gases (Air, Helium-4, Methane, CO2, SF6) using exact R, gamma, density, and viscosity. Playback clips are peak-normalized; inspect sound_speed_m_s and radiated_rms_pa for physical differences.",
+        "gases": out
     })
     .to_string())
 }
