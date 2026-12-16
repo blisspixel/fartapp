@@ -92,5 +92,6 @@ commit before tagging. The read-only build uploads five CLI ZIP/JSON pairs and
 four desktop ZIPs. The attestation job signs all fourteen archives/metadata files
 and `SHA256SUMS` (fifteen release files total). Download the `release-assets`
 artifact, verify it, and attach all fifteen files to an empty draft before
-publication. Each CLI archive includes the two CLIs, license, completion scripts,
-manpage, schemas, a CycloneDX lockfile inventory and internal SHA256SUMS.
+publication. Each CLI archive includes `fart`, the license, completion scripts,
+the manpage, schemas, a CycloneDX lockfile inventory, and internal SHA256SUMS.
+The Go oracle is not in the archive. CI still builds it for parity.
