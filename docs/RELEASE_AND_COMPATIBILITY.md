@@ -58,7 +58,7 @@ Every tagged release bundle follows a reproducible verification pipeline:
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
 
-## Verifying the rc.11 bundles
+## Verifying the rc.12 bundles
 
 Download the ZIP and matching JSON for your platform from GitHub Releases.
 Authenticate both before unpacking or executing anything. Using the Linux
@@ -79,7 +79,7 @@ unzip "$base.zip" -d lab
 
 Check that the attestation source digest is the commit of the intended tag.
 The offline command checks the archive digest, linked metadata hashes, minimum
-release sequence (11 for rc.11) and expiry against the system clock. It accepts
+release sequence (12 for rc.12) and expiry against the system clock. It accepts
 regular archives up to 128 MiB. It does not authenticate the signer, persist
 update state or install anything. The no-argument command is a self-test.
 GitHub artifact attestations provide the signatures for distribution. These
