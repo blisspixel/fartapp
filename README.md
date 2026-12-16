@@ -33,7 +33,7 @@ In [Designer](docs/DESIGNER.md), start with Human, Robot, Alien, or Rocket and a
 
 ## Worlds, multiverse & aerospace propulsion
 
-Open **Worlds** (`Page 8`) or use the CLI to test the same solvers from Earth Sea Level (CODATA SI default) to Mars, Titan, Lunar vacuum silence, CERN cryogenic beamlines, custom fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), playable real-physics soundboards, 5-gas voices (Air through Helium and SF₆), and supersonic De Laval nozzles with an interactive `P0/Pb` shock-sweep slider, Peng–Robinson & Redlich–Kwong real-gas EOS, multi-stage gravity-turn rocket ascents, and patched-conic Lambert interplanetary porkchop transfers.
+Open **Worlds** or the matching CLI solvers. The page runs from Earth sea level through Mars, Titan, and lunar vacuum, with tunable constants, the sound bench, and the nozzle, ascent, and transfer views. Humor changes the sound-bench caption. The drawing and the audio stay on the same clip. [The lab guide](docs/LAB.md) lists every control.
 
 ![De Laval aerospace nozzle cutaway shaded by Mach number with a standing normal shock, centerline Mach and pressure plot, Redlich-Kwong Z, and Hohmann orbital benchmarks](docs/media/readme/nozzle.png)
 

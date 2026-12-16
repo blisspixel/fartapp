@@ -130,8 +130,8 @@ func _ready() -> void:
 	_btn("library", "Replays", Rect2(672, 20, 76, 38), _page.bind(5))
 	_btn("designer", "Designer", Rect2(752, 20, 82, 38), _page.bind(7))
 	_btn("enclosure", "Worlds", Rect2(838, 20, 86, 38), _page.bind(8))
-	controls.enclosure.accessibility_name = "Open Multiverse Constants, Playable Soundboard, and 3.0 Native Enclosure"
-	controls.enclosure.tooltip_text = "Multiverse fundamental constants (Earth SI default), playable real-physics soundboard, and 3.0 Native Enclosure."
+	controls.enclosure.accessibility_name = "Open Worlds: constants, sound bench, nozzle, and 3.0 enclosure"
+	controls.enclosure.tooltip_text = "Worlds: fundamental constants (Earth SI default), the sound bench, the nozzle lab, and the 3.0 enclosure."
 	_btn("depth", "Depth: Lab", Rect2(936, 20, 148, 38), _depth_next)
 	controls.depth.accessibility_name = "Cycle workbench depth between Explorer, Lab, and Research"
 	controls.depth.tooltip_text = "Switch between Explorer, Lab, and Research on the same pinned run (D)."
@@ -233,7 +233,7 @@ func _setup_settings_panel() -> void:
 	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
 	_settings_btn("set_text", "", Rect2(20, 252, 314, 38), _text_scale_toggle, "Toggle large accessible text scale (+12%) without altering physics")
 	_settings_btn("set_depth", "", Rect2(20, 298, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
-	_settings_btn("set_worlds", "Multiverse, Sounds & Nozzle  ->", Rect2(20, 344, 314, 38), _open_worlds_from_settings, "Open Multiverse Fundamental Constants (Earth SI default), Playable Soundboard, and De Laval Nozzle Lab")
+	_settings_btn("set_worlds", "Multiverse, Sounds & Nozzle  ->", Rect2(20, 344, 314, 38), _open_worlds_from_settings, "Open Worlds: constants (Earth SI default), the sound bench, and the nozzle lab.")
 	_settings_btn("set_close", "Done", Rect2(246, 392, 88, 32), _close_settings, "Close settings drawer")
 	add_child(settings_panel)
 
