@@ -1,5 +1,5 @@
-//! Multiverse & Fundamental Constants service (`fart universe`) plus real-physics
-//! kid-friendly Soundboard synthesizer (`soundboard_bundle_json`).
+//! Multiverse and fundamental-constants service (`fart universe`) plus the
+//! real-physics soundboard synthesizer (`soundboard_bundle_json`).
 //!
 //! Defaults to exact CODATA 2018/2022 SI Earth Sea Level (`earth-standard`) while
 //! supporting arbitrary fundamental constant overrides (`c`, `k_B`, `h`, `G`, `N_A`),
@@ -384,9 +384,9 @@ fn pcm16_waveform_peaks(pcm_bytes: &[u8], bins: usize) -> Vec<f64> {
     out
 }
 
-/// Synthesize all 6 playful, all-ages, 100% real-physics soundboard presets (`48 kHz` PCM16)
-/// with both kid-friendly comedy labels (for Humor ON) and biology-neutral scientific labels
-/// (for Humor OFF), ready for desktop packaging or CLI inspection.
+/// Synthesize all 6 real-physics soundboard presets (`48 kHz` PCM16)
+/// with a short bench caption (Humor on) and a scientific label (Humor off),
+/// ready for desktop packaging or CLI inspection.
 pub fn soundboard_bundle_json() -> Result<String, String> {
     struct EntryMeta {
         preset: AcousticPreset,
@@ -401,55 +401,55 @@ pub fn soundboard_bundle_json() -> Result<String, String> {
         EntryMeta {
             preset: AcousticPreset::Squeaker,
             id: "squeaker",
-            fun_title: "Tiny Squeaker",
+            fun_title: "40 mL Squeaker",
             science_title: "High-Stiffness Micro-Aperture",
             character_style: "cheek-balloon",
-            fun_caption: "SQUEAK! Tiny 40 mL balloon + stiff nozzle = turbo high-pitched chirp!",
+            fun_caption: "40 mL, stiff aperture. The high mode is the whole event.",
             science_caption: "40 mL cavity, 0.45 mm^2 aperture, k1 = 168 N/m high-frequency modal peak.",
         },
         EntryMeta {
             preset: AcousticPreset::Whoopee,
             id: "whoopee",
-            fun_title: "Classic Whoopee",
+            fun_title: "Soft Membrane",
             science_title: "Low-Stiffness Wide Membrane",
             character_style: "whoopee-cushion",
-            fun_caption: "BRAAAP! Giant floppy rubber lips flapping at low rumble frequency!",
+            fun_caption: "260 mL, soft membrane. Low flutter, long envelope.",
             science_caption: "260 mL cavity, 2.20 mm^2 aperture, k1 = 34 N/m low-frequency flutter.",
         },
         EntryMeta {
             preset: AcousticPreset::Trombone,
             id: "trombone",
-            fun_title: "Slide Trombone",
+            fun_title: "Falling Pitch",
             science_title: "High-Overpressure Pitch Sweep",
             character_style: "brass-cheek",
-            fun_caption: "BWAAA-OOMP! High starting pressure drops fast like a cartoon slide trombone!",
+            fun_caption: "2600 Pa drops quickly. Pitch follows the pressure, not a slide.",
             science_caption: "200 mL cavity, 2600 Pa initial gauge pressure, fast isothermal pressure decay.",
         },
         EntryMeta {
             preset: AcousticPreset::BubbleTuba,
             id: "bubble-tuba",
-            fun_title: "Bubble Tuba",
+            fun_title: "Heavy Valve",
             science_title: "Heavy-Mass Damped Oscillator",
             character_style: "bubble-cloud",
-            fun_caption: "BLUB-BLUB-BOOMP! Heavy wobbly valve making underwater tuba bubbles!",
+            fun_caption: "0.32 g valve, heavily damped. The rumble is the mass.",
             science_caption: "220 mL cavity, 0.32 g valve mass, zeta = 0.085 heavily damped rumble.",
         },
         EntryMeta {
             preset: AcousticPreset::RocketPfft,
             id: "rocket-pfft",
-            fun_title: "Space Rocket Pfft",
+            fun_title: "Recoil Check",
             science_title: "High-Pressure Recoil Impulse",
             character_style: "astro-butt",
-            fun_caption: "PSHHHHH-ZOOM! 3800 Pa turbo jet blasting our cartoon astronaut across the room!",
+            fun_caption: "3800 Pa. The recoil is real. The room is not a launch pad.",
             science_caption: "120 mL cavity, 3800 Pa overpressure, elevated jet momentum and recoil impulse.",
         },
         EntryMeta {
             preset: AcousticPreset::StealthPoot,
             id: "stealth-poot",
-            fun_title: "Ninja Stealth Poot",
+            fun_title: "Quiet Release",
             science_title: "Low-Pressure Subsonic Whisper",
             character_style: "ninja-puff",
-            fun_caption: "pfft... So tiny and polite nobody in the room even looked up!",
+            fun_caption: "380 Pa. Below the level that turns a head.",
             science_caption: "65 mL cavity, 380 Pa gentle subsonic release, minimal acoustic radiation.",
         },
     ];
@@ -532,7 +532,7 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
     let specs = [
         WorldVoiceSpec {
             id: "earth-sea-level",
-            fun_title: "Earth Sea Level",
+            fun_title: "Earth Bench",
             science_title: "Earth ISA Air (101.3 kPa, 293 K)",
             ambient_pa: 101_325.0,
             ambient_k: 293.15,
@@ -542,12 +542,12 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             viscosity_pa_s: 1.81e-5,
             overpressure_pa: 930.0,
             character_style: "cheek-balloon",
-            fun_caption: "Home sweet Earth! Classic warm sea-level dry-air acoustics.",
+            fun_caption: "101.3 kPa, 293 K. The reference clip for dry air.",
             science_caption: "101.3 kPa, 293.15 K, dry air (R=287.05, gamma=1.40, rho=1.204 kg/m^3); subsonic monopole radiator.",
         },
         WorldVoiceSpec {
             id: "everest-8849m",
-            fun_title: "Mt. Everest Top!",
+            fun_title: "Everest Bench",
             science_title: "Everest 8849 m Air (31.4 kPa, 231 K)",
             ambient_pa: 31_400.0,
             ambient_k: 230.6,
@@ -557,12 +557,12 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             viscosity_pa_s: 1.50e-5,
             overpressure_pa: 930.0,
             character_style: "whoopee-cushion",
-            fun_caption: "Thin mountain air! Faster jet speed, 2x longer discharge, and lighter acoustic punch.",
+            fun_caption: "31.4 kPa. Faster jet, longer discharge, less acoustic mass.",
             science_caption: "31.4 kPa, 230.6 K, dry air (R=287.05, gamma=1.40, rho=0.475 kg/m^3); lower sound speed & mass flux.",
         },
         WorldVoiceSpec {
             id: "mars-jezero",
-            fun_title: "Mars Rover Puff",
+            fun_title: "Mars Choke",
             science_title: "Mars CO2 (610 Pa, 210 K)",
             ambient_pa: 610.0,
             ambient_k: 210.0,
@@ -572,12 +572,12 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             viscosity_pa_s: 1.07e-5,
             overpressure_pa: 930.0,
             character_style: "astro-butt",
-            fun_caption: "WHOA on Mars it goes SUPERSONIC CHOKED in whisper-thin CO2 (c = 226 m/s)!",
+            fun_caption: "610 Pa of CO2. The throat is choked. c = 226 m/s.",
             science_caption: "610 Pa choked CO2 (R=188.92, gamma=1.289, c=226 m/s, rho=0.0154 kg/m^3); peak-normalized playback.",
         },
         WorldVoiceSpec {
             id: "titan-surface",
-            fun_title: "Titan Cold Soup!",
+            fun_title: "Titan Column",
             science_title: "Titan Cryo N2 (146.7 kPa, 94 K)",
             ambient_pa: 146_700.0,
             ambient_k: 94.0,
@@ -587,12 +587,12 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             viscosity_pa_s: 6.5e-6,
             overpressure_pa: 930.0,
             character_style: "bubble-cloud",
-            fun_caption: "Thick freezing 94 K nitrogen (4.4x denser than Earth, c = 198 m/s) — heavy deep thump!",
+            fun_caption: "94 K nitrogen, about 4.4 times Earth's density. c = 198 m/s.",
             science_caption: "146.7 kPa, 94 K cryo N2 (R=296.80, gamma=1.40, c=198 m/s, rho=5.26 kg/m^3); high mass-flux radiation.",
         },
         WorldVoiceSpec {
             id: "moon-vacuum",
-            fun_title: "Moon Silence (0 dB)",
+            fun_title: "Exact Silence",
             science_title: "Lunar Vacuum (0 Pa — Exact Silence)",
             ambient_pa: 0.0,
             ambient_k: 250.0,
@@ -602,7 +602,7 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             viscosity_pa_s: 1.81e-5,
             overpressure_pa: 930.0,
             character_style: "ninja-puff",
-            fun_caption: "In space NOBODY can hear you toot! Pure exact digital silence (0.0 RMS).",
+            fun_caption: "No medium. Radiated pressure is 0. The clip is exact silence.",
             science_caption: "0 Pa, rho = 0 kg/m^3; vacuum_silence = true, -144.0 dBFS exact zero radiation.",
         },
     ];
@@ -685,57 +685,57 @@ pub fn gas_voices_bundle_json() -> Result<String, String> {
     let specs = [
         GasVoiceSpec {
             id: "air",
-            fun_title: "Dry Earth Air",
+            fun_title: "Air Baseline",
             science_title: "Dry Air (28.96 g/mol, c = 343 m/s)",
             molar_mass_kg_mol: 0.028_964_7,
             gamma: 1.40,
             viscosity_pa_s: 1.81e-5,
             character_style: "cheek-balloon",
-            fun_caption: "Everyday Earth air — baseline speed of sound at 343 m/s!",
+            fun_caption: "Dry air at 293 K. c = 343 m/s is the reference.",
             science_caption: "R = 287.05 J/(kg*K), gamma = 1.40, rho = 1.204 kg/m^3, c = 343.2 m/s.",
         },
         GasVoiceSpec {
             id: "helium-he",
-            fun_title: "Helium Chipmunk!",
+            fun_title: "Fast Helium",
             science_title: "Helium-4 (4.00 g/mol, c = 1008 m/s)",
             molar_mass_kg_mol: 0.004_002_6,
             gamma: 1.667,
             viscosity_pa_s: 1.96e-5,
             character_style: "whoopee-cushion",
-            fun_caption: "ZOOM! Super-light Helium rushes out nearly 3x faster than air — zippy chipmunk squeak!",
+            fun_caption: "Helium-4 leaves nearly three times faster than air. c = 1008 m/s.",
             science_caption: "R = 2077.3 J/(kg*K), gamma = 1.667, rho = 0.166 kg/m^3, c = 1008 m/s; ultra-fast blowdown.",
         },
         GasVoiceSpec {
             id: "methane-ch4",
-            fun_title: "Methane Spark",
+            fun_title: "Light Methane",
             science_title: "Methane CH4 (16.04 g/mol, c = 445 m/s)",
             molar_mass_kg_mol: 0.016_042_5,
             gamma: 1.305,
             viscosity_pa_s: 1.10e-5,
             character_style: "astro-butt",
-            fun_caption: "Lighter than air! Snappy 445 m/s hydrocarbon puff.",
+            fun_caption: "Methane is lighter than air. c = 445 m/s.",
             science_caption: "R = 518.3 J/(kg*K), gamma = 1.305, rho = 0.667 kg/m^3, c = 445 m/s.",
         },
         GasVoiceSpec {
             id: "co2",
-            fun_title: "Fizzy Soda CO2",
+            fun_title: "Dense CO2",
             science_title: "Carbon Dioxide CO2 (44.01 g/mol, c = 267 m/s)",
             molar_mass_kg_mol: 0.044_009_5,
             gamma: 1.289,
             viscosity_pa_s: 1.47e-5,
             character_style: "bubble-cloud",
-            fun_caption: "Heavy bubbly CO2 — slower, deeper, chunkier acoustic rumble!",
+            fun_caption: "CO2 is heavier than air. c = 267 m/s.",
             science_caption: "R = 188.92 J/(kg*K), gamma = 1.289, rho = 1.829 kg/m^3, c = 267 m/s.",
         },
         GasVoiceSpec {
             id: "sf6",
-            fun_title: "SF6 Monster Bass!",
+            fun_title: "Slow SF6",
             science_title: "Sulfur Hexafluoride SF6 (146.1 g/mol, c = 135 m/s)",
             molar_mass_kg_mol: 0.146_055,
             gamma: 1.094,
             viscosity_pa_s: 1.52e-5,
             character_style: "ninja-puff",
-            fun_caption: "5x heavier than air (c = 135 m/s)! Ultra-deep slow-motion Darth-Vader baritone rumble!",
+            fun_caption: "SF6 is about five times heavier than air. c = 135 m/s.",
             science_caption: "R = 56.93 J/(kg*K), gamma = 1.094, rho = 6.07 kg/m^3, c = 135.1 m/s; slow dense monopole.",
         },
     ];

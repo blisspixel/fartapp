@@ -1629,6 +1629,11 @@ func _smoke() -> void:
 	designer.active = false
 	_sync()
 	await _capture("Designer")
+	designer.preset(1)
+	await _capture("DesignerRobot")
+	designer.preset(2)
+	await _capture("DesignerAlien")
+	designer.preset(0)
 	designer.toggle_view()
 	await _capture("Chamber")
 	designer.toggle_view()
@@ -1674,16 +1679,18 @@ func _smoke() -> void:
 	await get_tree().process_frame
 	_expect(not bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", true)), "quantum degeneracy withholds continuum blowdown")
 	enclosure.select_universe(0) # Reset to Earth SI
-	# Sub-tab 1: Playable Real-Physics Soundboard + 5 Planetary Voices (Humor ON cartoon vs Humor OFF schematic + real audio stream)
+	# Sub-tab 1: Playable real-physics soundboard + 5 planetary voices (Humor changes the caption; the schematic stays).
 	enclosure.select_subtab(1)
 	await get_tree().process_frame
+	await _capture("SoundsValves")
 	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows playful soundboard titles")
 	_audio() # Enable sound to verify real PCM16 soundboard stream synthesis
-	enclosure.play_soundboard(1) # Classic Whoopee
+	enclosure.play_soundboard(1) # whoopee, the soft-membrane preset
 	await get_tree().process_frame
 	_expect(speaker.stream != null and speaker.stream.get_length() > 0.0, "soundboard decodes and loads real 48 kHz PCM16 clip")
 	enclosure.toggle_sound_bank() # Switch to 5 Planetary Voices
 	await get_tree().process_frame
+	await _capture("SoundsVoices")
 	enclosure.play_soundboard(4) # Moon Vacuum (exact silence)
 	await get_tree().process_frame
 	_expect(bool(enclosure.active_sound().get("vacuum_silence", false)), "moon vacuum voice enforces exact digital silence")

@@ -190,7 +190,10 @@ func draw(s) -> void:
 		var val: String = FORMATS[i] % row.inputs[i]
 		s._text(42, y, LABELS[i], 15, s.muted)
 		s._text(290 - s.bold.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, s._eff_px(16)).x, y, val, 16, s.ink, true)
-	s._text(40, 746, "Four operating points    ·    Ideal dry air", 14, s.muted)
+	if s.humor:
+		s._text(40, 746, "Peak %.0f µm. The name is a label." % row.peak_motion_um, 14, s.muted)
+	else:
+		s._text(40, 746, "Four operating points    ·    Ideal dry air", 14, s.muted)
 	s._text(352, 135, _stage_title(), 26, s.ink, true)
 	s._box(350, 163, 890, 296)
 	if evidence:
@@ -478,9 +481,10 @@ func draw_section(s) -> void:
 		s.draw_polyline(s_pts, s.accent if i == 1 else s.muted, 1.6 if i == 1 else 1.2, true)
 		s.draw_polyline(PackedVector2Array([Vector2(890.0, y_end - 4.0), Vector2(898.0, y_end), Vector2(890.0, y_end + 4.0)]), s.accent if i == 1 else s.muted, 1.4, true)
 
-	s._text(376, 195, NAMES[who], 13, s.ink, true)
-	s._text(456, 195, "Rigid chamber", 13, s.muted)
-	s._text(790, 195, "Exit slot", 13, s.muted)
+	# Keep the callouts left of the Bourdon dial. A large chamber lifts the dial into y=195.
+	s._text(376, 182, NAMES[who], 13, s.ink, true)
+	s._text(376, 200, "Rigid chamber", 13, s.muted)
+	s._text(790, 182, "Exit slot", 13, s.muted)
 	s.draw_line(Vector2(856, 200), Vector2(856, 266), s.muted)
 	s.draw_polyline(PackedVector2Array([Vector2(851, 258), Vector2(856, 266), Vector2(861, 258)]), s.muted, 1.3)
 	s.draw_line(Vector2(856, 350), Vector2(856, 404), s.muted)

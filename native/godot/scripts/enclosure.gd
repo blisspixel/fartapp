@@ -1,6 +1,6 @@
 extends RefCounted
 ## Page 8: Multiverse Fundamental Constants Lab (Earth CODATA SI default),
-## Playable Real-Physics Soundboard & Kid-Friendly Character Stage (gated by Humor
+## Playable real-physics soundboard (Humor changes the caption only,
 ## inside the Gear Settings panel), and 3.0 Native Reference Enclosure.
 ## Presentation only. Every constant, Planck scale, CERN dimensionless ledger,
 ## soundboard PCM16 clip, and enclosure frame comes directly from Rust via res://enclosure.json.
@@ -665,8 +665,8 @@ func sync_controls(s) -> void:
 			var label: String = str(p.get("fun_title", "Sound")) if s.humor else str(p.get("science_title", "Preset"))
 			btn.text = _clip(label, 24)
 			btn.accessibility_name = ("Play sound preset " if s.humor else "Synthesize acoustic preset ") + _clip(label, 48)
-	s.controls.enc_snd_play.text = "Play Sound!" if s.humor else "Synthesize"
-	s.controls.enc_snd_play.accessibility_name = "Play selected real-physics acoustic preset"
+	s.controls.enc_snd_play.text = "Audition" if s.humor else "Synthesize"
+	s.controls.enc_snd_play.accessibility_name = "Audition the selected acoustic preset" if s.humor else "Synthesize the selected acoustic preset"
 	if s.controls.has("enc_noz_sweep"):
 		if sweep_active and not nozzle_sweep_frames.is_empty():
 			var sf: Dictionary = active_nozzle()
@@ -853,94 +853,41 @@ func _draw_soundboard(s) -> void:
 	if p.is_empty():
 		return
 	var fun_on: bool = bool(s.humor)
-	s._text(42, 164, "Funny Soundboard!" if fun_on else "Acoustic Presets (SI)", 17, s.ink, true)
-	s._text(42, 622, "Toggle Humor in the top-right", 12, s.muted)
-	s._text(42, 642, "Settings gear icon to switch", 12, s.muted)
-	s._text(42, 662, "between Kid Fun & Pure SI Lab.", 12, s.muted)
+	s._text(42, 164, "Sound bench" if fun_on else "Acoustic presets", 17, s.ink, true)
+	s._text(42, 622, "Humor changes the caption.", 12, s.muted)
+	s._text(42, 642, "The clip and the physics", 12, s.muted)
+	s._text(42, 662, "stay on this preset.", 12, s.muted)
 
-	# Top-right stage card: Cartoon Character (when Humor ON) vs Valve Oscillator Schematic (when Humor OFF)
+	# Stage: the same valve schematic in both Humor states. Humor adds a caption.
 	s._box(348, 102, 892, 344)
 	var heading: String = _clip(str(p.get("fun_title", "Sound")) if fun_on else str(p.get("science_title", "Preset")), 48)
-	s._text(372, 134, ("Fun Sound Lab   /   " if fun_on else "Two-Mass Acoustic Synthesis   /   ") + heading, 20, s.ink, true)
+	s._text(372, 134, ("Bench note   /   " if fun_on else "Two-mass synthesis   /   ") + heading, 20, s.ink, true)
 
 	var stage_rect := Rect2(372, 152, 844, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 12, 1), stage_rect)
 
-	var bounce: float = sin(fun_anim_t * 22.0) * exp(-fun_anim_t * 3.8) if (fun_anim_active and not s.reduced_motion) else 0.0
-	var recoil_shift: float = -22.0 * sin(minf(fun_anim_t * 4.5, PI)) if (fun_anim_active and not s.reduced_motion) else 0.0
-	var puff_t: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if fun_anim_active else 0.0
+	var puff_t: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if (fun_anim_active and not s.reduced_motion) else 0.0
 
-	if fun_on:
-		# Charming, wholesome, all-ages cartoon cheek-balloon / astro-buddy character reacting to real physics!
-		var cx: float = 524.0 + recoil_shift
-		var cy: float = 258.0
-		var rx: float = 48.0 + bounce * 7.0
-		var body_col: Color = Color("f6b89e") if not s.dark else Color("d99379")
-		var style_id: String = str(p.get("character_style", "cheek-balloon"))
-		if style_id == "whoopee-cushion":
-			body_col = Color("e86d6d")
-		elif style_id == "astro-butt":
-			body_col = Color("c5d4e8")
-		elif style_id == "bubble-cloud":
-			body_col = Color("7fc8e8")
-		elif style_id == "ninja-puff":
-			body_col = Color("8a8f9e")
-		# Two bouncy cartoon cheeks / balloon lobes
-		s.draw_circle(Vector2(cx - 24.0, cy), rx * 0.78, body_col)
-		s.draw_circle(Vector2(cx + 24.0, cy), rx * 0.78, body_col)
-		s.draw_arc(Vector2(cx - 24.0, cy), rx * 0.78, 0.0, TAU, 36, s.ink, 2.2, true)
-		s.draw_arc(Vector2(cx + 24.0, cy), rx * 0.78, 0.0, TAU, 36, s.ink, 2.2, true)
-		# Cute rocket helmet rim for Space Rocket Pfft
-		if style_id == "astro-butt":
-			s.draw_arc(Vector2(cx, cy - 10.0), 62.0, PI * 1.1, PI * 1.9, 28, s.accent, 3.0, true)
-		# Expressive googly eyes (wide-eyed during puff!)
-		var eye_r: float = 11.0 if fun_anim_active else 9.0
-		for ex in [-22.0, 22.0]:
-			s.draw_circle(Vector2(cx + ex, cy - 12.0), eye_r, Color.WHITE)
-			s.draw_arc(Vector2(cx + ex, cy - 12.0), eye_r, 0.0, TAU, 24, s.ink, 1.8, true)
-			s.draw_circle(Vector2(cx + ex + (3.0 if fun_anim_active else 1.5), cy - 12.0), 4.2, s.ink)
-		# Cute rosy cheeks + surprised "O" mouth when puffing, big grin at rest
-		if fun_anim_active:
-			s.draw_circle(Vector2(cx, cy + 16.0), 8.5, s.ink)
-			s.draw_circle(Vector2(cx, cy + 16.0), 5.0, s.accent)
-		else:
-			s.draw_arc(Vector2(cx, cy + 10.0), 14.0, 0.2, PI - 0.2, 20, s.ink, 2.2, true)
-		# Comical wavy toot-cloud & rings puffing out to the right!
-		var cloud_base_x: float = cx + 68.0
-		var is_vac_v: bool = bool(p.get("vacuum_silence", false))
-		var puffs: int = 0 if is_vac_v else (4 if fun_anim_active else 2)
-		for k in puffs:
-			var prog: float = fmod(puff_t + float(k) * 0.22, 1.0) if fun_anim_active else (0.25 + float(k) * 0.35)
-			var px: float = cloud_base_x + prog * 130.0
-			var py: float = cy + sin(prog * 9.0 + float(k)) * 16.0
-			var pr: float = 10.0 + prog * 18.0
-			var alpha: float = clampf(1.0 - prog * 0.78, 0.15, 0.85)
-			var puff_col := Color(Color("9ad98c" if not s.dark else "85d479"), alpha)
-			s.draw_circle(Vector2(px, py), pr, puff_col)
-			s.draw_arc(Vector2(px, py), pr, 0.0, TAU, 24, Color(s.ink, alpha * 0.6), 1.4, true)
-		if is_vac_v:
-			s._text(cloud_base_x + 4.0, cy - 18.0, "0 dB VACUUM!", 16, s.accent, true)
-			s._text(cloud_base_x + 4.0, cy + 4.0, "(exact silence)", 12, s.muted)
-		elif fun_anim_active:
-			s._text(cloud_base_x + 12.0, cy - 42.0, "PFFFT!!" if style_id != "whoopee-cushion" else "BRAAAAP!!", 20, s.accent, true)
-		else:
-			s._text(cloud_base_x + 4.0, cy - 36.0, "Pick any sound!", 13, s.muted, true)
+	s.draw_rect(Rect2(404, 204, 134, 104), s.soft)
+	s.draw_rect(Rect2(404, 204, 134, 104), s.ink, false, 2.0)
+	s._text(422, 250, "Reservoir V", 14, s.ink, true)
+	s._text(422, 272, "%.0f mL" % _num(p, "volume_ml", 100.0), 13, s.muted)
+	s.draw_line(Vector2(538, 256), Vector2(616, 256), s.ink, 3.0)
+	s.draw_rect(Rect2(616, 224, 30, 64), s.accent)
+	s._text(580, 210, "2-Mass Valve (k1=%.0f N/m)" % _num(p, "stiffness_k1_n_m", 72.0), 12, s.ink, true)
+	var is_vac_s: bool = bool(p.get("vacuum_silence", false))
+	if not is_vac_s:
+		for ring in 4:
+			var rad: float = 24.0 + float(ring) * 24.0 + (puff_t * 20.0 if fun_anim_active else 0.0)
+			s.draw_arc(Vector2(666, 256), rad, -0.7, 0.7, 24, s.accent, 2.0, true)
 	else:
-		# Biology-neutral scientific schematic when Humor is OFF
-		s.draw_rect(Rect2(404, 204, 134, 104), s.soft)
-		s.draw_rect(Rect2(404, 204, 134, 104), s.ink, false, 2.0)
-		s._text(422, 250, "Reservoir V", 14, s.ink, true)
-		s._text(422, 272, "%.0f mL" % _num(p, "volume_ml", 100.0), 13, s.muted)
-		s.draw_line(Vector2(538, 256), Vector2(616, 256), s.ink, 3.0)
-		s.draw_rect(Rect2(616, 224, 30, 64), s.accent)
-		s._text(580, 210, "2-Mass Valve (k1=%.0f N/m)" % _num(p, "stiffness_k1_n_m", 72.0), 12, s.ink, true)
-		var is_vac_s: bool = bool(p.get("vacuum_silence", false))
-		if not is_vac_s:
-			for ring in 4:
-				var rad: float = 24.0 + float(ring) * 24.0 + (puff_t * 20.0 if fun_anim_active else 0.0)
-				s.draw_arc(Vector2(666, 256), rad, -0.7, 0.7, 24, s.accent, 2.0, true)
+		s._text(672, 260, "NO ACOUSTIC MEDIUM", 12, s.accent, true)
+	if fun_on:
+		var note_hz: float = _num(p, "fundamental_hz", 0.0)
+		if is_vac_s:
+			s._text(404, 338, "Note: radiated pressure is 0.", 12, s.muted)
 		else:
-			s._text(672, 260, "NO ACOUSTIC MEDIUM", 12, s.accent, true)
+			s._text(404, 338, "Note: flutter %.1f Hz." % note_hz, 12, s.muted)
 
 	# Real-time 64-bar Rust-synthesized acoustic waveform envelope on the right side of the stage!
 	var wf_rect := Rect2(856, 168, 344, 180)
@@ -970,7 +917,7 @@ func _draw_soundboard(s) -> void:
 
 	var caption: String = str(p.get("fun_caption", "")) if fun_on else str(p.get("science_caption", ""))
 	s._text(372, 396, _clip(caption, 104), 14, s.ink, true)
-	s._text(372, 424, "100% real-physics Rust synthesis (two-mass valve oscillator + monopole radiator) — zero pre-recorded MP3s!", 12, s.muted)
+	s._text(372, 424, "Rust two-mass valve and monopole radiator. No recorded audio.", 12, s.muted)
 
 	# Bottom-right card: The Real Science Behind the Sound
 	s._box(348, 464, 892, 286)
@@ -990,7 +937,7 @@ func _draw_soundboard(s) -> void:
 		s._text(372, 646, "Why each world sounds different:", 14, s.ink, true)
 		s._text(372, 672, "Acoustic radiation scales with mass-flux rate d(m_dot)/dt and c = sqrt(gamma*R*T); playback is peak-normalized, Moon = 0 Pa.", 12, s.muted)
 		s._text(372, 700, "WAV SHA-256: %s   ·   CLI: fart universe voices" % wsha, 12, s.accent, true)
-		s._text(372, 724, "Turning Humor off in the top-right Settings menu removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
+		s._text(372, 724, "Humor changes the caption. Audio and physics stay on this clip.", 12, s.muted)
 		return
 	s._text(372, 496, "The Real Physics Inside This Sound   /   Transparent Patch over ref:rp1:v1", 17, s.ink, true)
 	var v_ml: float = _num(p, "volume_ml", 100.0)
@@ -1009,10 +956,10 @@ func _draw_soundboard(s) -> void:
 	s._text(372, 590, "Discharge Duration: %.1f ms   ·   Jet Kinetic Energy: %s J   ·   4× True Peak: %.2f dBFS" % [dur_ms, _sci(ke_j), peak_db], 14, s.ink)
 	s._line(372, 616, 1216)
 	s._text(372, 646, "Why it sounds this way:", 14, s.ink, true)
-	s._text(372, 672, "Light, stiff valves (high k1 / small mass) oscillate fast -> high squeak. Heavy, floppy valves -> low rumble!", 13, s.muted)
+	s._text(372, 672, "A light, stiff valve (high k1, small mass) oscillates faster. A heavy, soft valve sits lower.", 13, s.muted)
 	var safe_pid: String = _safe_token(str(p.get("id", "whoopee")), ALLOWED_SOUNDS, "whoopee")
 	s._text(372, 700, "Physics+Audio SHA-256: %s   ·   CLI: fart quick --preset %s" % [sha, safe_pid], 12, s.accent, true)
-	s._text(372, 724, "Turning Humor off in the top-right Settings menu removes cartoon styling while keeping identical audio & physics.", 12, s.muted)
+	s._text(372, 724, "Humor changes the caption. Audio and physics stay on this clip.", 12, s.muted)
 
 func _draw_nozzle(s) -> void:
 	if nozzle_view == 1:
