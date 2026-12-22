@@ -4,7 +4,9 @@ The Go oracle stays in the source tree for CI parity. It is not a release file.
 """
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import secrets
 import subprocess
 import sys
 import tomllib
@@ -39,7 +41,8 @@ def main():
     stamp = int(run("git", "log", "-1", "--format=%ct"))
     commit = run("git", "rev-parse", "HEAD").decode().strip()[:12]
     ext = ".exe" if "windows" in target else ""
-    rust = Path("target", target, "release", "fart" + ext).resolve()
+    target_root = Path(os.environ.get("CARGO_TARGET_DIR") or "target")
+    rust = (target_root / target / "release" / ("fart" + ext)).resolve()
     line = run(rust, "version").decode()
     if f"v{version}" not in line or commit not in line:
         raise ValueError(line)
@@ -75,9 +78,29 @@ def main():
     timestamp = {"version": sequence, "snapshot_sha256": sha256(encode(snapshot)).hexdigest(),
                  "expires_tick": expires}
     metadata = archive.with_suffix(".json")
-    metadata.write_bytes(encode({"root": {"version": 1, "expires_tick": expires}, "timestamp": timestamp,
+    unsigned = out / f"fartapp-v{version}-{target}.unsigned.json"
+    unsigned.write_bytes(encode({"root": {"version": 1, "expires_tick": expires}, "timestamp": timestamp,
                                  "snapshot": snapshot, "targets": targets}))
-    run(rust, "update", "verify", "--meta", metadata, "--artifact", archive)
+    sign_env = os.environ.copy()
+    using_pinned_secret = bool(sign_env.get("FART_TUF_SIGNING_KEY_HEX", "").strip())
+    if not using_pinned_secret:
+        sign_env["FART_TUF_SIGNING_KEY_HEX"] = secrets.token_bytes(32).hex()
+    sign_out = json.loads(
+        subprocess.check_output(
+            [rust, "update", "sign", "--meta", unsigned, "--output", metadata, "--key-env", "FART_TUF_SIGNING_KEY_HEX", "--force"],
+            env=sign_env,
+        )
+    )
+    unsigned.unlink(missing_ok=True)
+    if using_pinned_secret:
+        run(rust, "update", "verify", "--meta", metadata, "--artifact", archive)
+    else:
+        # Ephemeral build key must be refused when no explicit --pubkey pin is supplied,
+        # and must verify cleanly when verified against the matching ephemeral public key.
+        probe = subprocess.run([rust, "update", "verify", "--meta", metadata, "--artifact", archive], capture_output=True)
+        if probe.returncode == 0:
+            raise RuntimeError("unpinned ephemeral signature unexpectedly passed default verify")
+        run(rust, "update", "verify", "--meta", metadata, "--artifact", archive, "--pubkey", sign_out["pubkey"])
 
 
 if __name__ == "__main__":

@@ -89,10 +89,11 @@ fn wave7_symphony_radio_mcp_and_a2a_cli_routes_work() {
     assert_eq!(cmd, 0);
     assert!(omd.contains("2026-07-28"));
 
-    let mcp_in = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n";
+    let mcp_in = b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}\n";
     let (cms, oms, _) = run_cli_stdin(&["mcp", "stdio"], mcp_in);
     assert_eq!(cms, 0);
     assert!(oms.contains("fart-lab-mcp"));
+    assert!(oms.contains("\"stateless\":true"));
     assert!(oms.contains("reference_inspect"));
 
     let (cac, oac, _) = run_cli_stdin(&["a2a", "card"], b"");

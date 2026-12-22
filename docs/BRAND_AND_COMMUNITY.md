@@ -2,7 +2,9 @@
 
 F.A.R.T. Lab separates its Core Marks from its remixable CC0 community kit and
 keeps every exportable artifact strictly offline with zero store or social-feed
-runtime dependencies.
+runtime dependencies. Both halves of the project—bodily discharge and aerospace
+propulsion—receive equal engineering rigor through one shared pressurized-chamber,
+valve, and nozzle model.
 
 ## Optical identity variants and clearance
 

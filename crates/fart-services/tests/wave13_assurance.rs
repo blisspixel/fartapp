@@ -326,17 +326,29 @@ fn round3_security_and_protocol_regressions() {
     use fart_services::lab10::verify_tuf_update_bundle;
     use fart_services::walk::simulate_walk;
 
-    // 1. TUF enforces role expires_tick on root/snapshot/targets and timestamp.version >= 1.
+    // 1. TUF enforces signed metadata, role expires_tick on root/snapshot/targets, and timestamp.version >= 1.
+    use fart_services::lab10::{
+        parse_ed25519_pubkey_hex, sign_tuf_update_bundle, verify_tuf_update_bundle_with_keys,
+    };
     let payload = b"fart-release-self-check";
     let sha = "e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa";
-    let exp_root = format!(
+    let seed = *b"round3-test-ed25519-seed-0000001";
+    let exp_root_unsigned = format!(
         r#"{{"root":{{"version":1,"expires_tick":10}},"timestamp":{{"expires_tick":100}},"snapshot":{{"version":1}},"targets":{{"version":1,"sha256":"{sha}"}}}}"#
     );
-    assert!(verify_tuf_update_bundle(&exp_root, payload, 1, 50).is_err());
-    let zero_ts = format!(
+    let (exp_root, pk_hex, _) = sign_tuf_update_bundle(&exp_root_unsigned, &seed).unwrap();
+    let pin = parse_ed25519_pubkey_hex(&pk_hex).unwrap();
+    assert!(
+        verify_tuf_update_bundle_with_keys(&exp_root, payload, 1, 50, std::slice::from_ref(&pin),)
+            .is_err()
+    );
+    let zero_ts_unsigned = format!(
         r#"{{"root":{{"version":1}},"timestamp":{{"version":0,"expires_tick":100}},"snapshot":{{"version":1}},"targets":{{"version":1,"sha256":"{sha}"}}}}"#
     );
-    assert!(verify_tuf_update_bundle(&zero_ts, payload, 1, 50).is_err());
+    let (zero_ts, _, _) = sign_tuf_update_bundle(&zero_ts_unsigned, &seed).unwrap();
+    assert!(verify_tuf_update_bundle_with_keys(&zero_ts, payload, 1, 50, &[pin]).is_err());
+    assert!(verify_tuf_update_bundle(&exp_root_unsigned, payload, 1, 50).is_err());
+    assert!(verify_tuf_update_bundle(&zero_ts_unsigned, payload, 1, 50).is_err());
 
     // 2. MCP tools/call returns JSON string text for model_list & capability_inspect and rejects non-object arguments.
     let ml: serde_json::Value = serde_json::from_str(&handle_mcp_jsonrpc(

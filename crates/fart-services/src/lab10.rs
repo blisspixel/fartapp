@@ -560,39 +560,100 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
     }
 }
 
-/// TUF-structured offline update verifier checking role hierarchy
-/// (`root -> timestamp -> snapshot -> targets`), strict JSON syntax (no
-/// duplicate keys or unknown roles), anti-rollback version floors across
-/// `timestamp`/`snapshot`/`targets`, expiry ticks (`current_tick < expires`),
-/// mandatory cross-role canonical digest links (`snapshot_sha256` and
-/// `targets_sha256`), and SHA-256 target digest.
-/// Note: cryptographic Ed25519 signature verification is NOT claimed offline
-/// without pinned public keys (`cryptographic_signatures_verified: false`).
-pub fn verify_tuf_update_bundle(
-    metadata_json: &str,
-    payload_bytes: &[u8],
-    min_version: u64,
-    current_tick: u64,
-) -> Result<String, String> {
-    verify_tuf_update_bundle_reader(
-        metadata_json,
-        std::io::Cursor::new(payload_bytes),
-        128 * 1024 * 1024,
-        min_version,
-        current_tick,
-    )
+/// Reserved offline TUF root public key slot (SHA-256 NUMS curve point with
+/// unknown private scalar until replaced by a maintainer release key via
+/// `FART_TUF_ROOT_PUBKEY_HEX` or source pin).
+pub const RESERVED_NUMS_ROOT_PUBKEY_HEX: &str =
+    "d0f32cfbeac070c5068d983b7d8d308c82fa9592ad7d93c69072a0af70e6fd6f";
+
+/// Domain separation prefix bound into every Ed25519 TUF bundle signature.
+const TUF_SIGNATURE_DOMAIN: &[u8] = b"fart.tuf-update-bundle/v1\n";
+
+/// Pinned Ed25519 verification key bound by its SHA-256 `key_id`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinnedEd25519Key {
+    /// Lowercase hex SHA-256 of the 32-byte Ed25519 public key.
+    pub key_id: String,
+    /// Raw 32-byte compressed Ed25519 public key.
+    pub public_key: [u8; 32],
 }
 
-/// Streaming variant of [`verify_tuf_update_bundle`] that hashes up to
-/// `max_payload_bytes` from `reader` in 64 KiB chunks without loading the
-/// entire artifact into heap memory.
-pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
+fn encode_lower_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_lower_hex_len(s: &str, expected_len: usize) -> bool {
+    s.len() == expected_len
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Decode exact lowercase hex bytes of length `N` (rejecting uppercase/non-hex).
+pub fn decode_lower_hex_fixed<const N: usize>(hex: &str) -> Result<[u8; N], String> {
+    if !is_lower_hex_len(hex, N * 2) {
+        return Err(format!("expected {} lowercase hex characters", N * 2));
+    }
+    let mut out = [0_u8; N];
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16)
+            .map_err(|_| "invalid hex byte".to_owned())?;
+    }
+    Ok(out)
+}
+
+/// Compute canonical TUF `key_id` = lowercase SHA-256 hex of the 32-byte public key.
+pub fn key_id_for_pubkey(pk: &[u8; 32]) -> String {
+    let mut h = Sha256::new();
+    h.update(pk);
+    encode_lower_hex(&h.finalize())
+}
+
+/// Parse and validate a 64-hex Ed25519 public key (must be canonical and not small-order).
+pub fn parse_ed25519_pubkey_hex(hex: &str) -> Result<PinnedEd25519Key, String> {
+    let norm = hex.trim().to_ascii_lowercase();
+    let pk: [u8; 32] = decode_lower_hex_fixed(&norm)?;
+    if !crate::ed25519::is_valid_public_key(&pk) {
+        return Err("invalid or small-order Ed25519 public key".to_owned());
+    }
+    Ok(PinnedEd25519Key {
+        key_id: key_id_for_pubkey(&pk),
+        public_key: pk,
+    })
+}
+
+/// Return the compiled-in pinned TUF root public key set.
+pub fn pinned_release_pubkeys() -> Vec<PinnedEd25519Key> {
+    let raw = option_env!("FART_TUF_ROOT_PUBKEY_HEX")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(RESERVED_NUMS_ROOT_PUBKEY_HEX);
+    match parse_ed25519_pubkey_hex(raw) {
+        Ok(k) => vec![k],
+        Err(_) => vec![],
+    }
+}
+
+fn canonical_tuf_signing_payload(doc: &Value) -> Result<Vec<u8>, String> {
+    let payload_obj = json!({
+        "root": doc["root"],
+        "snapshot": doc["snapshot"],
+        "targets": doc["targets"],
+        "timestamp": doc["timestamp"],
+    });
+    let canon = serde_json_canonicalizer::to_string(&payload_obj)
+        .map_err(|_| "TUF canonicalization failed".to_owned())?;
+    let mut msg = Vec::with_capacity(TUF_SIGNATURE_DOMAIN.len() + canon.len());
+    msg.extend_from_slice(TUF_SIGNATURE_DOMAIN);
+    msg.extend_from_slice(canon.as_bytes());
+    Ok(msg)
+}
+
+/// Sign a valid unsigned (or re-signed) TUF metadata JSON document using an
+/// explicit 32-byte Ed25519 private seed, returning `(signed_json, pubkey_hex, key_id)`.
+pub fn sign_tuf_update_bundle(
     metadata_json: &str,
-    mut reader: R,
-    max_payload_bytes: u64,
-    min_version: u64,
-    current_tick: u64,
-) -> Result<String, String> {
+    seed: &[u8; 32],
+) -> Result<(String, String, String), String> {
     if metadata_json.len() > 65_536 {
         return Err("TUF metadata exceeds 64 KiB limit".to_owned());
     }
@@ -609,7 +670,130 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
         .as_object()
         .ok_or_else(|| "TUF metadata root must be a JSON object".to_owned())?;
     for key in root_map.keys() {
-        if !matches!(key.as_str(), "root" | "timestamp" | "snapshot" | "targets") {
+        if !matches!(
+            key.as_str(),
+            "root" | "timestamp" | "snapshot" | "targets" | "signatures"
+        ) {
+            return Err("unknown TUF metadata role".to_owned());
+        }
+    }
+    for role in ["root", "timestamp", "snapshot", "targets"] {
+        if !root_map.get(role).is_some_and(Value::is_object) {
+            return Err(format!("missing or non-object required TUF role: {role}"));
+        }
+    }
+    let msg = canonical_tuf_signing_payload(&doc)?;
+    let pubkey = crate::ed25519::derive_public_key(seed);
+    let key_id = key_id_for_pubkey(&pubkey);
+    let sig = crate::ed25519::sign_ed25519(seed, &msg);
+    let signed = json!({
+        "root": doc["root"],
+        "timestamp": doc["timestamp"],
+        "snapshot": doc["snapshot"],
+        "targets": doc["targets"],
+        "signatures": [{
+            "key_id": key_id,
+            "sig": encode_lower_hex(&sig),
+        }],
+    });
+    Ok((signed.to_string(), encode_lower_hex(&pubkey), key_id))
+}
+
+/// TUF-structured offline update verifier checking cryptographic Ed25519
+/// signatures against compiled-in pinned public keys, role hierarchy
+/// (`root -> timestamp -> snapshot -> targets`), strict JSON syntax (no
+/// duplicate keys or unknown roles), anti-rollback version floors across
+/// `timestamp`/`snapshot`/`targets`, expiry ticks (`current_tick < expires`),
+/// mandatory cross-role canonical digest links (`snapshot_sha256` and
+/// `targets_sha256`), and SHA-256 target digest.
+pub fn verify_tuf_update_bundle(
+    metadata_json: &str,
+    payload_bytes: &[u8],
+    min_version: u64,
+    current_tick: u64,
+) -> Result<String, String> {
+    let keys = pinned_release_pubkeys();
+    verify_tuf_update_bundle_with_keys(
+        metadata_json,
+        payload_bytes,
+        min_version,
+        current_tick,
+        &keys,
+    )
+}
+
+/// Verify an update bundle in-memory against an explicit slice of pinned Ed25519 public keys.
+pub fn verify_tuf_update_bundle_with_keys(
+    metadata_json: &str,
+    payload_bytes: &[u8],
+    min_version: u64,
+    current_tick: u64,
+    pinned_keys: &[PinnedEd25519Key],
+) -> Result<String, String> {
+    verify_tuf_update_bundle_with_keys_reader(
+        metadata_json,
+        std::io::Cursor::new(payload_bytes),
+        128 * 1024 * 1024,
+        min_version,
+        current_tick,
+        pinned_keys,
+        "explicit-pinned-keys",
+    )
+}
+
+/// Streaming variant of [`verify_tuf_update_bundle`] using compiled-in pinned release keys.
+pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
+    metadata_json: &str,
+    reader: R,
+    max_payload_bytes: u64,
+    min_version: u64,
+    current_tick: u64,
+) -> Result<String, String> {
+    let keys = pinned_release_pubkeys();
+    verify_tuf_update_bundle_with_keys_reader(
+        metadata_json,
+        reader,
+        max_payload_bytes,
+        min_version,
+        current_tick,
+        &keys,
+        "pinned-built-in",
+    )
+}
+
+/// Streaming TUF + Ed25519 verifier checking against an explicit set of pinned keys.
+pub fn verify_tuf_update_bundle_with_keys_reader<R: std::io::Read>(
+    metadata_json: &str,
+    mut reader: R,
+    max_payload_bytes: u64,
+    min_version: u64,
+    current_tick: u64,
+    pinned_keys: &[PinnedEd25519Key],
+    key_trust: &str,
+) -> Result<String, String> {
+    if pinned_keys.is_empty() {
+        return Err("no pinned Ed25519 release public keys configured".to_owned());
+    }
+    if metadata_json.len() > 65_536 {
+        return Err("TUF metadata exceeds 64 KiB limit".to_owned());
+    }
+    let doc = crate::json::document(
+        metadata_json.as_bytes(),
+        crate::json::Limits {
+            nodes: 1024,
+            array: 64,
+            journal: 64,
+        },
+    )
+    .map_err(|d| format!("invalid TUF metadata JSON: {}", d.reason_code))?;
+    let root_map = doc
+        .as_object()
+        .ok_or_else(|| "TUF metadata root must be a JSON object".to_owned())?;
+    for key in root_map.keys() {
+        if !matches!(
+            key.as_str(),
+            "root" | "timestamp" | "snapshot" | "targets" | "signatures"
+        ) {
             return Err("unknown TUF metadata role".to_owned());
         }
     }
@@ -638,6 +822,54 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
             }
         }
     }
+
+    // Cryptographic Ed25519 signature verification against pinned keys (fail closed).
+    let sig_arr = root_map
+        .get("signatures")
+        .and_then(Value::as_array)
+        .filter(|arr| !arr.is_empty() && arr.len() <= 8)
+        .ok_or_else(|| "missing or empty required TUF signatures array".to_owned())?;
+    let signing_msg = canonical_tuf_signing_payload(&doc)?;
+    let mut verified_key_ids: Vec<String> = Vec::new();
+    for entry in sig_arr {
+        let sig_obj = entry
+            .as_object()
+            .ok_or_else(|| "TUF signature entry must be an object".to_owned())?;
+        if sig_obj.len() != 2
+            || sig_obj
+                .keys()
+                .any(|k| !matches!(k.as_str(), "key_id" | "sig"))
+        {
+            return Err("invalid fields in TUF signature entry".to_owned());
+        }
+        let key_id = sig_obj
+            .get("key_id")
+            .and_then(Value::as_str)
+            .filter(|s| is_lower_hex_len(s, 64))
+            .ok_or_else(|| {
+                "invalid or missing signature key_id (expected 64 lowercase hex)".to_owned()
+            })?;
+        let sig_hex = sig_obj
+            .get("sig")
+            .and_then(Value::as_str)
+            .filter(|s| is_lower_hex_len(s, 128))
+            .ok_or_else(|| {
+                "invalid or missing Ed25519 sig (expected 128 lowercase hex)".to_owned()
+            })?;
+        let sig_bytes: [u8; 64] = decode_lower_hex_fixed(sig_hex)?;
+        if let Some(pinned) = pinned_keys.iter().find(|k| k.key_id == key_id) {
+            if !crate::ed25519::verify_ed25519(&pinned.public_key, &signing_msg, &sig_bytes) {
+                return Err(format!("invalid Ed25519 signature for pinned key {key_id}"));
+            }
+            if !verified_key_ids.iter().any(|id| id == key_id) {
+                verified_key_ids.push(key_id.to_owned());
+            }
+        }
+    }
+    if verified_key_ids.is_empty() {
+        return Err("bundle signature is not from any pinned Ed25519 public key".to_owned());
+    }
+
     let root_ver = doc["root"]["version"]
         .as_u64()
         .filter(|&v| v >= 1)
@@ -672,11 +904,7 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
             return Err(format!("expired TUF {role} metadata"));
         }
     }
-    let is_lower_sha256 = |s: &str| {
-        s.len() == 64
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    };
+    let is_lower_sha256 = |s: &str| is_lower_hex_len(s, 64);
     let expected_snap_sha = doc["timestamp"]
         .get("snapshot_sha256")
         .and_then(Value::as_str)
@@ -690,7 +918,7 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
             .map_err(|_| "snapshot canonicalization failed".to_owned())?;
         let mut h = Sha256::new();
         h.update(canon.as_bytes());
-        let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let actual = encode_lower_hex(&h.finalize());
         if actual != expected_snap_sha {
             return Err("timestamp->snapshot SHA-256 link mismatch".to_owned());
         }
@@ -708,7 +936,7 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
             .map_err(|_| "targets canonicalization failed".to_owned())?;
         let mut h = Sha256::new();
         h.update(canon.as_bytes());
-        let actual: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let actual = encode_lower_hex(&h.finalize());
         if actual != expected_tgt_sha {
             return Err("snapshot->targets SHA-256 link mismatch".to_owned());
         }
@@ -738,14 +966,16 @@ pub fn verify_tuf_update_bundle_reader<R: std::io::Read>(
     if total == 0 {
         return Err("target payload is empty".to_owned());
     }
-    let actual_sha: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let actual_sha = encode_lower_hex(&h.finalize());
     if actual_sha != expected_sha {
         return Err("target SHA-256 digest mismatch".to_owned());
     }
     Ok(json!({
         "schema": "fart.tuf-update-verification/v1",
-        "verification_mode": "structural-anti-rollback-and-digest-only",
-        "cryptographic_signatures_verified": false,
+        "verification_mode": "tuf-ed25519-pinned-key-and-digest",
+        "cryptographic_signatures_verified": true,
+        "key_trust": key_trust,
+        "verified_key_ids": verified_key_ids,
         "verified": true,
         "root_version": root_ver,
         "timestamp_version": ts_ver,

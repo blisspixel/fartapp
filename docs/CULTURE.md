@@ -15,6 +15,11 @@ The most reliable comic target is the Lab itself: institutional confidence,
 excessive measurement, bureaucratic procedure, and a universal theory defeated
 by one inconvenient observer.
 
+Butts and rockets receive the same serious lab treatment. Bodily discharge and
+aerospace propulsion are two sides of the same physics family—a pressurized
+chamber, a valve or nozzle, exit flow, sound, and thrust—and both meet the same
+verification bar while keeping humor optional and humor-off complete.
+
 ## Humor charter and read-only cue boundary
 
 Humor is an optional interpretation of retained facts, not a source of facts. A

@@ -14,6 +14,7 @@ pub mod calc;
 pub mod capability;
 pub mod designer;
 pub mod dock;
+pub mod ed25519;
 pub mod ensemble;
 pub mod expansions;
 pub mod field_data;

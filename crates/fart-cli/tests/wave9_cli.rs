@@ -102,13 +102,13 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
     assert!(
         run_cli(&["update", "check"])
             .1
-            .contains("tuf-structural-anti-rollback")
+            .contains("tuf-ed25519-and-anti-rollback")
     );
-    // Built-in self-check verifies cleanly; invalid metadata is refused.
+    // Built-in self-check verifies Ed25519 signature cleanly; unsigned/invalid metadata is refused.
     let (cu, ou, _) = run_cli(&["update", "verify"]);
     assert_eq!(cu, 0, "built-in fart update verify self-check must pass");
     assert!(ou.contains("\"verified\":true"));
-    assert!(ou.contains("\"cryptographic_signatures_verified\":false"));
+    assert!(ou.contains("\"cryptographic_signatures_verified\":true"));
     assert_ne!(run_cli(&["update", "verify", "--meta", "{}"]).0, 0);
     assert_ne!(run_cli(&["update", "verify", "--bogus"]).0, 0);
 
@@ -210,24 +210,16 @@ fn round3_cli_qol_and_ergonomics_regressions() {
 }
 
 #[test]
-fn downloaded_archive_checks_digest_expiry_and_release_floor() {
+fn downloaded_archive_checks_ed25519_signatures_digest_expiry_and_release_floor() {
     let root = std::env::temp_dir().join(format!("fart-verify-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
+    let unsigned_meta = root.join("target.unsigned.json");
     let meta = root.join("target.json");
     let archive = root.join("download.zip");
-    let verify = || {
-        run_cli(&[
-            "update",
-            "verify",
-            "--meta",
-            meta.to_str().unwrap(),
-            "--artifact",
-            archive.to_str().unwrap(),
-        ])
-        .0
-    };
+    let seed = *b"cli-test-ed25519-pinned-seed-001";
+    let wrong_seed = *b"cli-test-ed25519-unknown-seed002";
     let data = b"local release smoke test";
-    let write = |version: u64, expiry: u64| {
+    let write_signed = |version: u64, expiry: u64, use_seed: &[u8; 32]| -> String {
         let targets = serde_json::json!({
             "expires_tick": expiry,
             "sha256": "440c00f441aa407ce4f16f6af40a133c62881dc02495ee36a1cbed3c0d44a3b3",
@@ -248,17 +240,84 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
             "snapshot": snapshot,
             "targets": targets
         });
-        std::fs::write(&meta, document.to_string()).unwrap();
+        std::fs::write(&unsigned_meta, document.to_string()).unwrap();
+        let (signed, pk_hex, _) =
+            fart_services::lab10::sign_tuf_update_bundle(&document.to_string(), use_seed).unwrap();
+        std::fs::write(&meta, signed).unwrap();
+        pk_hex
     };
-    assert_ne!(verify(), 0);
+    let pub_hex = write_signed(12, 4102444800, &seed);
+    let verify_unsigned = || {
+        run_cli(&[
+            "update",
+            "verify",
+            "--meta",
+            unsigned_meta.to_str().unwrap(),
+            "--artifact",
+            archive.to_str().unwrap(),
+            "--pubkey",
+            &pub_hex,
+        ])
+        .0
+    };
+    let verify_with_pin = |pk: &str| {
+        run_cli(&[
+            "update",
+            "verify",
+            "--meta",
+            meta.to_str().unwrap(),
+            "--artifact",
+            archive.to_str().unwrap(),
+            "--pubkey",
+            pk,
+        ])
+    };
+    // Missing archive fails
+    assert_ne!(verify_with_pin(&pub_hex).0, 0);
     std::fs::write(&archive, data).unwrap();
-    write(11, 4102444800);
-    assert_ne!(verify(), 0);
-    write(12, 1);
-    assert_ne!(verify(), 0);
-    write(12, 4102444800);
-    assert_eq!(verify(), 0);
-    // Reversed flag order (--artifact before --meta) also succeeds.
+    // Digest-valid bundle with missing signature fails
+    assert_ne!(verify_unsigned(), 0);
+    // Rollback (version 11 < 12) fails
+    let pk11 = write_signed(11, 4102444800, &seed);
+    assert_ne!(verify_with_pin(&pk11).0, 0);
+    // Expired metadata fails
+    let pk_exp = write_signed(12, 1, &seed);
+    assert_ne!(verify_with_pin(&pk_exp).0, 0);
+    // Valid signature + valid version + valid expiry + valid digest passes with cryptographic_signatures_verified=true
+    let pk_ok = write_signed(12, 4102444800, &seed);
+    let (code_ok, out_ok, _) = verify_with_pin(&pk_ok);
+    assert_eq!(code_ok, 0);
+    assert!(out_ok.contains("\"cryptographic_signatures_verified\":true"));
+    // Valid signature from an unknown/unpinned key fails closed (both default built-in pins and mismatched --pubkey)
+    let _wrong_pk = write_signed(12, 4102444800, &wrong_seed);
+    assert_ne!(
+        run_cli(&[
+            "update",
+            "verify",
+            "--meta",
+            meta.to_str().unwrap(),
+            "--artifact",
+            archive.to_str().unwrap(),
+        ])
+        .0,
+        0
+    );
+    assert_ne!(verify_with_pin(&pk_ok).0, 0);
+    // Tampered signature fails closed
+    let pk_ok2 = write_signed(12, 4102444800, &seed);
+    let mut doc: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&meta).unwrap()).unwrap();
+    let s = doc["signatures"][0]["sig"].as_str().unwrap().to_owned();
+    doc["signatures"][0]["sig"] =
+        serde_json::Value::String(if let Some(rest) = s.strip_prefix('a') {
+            format!("b{rest}")
+        } else {
+            format!("a{}", &s[1..])
+        });
+    std::fs::write(&meta, doc.to_string()).unwrap();
+    assert_ne!(verify_with_pin(&pk_ok2).0, 0);
+    // Valid order-independent flags (--artifact before --meta) succeed
+    write_signed(12, 4102444800, &seed);
     assert_eq!(
         run_cli(&[
             "update",
@@ -267,6 +326,8 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
             archive.to_str().unwrap(),
             "--meta",
             meta.to_str().unwrap(),
+            "--pubkey",
+            &pk_ok2,
         ])
         .0,
         0
@@ -275,7 +336,63 @@ fn downloaded_archive_checks_digest_expiry_and_release_floor() {
     let (cm, _, em) = run_cli(&["update", "verify", "--meta", "nonexistent_tuf_meta.json"]);
     assert_ne!(cm, 0);
     assert!(em.contains("cannot open regular update file"));
+    // Tampered payload fails closed
     std::fs::write(&archive, b"changed").unwrap();
-    assert_ne!(verify(), 0);
+    assert_ne!(verify_with_pin(&pk_ok2).0, 0);
+
+    // `fart update sign --key-env` signs cleanly without taking private key in argv
+    let cli_signed_out = root.join("cli-signed.json");
+    let seed_hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
+    let sign_proc = std::process::Command::new(env!("CARGO_BIN_EXE_fart"))
+        .args([
+            "update",
+            "sign",
+            "--meta",
+            unsigned_meta.to_str().unwrap(),
+            "--output",
+            cli_signed_out.to_str().unwrap(),
+            "--key-env",
+            "FART_TEST_TUF_SIGNING_SEED",
+        ])
+        .env("FART_TEST_TUF_SIGNING_SEED", &seed_hex)
+        .output()
+        .expect("run fart update sign");
+    assert!(
+        sign_proc.status.success(),
+        "sign stderr: {}",
+        String::from_utf8_lossy(&sign_proc.stderr)
+    );
+    let os = String::from_utf8_lossy(&sign_proc.stdout);
+    assert!(os.contains(&pk_ok2));
+    // Re-writing without --force refuses clobbering
+    assert_ne!(
+        run_cli(&[
+            "update",
+            "sign",
+            "--meta",
+            unsigned_meta.to_str().unwrap(),
+            "--output",
+            cli_signed_out.to_str().unwrap(),
+            "--key-env",
+            "FART_TEST_TUF_SIGNING_SEED",
+        ])
+        .0,
+        0
+    );
+    std::fs::write(&archive, data).unwrap();
+    assert_eq!(
+        run_cli(&[
+            "update",
+            "verify",
+            "--meta",
+            cli_signed_out.to_str().unwrap(),
+            "--artifact",
+            archive.to_str().unwrap(),
+            "--pubkey",
+            &pk_ok2,
+        ])
+        .0,
+        0
+    );
     std::fs::remove_dir_all(root).unwrap();
 }

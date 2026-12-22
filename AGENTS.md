@@ -41,6 +41,7 @@ Preserve corpus, shuffled/race/fuzz, cross-platform, minimal-feature, and Go/Rus
 
 ## Scientific honesty and claims
 
+- **Equal footing:** Never treat the bodily side as a joke layer on top of "real" aerospace work, or the aerospace side as too serious for play; features on either side meet the same physics, verification, and documentation bar.
 - **Independent validation:** Agreement between Go and Rust (a shared implementation assumption) is cross-language software verification, not independent scientific validation.
 - **Exact evidence reporting:** Always name the tested commit/revision and distinguish local checks, exact-revision CI runs, and real CLI flow evidence.
 - **Scope of a green suite:** Passing tests and closed conservation ledgers do not establish empirical or physical accuracy; keep code verification, solution verification, and empirical validation explicitly separate per [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/VERIFICATION.md](docs/VERIFICATION.md).
