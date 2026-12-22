@@ -734,8 +734,58 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
     if !obj.contains_key("id") {
         return String::new();
     }
+    if let Some(meta) = params.get("_meta") {
+        let Some(meta_obj) = meta.as_object() else {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {"code": -32602, "message": "invalid _meta: expected object"}
+            })
+            .to_string();
+        };
+        if let Some(pv) = meta_obj.get("io.modelcontextprotocol/protocolVersion")
+            && pv.as_str() != Some(MCP_PROTOCOL_VERSION)
+        {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": {
+                    "code": -32602,
+                    "message": format!("unsupported _meta protocolVersion; expected {MCP_PROTOCOL_VERSION}")
+                }
+            })
+            .to_string();
+        }
+    }
     let result: Result<Value, (i32, String)> = match method {
-        "ping" => Ok(json!({})),
+        "ping" => {
+            if params.keys().any(|k| k != "_meta") {
+                Err((-32602, "invalid params for ping".to_owned()))
+            } else {
+                Ok(json!({}))
+            }
+        }
+        "server/discover" => {
+            if params.keys().any(|k| k != "_meta") {
+                Err((-32602, "invalid params for server/discover".to_owned()))
+            } else {
+                Ok(json!({
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "supportedProtocolVersions": [MCP_PROTOCOL_VERSION],
+                    "serverInfo": {
+                        "name": "fart-lab-mcp",
+                        "version": env!("CARGO_PKG_VERSION")
+                    },
+                    "capabilities": {
+                        "tools": {"listChanged": false},
+                        "resources": {"subscribe": false, "listChanged": false}
+                    },
+                    "transport": "stdio",
+                    "stateless": true,
+                    "offline": true
+                }))
+            }
+        }
         "initialize" => Ok(json!({
             "protocolVersion": MCP_PROTOCOL_VERSION,
             "serverInfo": {
@@ -748,6 +798,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
             }
         })),
         "tools/list" => Ok(json!({
+            "cacheControl": {"ttlMs": 3_600_000, "cacheScope": "server"},
             "tools": [
                 crate::designer::tool(),
                 {"name": "reference_inspect", "inputSchema":{"type":"object","additionalProperties":false,"properties":{}}, "description": "Inspect biology-neutral ref:rp1:v1 definition event"},
@@ -770,6 +821,7 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
             ]
         })),
         "resources/list" => Ok(json!({
+            "cacheControl": {"ttlMs": 3_600_000, "cacheScope": "server"},
             "resources": [
                 {"uri": "fart://reference/rp1", "name": "Reference Pfft (ref:rp1:v1)", "mimeType": "application/json"},
                 {"uri": "fart://models/registry", "name": "Model Registry", "mimeType": "application/json"}

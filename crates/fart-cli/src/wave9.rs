@@ -5,10 +5,12 @@ use std::ffi::OsString;
 use std::io::Write;
 
 use fart_services::lab10::{
-    DepthView, RiemannFlux, field_3d_json, field_abi_contract_json, field_benchmark_json,
-    field_mpi_json, generate_config_asset, quadrature_certificate_json, render_depth_view,
-    run_doctor_json, surrogate_card_json, surrogate_predict_json, verify_tuf_update_bundle,
-    verify_tuf_update_bundle_reader,
+    DepthView, RiemannFlux, decode_lower_hex_fixed, field_3d_json, field_abi_contract_json,
+    field_benchmark_json, field_mpi_json, generate_config_asset, parse_ed25519_pubkey_hex,
+    quadrature_certificate_json, render_depth_view, run_doctor_json, sign_tuf_update_bundle,
+    surrogate_card_json, surrogate_predict_json, verify_tuf_update_bundle,
+    verify_tuf_update_bundle_reader, verify_tuf_update_bundle_with_keys,
+    verify_tuf_update_bundle_with_keys_reader,
 };
 
 use crate::{diagnostic, help, output};
@@ -328,7 +330,11 @@ fn open_bounded_regular_file(path: &OsString, limit: u64) -> Result<std::fs::Fil
     Ok(file)
 }
 
-fn verify_download(meta: &OsString, archive: &OsString) -> Result<String, String> {
+fn verify_download(
+    meta: &OsString,
+    archive: &OsString,
+    pubkey_hex: Option<&str>,
+) -> Result<String, String> {
     use std::io::Read as _;
     let mut meta_file = open_bounded_regular_file(meta, 65_536)?;
     let mut metadata = Vec::new();
@@ -348,7 +354,68 @@ fn verify_download(meta: &OsString, archive: &OsString) -> Result<String, String
     if now < BUILD_EPOCH_FLOOR {
         return Err("system clock predates build epoch floor".to_owned());
     }
-    verify_tuf_update_bundle_reader(text, archive_file, 128 * 1024 * 1024, RELEASE_SEQUENCE, now)
+    if let Some(hex) = pubkey_hex {
+        let key = parse_ed25519_pubkey_hex(hex)?;
+        verify_tuf_update_bundle_with_keys_reader(
+            text,
+            archive_file,
+            128 * 1024 * 1024,
+            RELEASE_SEQUENCE,
+            now,
+            &[key],
+            "explicit-caller-pubkey",
+        )
+    } else {
+        verify_tuf_update_bundle_reader(
+            text,
+            archive_file,
+            128 * 1024 * 1024,
+            RELEASE_SEQUENCE,
+            now,
+        )
+    }
+}
+
+fn sign_update_metadata(
+    meta_arg: &OsString,
+    out_arg: &OsString,
+    key_env: &str,
+    force: bool,
+) -> Result<String, String> {
+    use std::io::Read as _;
+    if key_env.is_empty()
+        || !key_env
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err("invalid --key-env variable name".to_owned());
+    }
+    let out_path = std::path::Path::new(out_arg.as_os_str());
+    if !crate::is_valid_output_path(out_arg.as_os_str()) {
+        return Err("invalid --output file path".to_owned());
+    }
+    let raw_seed = std::env::var(key_env)
+        .map_err(|_| format!("signing seed environment variable {key_env} is not set"))?;
+    let mut seed = decode_lower_hex_fixed::<32>(raw_seed.trim())?;
+
+    let mut meta_file = open_bounded_regular_file(meta_arg, 65_536)?;
+    let mut metadata = Vec::new();
+    (&mut meta_file)
+        .take(65_537)
+        .read_to_end(&mut metadata)
+        .map_err(|_| "cannot read update metadata file".to_owned())?;
+    if metadata.is_empty() || metadata.len() > 65_536 {
+        return Err("empty or oversized update metadata file".to_owned());
+    }
+    let text = std::str::from_utf8(&metadata).map_err(|_| "invalid metadata encoding")?;
+    let signed_res = sign_tuf_update_bundle(text, &seed);
+    seed.fill(0);
+    let (signed_json, pubkey_hex, key_id) = signed_res?;
+    let body = format!("{signed_json}\n");
+    fart_services::quick::write_wav_atomic(out_path, body.as_bytes(), force)?;
+    Ok(format!(
+        "{{\"schema\":\"fart.tuf-signature-receipt/v1\",\"key_id\":\"{key_id}\",\"pubkey\":\"{pubkey_hex}\"}}"
+    ))
 }
 
 pub(super) fn run_update_cmd(
@@ -365,27 +432,67 @@ pub(super) fn run_update_cmd(
                 return diagnostic(stderr, "unexpected extra argument for fart update check\n");
             }
             let msg = format!(
-                "{{\"schema\":\"fart.update-check/v1\",\"current_version\":\"{}\",\"offline\":true,\"auto_elevation\":false,\"trust_model\":\"tuf-structural-anti-rollback\"}}\n",
+                "{{\"schema\":\"fart.update-check/v1\",\"current_version\":\"{}\",\"offline\":true,\"auto_elevation\":false,\"trust_model\":\"tuf-ed25519-and-anti-rollback\"}}\n",
                 env!("CARGO_PKG_VERSION")
             );
             output(msg.as_bytes(), stdout, stderr)
         }
+        Some("sign") => {
+            let mut meta_arg: Option<&OsString> = None;
+            let mut out_arg: Option<&OsString> = None;
+            let mut key_env: Option<&str> = None;
+            let mut force = false;
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].to_str() {
+                    Some("--meta") if i + 1 < args.len() && meta_arg.is_none() => {
+                        meta_arg = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    Some("--output") if i + 1 < args.len() && out_arg.is_none() => {
+                        out_arg = Some(&args[i + 1]);
+                        i += 2;
+                    }
+                    Some("--key-env") if i + 1 < args.len() && key_env.is_none() => {
+                        key_env = args[i + 1].to_str();
+                        i += 2;
+                    }
+                    Some("--force") => {
+                        force = true;
+                        i += 1;
+                    }
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "usage: fart update sign --meta <file> --output <signed.json> --key-env <ENV_VAR> [--force]\n",
+                        );
+                    }
+                }
+            }
+            let (Some(m), Some(o), Some(env_name)) = (meta_arg, out_arg, key_env) else {
+                return diagnostic(
+                    stderr,
+                    "usage: fart update sign --meta <file> --output <signed.json> --key-env <ENV_VAR> [--force]\n",
+                );
+            };
+            match sign_update_metadata(m, o, env_name, force) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("update sign failed: {e}\n")),
+            }
+        }
         Some("verify") => {
-            // Self-contained TUF structural verification probe with inline JSON, file path, or built-in self-check.
             let payload = b"fart-release-self-check";
-            // Exact SHA-256 chain for b"fart-release-self-check":
-            // targets = {"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}
-            // snapshot = {"targets_sha256":sha256(targets),"version":1}
             let targets_canon = r#"{"expires_tick":100,"sha256":"e5f3aad9cc0a24d0ca5a372be6d93470c6678c887c719aacf484f5b69bf212fa","version":1}"#;
             let targets_sha = fart_services::agent_play::sha256_hex(targets_canon.as_bytes());
             let snapshot_canon =
                 format!(r#"{{"expires_tick":100,"targets_sha256":"{targets_sha}","version":1}}"#);
             let snapshot_sha = fart_services::agent_play::sha256_hex(snapshot_canon.as_bytes());
-            let meta = format!(
+            let unsigned_meta = format!(
                 r#"{{"root":{{"expires_tick":100,"version":1}},"timestamp":{{"expires_tick":100,"snapshot_sha256":"{snapshot_sha}","version":1}},"snapshot":{snapshot_canon},"targets":{targets_canon}}}"#
             );
             let mut meta_arg: Option<&OsString> = None;
             let mut artifact_arg: Option<&OsString> = None;
+            let mut pubkey_arg: Option<&str> = None;
             let mut i = 1usize;
             while i < args.len() {
                 match args[i].to_str() {
@@ -397,21 +504,58 @@ pub(super) fn run_update_cmd(
                         artifact_arg = Some(&args[i + 1]);
                         i += 2;
                     }
+                    Some("--pubkey") if i + 1 < args.len() && pubkey_arg.is_none() => {
+                        let Some(pk) = args[i + 1].to_str() else {
+                            return diagnostic(stderr, "invalid --pubkey UTF-8\n");
+                        };
+                        pubkey_arg = Some(pk);
+                        i += 2;
+                    }
                     _ => {
                         return diagnostic(
                             stderr,
-                            "usage: fart update verify [--meta <tuf.json|json>] [--artifact <archive>]\n",
+                            "usage: fart update verify [--meta <tuf.json|json>] [--artifact <archive>] [--pubkey <64-hex>]\n",
                         );
                     }
                 }
             }
             let res = match (meta_arg, artifact_arg) {
-                (None, None) => verify_tuf_update_bundle(&meta, payload, 1, 50),
-                (Some(m), Some(a)) => verify_download(m, a),
+                (None, None) => {
+                    if pubkey_arg.is_some() {
+                        Err("--pubkey requires --meta".to_owned())
+                    } else {
+                        let seed = *b"fartapp-self-test-ed25519-seed01";
+                        match sign_tuf_update_bundle(&unsigned_meta, &seed).and_then(
+                            |(signed, pk_hex, _)| {
+                                parse_ed25519_pubkey_hex(&pk_hex).map(|k| (signed, k))
+                            },
+                        ) {
+                            Ok((signed, key)) => verify_tuf_update_bundle_with_keys_reader(
+                                &signed,
+                                std::io::Cursor::new(payload),
+                                128 * 1024 * 1024,
+                                1,
+                                50,
+                                &[key],
+                                "ephemeral-self-test",
+                            ),
+                            Err(e) => Err(e),
+                        }
+                    }
+                }
+                (Some(m), Some(a)) => verify_download(m, a, pubkey_arg),
                 (Some(m), None) => {
                     let raw = m.to_str().unwrap_or("");
+                    let verify_text = |text: &str| -> Result<String, String> {
+                        if let Some(hex) = pubkey_arg {
+                            let key = parse_ed25519_pubkey_hex(hex)?;
+                            verify_tuf_update_bundle_with_keys(text, payload, 1, 50, &[key])
+                        } else {
+                            verify_tuf_update_bundle(text, payload, 1, 50)
+                        }
+                    };
                     if raw.trim_start().starts_with('{') {
-                        verify_tuf_update_bundle(raw, payload, 1, 50)
+                        verify_text(raw)
                     } else {
                         use std::io::Read as _;
                         match open_bounded_regular_file(m, 65_536) {
@@ -423,7 +567,7 @@ pub(super) fn run_update_cmd(
                                     Err("TUF metadata exceeds 64 KiB limit".to_owned())
                                 } else {
                                     match std::str::from_utf8(&buf) {
-                                        Ok(text) => verify_tuf_update_bundle(text, payload, 1, 50),
+                                        Ok(text) => verify_text(text),
                                         Err(_) => {
                                             Err("TUF metadata file must be valid UTF-8".to_owned())
                                         }
@@ -441,9 +585,6 @@ pub(super) fn run_update_cmd(
                 Err(e) => diagnostic(stderr, &format!("update verify failed: {e}\n")),
             }
         }
-        _ => diagnostic(
-            stderr,
-            "usage: fart update <check|verify [--meta <tuf.json|json>] [--artifact <archive>]>\n",
-        ),
+        _ => diagnostic(stderr, "usage: fart update <check|verify|sign> ...\n"),
     }
 }

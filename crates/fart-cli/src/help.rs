@@ -471,15 +471,18 @@ Usage:
 ";
 
 pub(super) const UPDATE: &str = "\
-TUF-structured offline update check and anti-rollback verifier
+TUF-structured offline Ed25519 update check and anti-rollback verifier
 
 Usage:
   fart update check
-  fart update verify [--meta <tuf.json|json>]  (sample payload only)
-  fart update verify --meta <file> --artifact <archive>
+  fart update verify [--meta <tuf.json|json>] [--pubkey <64-hex>]
+  fart update verify --meta <file> --artifact <archive> [--pubkey <64-hex>]
+  fart update sign --meta <file> --output <signed.json> --key-env <ENV_VAR> [--force]
 
-Authenticate both files with GitHub attestations first. Offline verification
-checks the digest, release sequence and expiry. It does not verify signatures.
+Checks Ed25519 signatures against compiled-in pinned release public keys (or
+an explicit --pubkey override), role SHA-256 links, monotonic release sequence,
+expiry ticks, and archive SHA-256 digest. Unsigned or unpinned-key bundles are
+refused (`cryptographic_signatures_verified` is true only on verified runs).
 ";
 
 pub(super) const TUI: &str = "\

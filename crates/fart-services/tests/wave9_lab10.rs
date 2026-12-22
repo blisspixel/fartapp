@@ -4,8 +4,9 @@
 
 use fart_services::lab10::{
     DepthView, RiemannFlux, field_abi_contract_json, field_benchmark_json, generate_config_asset,
-    quadrature_certificate_json, render_depth_view, run_doctor_json, surrogate_card_json,
-    surrogate_predict_json, verify_tuf_update_bundle,
+    parse_ed25519_pubkey_hex, quadrature_certificate_json, render_depth_view, run_doctor_json,
+    sign_tuf_update_bundle, surrogate_card_json, surrogate_predict_json, verify_tuf_update_bundle,
+    verify_tuf_update_bundle_with_keys,
 };
 use sha2::{Digest, Sha256};
 
@@ -41,7 +42,8 @@ fn wave9_field_surrogate_depth_views_doctor_config_and_tuf_verify() {
     }
     assert!(generate_config_asset("bad").is_err());
 
-    // TUF verifier passes valid fully-linked bundle and catches rollback, expiry, missing links, and digest tampering.
+    // TUF verifier requires cryptographic Ed25519 signatures against pinned keys,
+    // plus role links, anti-rollback floor, expiry, and SHA-256 digest checks.
     let payload = b"signed-release-tarball";
     let mut h = Sha256::new();
     h.update(payload);
@@ -57,19 +59,109 @@ fn wave9_field_surrogate_depth_views_doctor_config_and_tuf_verify() {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let meta = format!(
+    let unsigned_meta = format!(
         r#"{{"root":{{"expires_tick":100,"version":1}},"timestamp":{{"expires_tick":100,"snapshot_sha256":"{snapshot_sha}","version":2}},"snapshot":{snapshot},"targets":{targets}}}"#
     );
-    let ok = verify_tuf_update_bundle(&meta, payload, 2, 50).expect("tuf ok");
+    // Unsigned digest-valid bundle MUST be refused.
+    assert!(verify_tuf_update_bundle(&unsigned_meta, payload, 2, 50).is_err());
+
+    let seed_a = *b"test-ed25519-pinned-key-seed-001";
+    let seed_b = *b"test-ed25519-unknown-key-seed002";
+    let (signed_meta, pub_a_hex, _) =
+        sign_tuf_update_bundle(&unsigned_meta, &seed_a).expect("sign a");
+    let (_, pub_b_hex, _) = sign_tuf_update_bundle(&unsigned_meta, &seed_b).expect("sign b");
+    let pin_a = parse_ed25519_pubkey_hex(&pub_a_hex).expect("parse a");
+    let pin_b = parse_ed25519_pubkey_hex(&pub_b_hex).expect("parse b");
+
+    // 1. Valid signature against pinned key succeeds with cryptographic_signatures_verified=true.
+    let ok = verify_tuf_update_bundle_with_keys(
+        &signed_meta,
+        payload,
+        2,
+        50,
+        std::slice::from_ref(&pin_a),
+    )
+    .expect("tuf ok");
     assert!(ok.contains("\"verified\":true"));
-    assert!(verify_tuf_update_bundle(&meta, payload, 3, 50).is_err()); // rollback
-    assert!(verify_tuf_update_bundle(&meta, payload, 2, 100).is_err()); // expired at boundary (==)
-    assert!(verify_tuf_update_bundle(&meta, payload, 2, 101).is_err()); // expired
-    assert!(verify_tuf_update_bundle(&meta, b"tampered", 2, 50).is_err()); // digest mismatch
-    assert!(verify_tuf_update_bundle("{}", payload, 1, 1).is_err()); // missing roles
-    // Severed TUF cross-role hashes must be rejected.
+    assert!(ok.contains("\"cryptographic_signatures_verified\":true"));
+
+    // 2. Unpinned/unknown key MUST be refused even though bundle is digest-valid and validly signed by A.
+    assert!(verify_tuf_update_bundle(&signed_meta, payload, 2, 50).is_err());
+    assert!(verify_tuf_update_bundle_with_keys(&signed_meta, payload, 2, 50, &[pin_b]).is_err());
+    assert!(verify_tuf_update_bundle_with_keys(&signed_meta, payload, 2, 50, &[]).is_err());
+
+    // 3. Tampered signature MUST be refused.
+    let mut parsed_sig: serde_json::Value = serde_json::from_str(&signed_meta).unwrap();
+    let orig_sig = parsed_sig["signatures"][0]["sig"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let flipped = if let Some(rest) = orig_sig.strip_prefix('0') {
+        format!("1{rest}")
+    } else {
+        format!("0{}", &orig_sig[1..])
+    };
+    parsed_sig["signatures"][0]["sig"] = serde_json::Value::String(flipped);
+    assert!(
+        verify_tuf_update_bundle_with_keys(
+            &parsed_sig.to_string(),
+            payload,
+            2,
+            50,
+            std::slice::from_ref(&pin_a),
+        )
+        .is_err()
+    );
+
+    // 4. Tampered payload, rollback, expiry, missing roles, and severed links all fail.
+    assert!(
+        verify_tuf_update_bundle_with_keys(
+            &signed_meta,
+            b"tampered",
+            2,
+            50,
+            std::slice::from_ref(&pin_a),
+        )
+        .is_err()
+    );
+    assert!(
+        verify_tuf_update_bundle_with_keys(
+            &signed_meta,
+            payload,
+            3,
+            50,
+            std::slice::from_ref(&pin_a),
+        )
+        .is_err()
+    );
+    assert!(
+        verify_tuf_update_bundle_with_keys(
+            &signed_meta,
+            payload,
+            2,
+            100,
+            std::slice::from_ref(&pin_a),
+        )
+        .is_err()
+    );
+    assert!(
+        verify_tuf_update_bundle_with_keys(
+            &signed_meta,
+            payload,
+            2,
+            101,
+            std::slice::from_ref(&pin_a),
+        )
+        .is_err()
+    );
+    assert!(
+        verify_tuf_update_bundle_with_keys("{}", payload, 1, 1, std::slice::from_ref(&pin_a))
+            .is_err()
+    );
     let severed = format!(
         r#"{{"root":{{"version":1}},"timestamp":{{"version":2,"expires_tick":100}},"snapshot":{{"version":2}},"targets":{{"version":2,"sha256":"{sha}"}}}}"#
     );
-    assert!(verify_tuf_update_bundle(&severed, payload, 2, 50).is_err());
+    let (signed_severed, _, _) = sign_tuf_update_bundle(&severed, &seed_a).expect("sign severed");
+    assert!(verify_tuf_update_bundle_with_keys(&signed_severed, payload, 2, 50, &[pin_a]).is_err());
+    assert!(parse_ed25519_pubkey_hex("zzzz").is_err());
 }

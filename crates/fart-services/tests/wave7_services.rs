@@ -179,7 +179,18 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
     svc.advance_ticks(10);
     assert_eq!(svc.task_state(&op.token, "t2"), Err("expired_play_handle"));
 
-    // MCP 2026-07-28 stdio JSON-RPC conformance.
+    // MCP 2026-07-28 stdio JSON-RPC conformance (server/discover, stateless _meta, cacheControl, initialize compat).
+    let disc: Value = serde_json::from_str(&handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":10,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"test-host","version":"1.0"}}}}"#,
+    ))
+    .unwrap();
+    assert_eq!(disc["result"]["protocolVersion"], MCP_PROTOCOL_VERSION);
+    assert_eq!(disc["result"]["stateless"], true);
+    let bad_meta: Value = serde_json::from_str(&handle_mcp_jsonrpc(
+        r#"{"jsonrpc":"2.0","id":11,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2024-11-05"}}}"#,
+    ))
+    .unwrap();
+    assert_eq!(bad_meta["error"]["code"], -32602);
     let init: Value = serde_json::from_str(&handle_mcp_jsonrpc(
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
     ))
@@ -190,6 +201,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
     ))
     .unwrap();
     assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+    assert_eq!(tools["result"]["cacheControl"]["cacheScope"], "server");
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
             .contains("fart://reference/rp1")

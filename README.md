@@ -2,6 +2,7 @@
 
 **Flatulence Aerodynamics Research & Testing** is an offline physics playground for desktop, terminal, and CLI.
 Design a puff, hear real-physics valve synthesis, explore multiverse constants and supersonic De Laval nozzles, or try to hold a seed courier in orbit around a tiny moon.
+Butts and rockets get the same serious lab treatment: both share the same pressurized-chamber, valve or nozzle, exit-flow, sound, and thrust solvers under one verification bar.
 
 ![Scientific discharge lab with pressure and mass-flow curves, Cividis spectrogram, depth switcher, and top-right Settings gear](docs/media/readme/lab.png)
 
