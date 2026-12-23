@@ -182,6 +182,14 @@ def enclosure_bundle(binary):
     if not moon_voice or not moon_voice.get("vacuum_silence") or moon_voice.get("radiated_rms_pa") != 0.0:
         raise ValueError("moon-vacuum voice must enforce exact zero-radiation silence")
 
+    gases_doc = json.loads(subprocess.check_output([binary, "universe", "gases"], timeout=120))
+    gases = gases_doc.get("gases", [])
+    if gases_doc.get("count") != 5 or len(gases) != 5:
+        raise ValueError("expected 5 real-gas acoustic voices from `fart universe gases`")
+    for g in gases:
+        if not g.get("pcm_base64") or len(g.get("waveform_peaks", [])) != 64:
+            raise ValueError(f"gas voice {g.get('id')} missing pcm_base64 or 64 waveform_peaks")
+
     # 8 De Laval converging-diverging aerospace/cryogenic nozzles + 3 orbital Hohmann benchmarks
     nozzle_specs = [
         ("earth-bench-de-laval", "Earth Micro"),
@@ -241,6 +249,37 @@ def enclosure_bundle(binary):
         tev["short_label"] = short_label
         transfers.append(tev)
 
+    escape_specs = [
+        ("Earth Cold-Gas", ["mission", "escape-earth", "--variant", "cold-gas"]),
+        ("Earth Methalox", ["mission", "escape-earth", "--variant", "methalox"]),
+        ("Earth Nuclear H2", ["mission", "escape-earth", "--variant", "ntr-h2"]),
+        ("Moon Cold-Gas", ["mission", "escape-earth", "--variant", "cold-gas", "--origin", "moon"]),
+        ("Mars Methalox", ["mission", "escape-earth", "--variant", "methalox", "--origin", "mars"]),
+    ]
+    escape_missions = []
+    for short_label, args in escape_specs:
+        ev = json.loads(subprocess.check_output([binary, *args], timeout=60))
+        if not isinstance(ev.get("ascent_orbit_achieved"), bool) or len(str(ev.get("physics_sha256", ""))) != 64:
+            raise ValueError(f"invalid escape-earth payload for {short_label}")
+        ev["short_label"] = short_label
+        ev["cli_example"] = "fart " + " ".join(args)
+        escape_missions.append(ev)
+
+    what_if_specs = [
+        ("containment", "Containment Tank"),
+        ("15kt", "15 kt Equivalent"),
+        ("planet-binding", "Planet Binding"),
+    ]
+    what_if_missions = []
+    for mid, short_label in what_if_specs:
+        args = ["mission", "run", mid]
+        wv = json.loads(subprocess.check_output([binary, *args], timeout=60))
+        if not wv.get("verdict") or len(str(wv.get("physics_sha256", ""))) != 64:
+            raise ValueError(f"invalid what-if payload for {mid}")
+        wv["short_label"] = short_label
+        wv["cli_example"] = "fart " + " ".join(args)
+        what_if_missions.append(wv)
+
     return {
         "modes": modes,
         "worlds": worlds,
@@ -248,11 +287,14 @@ def enclosure_bundle(binary):
         "universes": universes,
         "soundboard": soundboard,
         "voices": voices,
+        "gases": gases,
         "nozzles": nozzles,
         "nozzle_sweep": nozzle_sweep,
         "launches": launches,
         "transfers": transfers,
         "orbital_missions": missions_orb,
+        "escape_missions": escape_missions,
+        "what_if_missions": what_if_missions,
     }
 
 

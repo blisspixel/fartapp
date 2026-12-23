@@ -8,6 +8,7 @@ const WORKSPACES = [
 		{"label": "Flight", "page": 1, "enc_sub": -1},
 		{"label": "Pier 9", "page": 2, "enc_sub": -1},
 		{"label": "Relay", "page": 4, "enc_sub": -1},
+		{"label": "Missions", "page": 9, "enc_sub": -1},
 	]},
 	{"id": "bench", "label": "Lab & Bench", "pages": [
 		{"label": "Discharge", "page": 0, "enc_sub": -1},
@@ -28,6 +29,7 @@ const DESTINATIONS = [
 	{"ws": 0, "page": 1, "enc_sub": -1},
 	{"ws": 0, "page": 2, "enc_sub": -1},
 	{"ws": 0, "page": 4, "enc_sub": -1},
+	{"ws": 0, "page": 9, "enc_sub": -1},
 	{"ws": 1, "page": 0, "enc_sub": -1},
 	{"ws": 1, "page": 7, "enc_sub": -1},
 	{"ws": 1, "page": 8, "enc_sub": 0},
@@ -116,6 +118,7 @@ var status := ""
 var check := false
 var designer := preload("res://scripts/designer.gd").new()
 var enclosure := preload("res://scripts/enclosure.gd").new()
+var missions_panel := preload("res://scripts/missions_panel.gd").new()
 var response := ResponseMap.new()
 var map_mode := false
 var chart := Rect2(417, 248, 796, 154)
@@ -215,11 +218,12 @@ func _ready() -> void:
 	controls.settings.accessibility_name = "Settings"
 	controls.settings.tooltip_text = "Lab Settings: Theme, Humor, Colormap, Motion, Text Scale, Depth, Display Units, Presets."
 	var sub_rects := [
-		Rect2(222, 44, 146, 26),
-		Rect2(374, 44, 146, 26),
-		Rect2(526, 44, 166, 26),
+		Rect2(222, 44, 132, 26),
+		Rect2(360, 44, 132, 26),
+		Rect2(498, 44, 132, 26),
+		Rect2(636, 44, 132, 26),
 	]
-	for si in 3:
+	for si in 4:
 		_btn("sub" + str(si), "", sub_rects[si], _select_subpage.bind(si))
 		controls["sub" + str(si)].add_theme_font_size_override("font_size", 12)
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
@@ -300,6 +304,8 @@ func _ready() -> void:
 	if not designer.setup(self):
 		return
 	if not enclosure.setup(self):
+		return
+	if not missions_panel.setup(self):
 		return
 	_setup_settings_panel()
 	_setup_palette_panel()
@@ -433,6 +439,7 @@ func _build_palette_catalog() -> void:
 		{"ws": "Play & Missions", "title": "Flight (Transfer Orbit)", "alias": "orbit courier flight", "cli": "fart mission escape-earth", "kind": "page", "page": 1, "arg": -1},
 		{"ws": "Play & Missions", "title": "Pier 9 (Guided Case)", "alias": "dock pier9 case mystery", "cli": "fart dock", "kind": "page", "page": 2, "arg": -1},
 		{"ws": "Play & Missions", "title": "Relay (Silent Logic)", "alias": "relay modulo five", "cli": "fart capability inspect conformance.relation.atemporal@v0alpha1", "kind": "page", "page": 4, "arg": -1},
+		{"ws": "Play & Missions", "title": "Escape Earth & What-If Missions Deck", "alias": "escape earth what-if 15kt containment planet binding", "cli": "fart mission escape-earth --variant methalox", "kind": "page", "page": 9, "arg": -1},
 		{"ws": "Play & Missions", "title": "Cycle Mission (Last call / Photo finish / Perfect alibi)", "alias": "mission task goal", "cli": "fart bench missions", "kind": "mission", "page": 0, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Discharge Bench", "alias": "lab discharge puff slider", "cli": _command() if not current.is_empty() else "fart bench 100 1 0.8 930", "kind": "page", "page": 0, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Response Map (Equitime Contours)", "alias": "map contours iso", "cli": "fart bench sensitivity", "kind": "map", "page": 0, "arg": -1},
@@ -807,7 +814,7 @@ func _apply_preset(idx: int) -> void:
 	_sync()
 
 func _active_workspace() -> int:
-	if page in [1, 2, 4]:
+	if page in [1, 2, 4, 9]:
 		return 0
 	if page in [0, 7] or (page == 8 and enclosure.subtab < 3):
 		return 1
@@ -947,7 +954,7 @@ func _sync_focus_order() -> void:
 	_set_group_focus_mode(set_all, Control.FOCUS_NONE)
 
 	var chain: Array[Control] = []
-	var header_ids := ["ws0", "ws1", "ws2", "ws3", "ws4", "palette", "depth", "settings", "sub0", "sub1", "sub2"]
+	var header_ids := ["ws0", "ws1", "ws2", "ws3", "ws4", "palette", "depth", "settings", "sub0", "sub1", "sub2", "sub3"]
 	for id in header_ids:
 		if controls.has(id) and controls[id].visible:
 			chain.append(controls[id])
@@ -1037,7 +1044,7 @@ func _sync() -> void:
 			pb.add_theme_color_override(state, p_text)
 	var cur_ws: int = _active_workspace()
 	var ws_pages: Array = WORKSPACES[cur_ws].pages
-	for si in 3:
+	for si in 4:
 		var sub_btn: Button = controls["sub" + str(si)]
 		if si < ws_pages.size():
 			var d: Dictionary = ws_pages[si]
@@ -1048,6 +1055,7 @@ func _sync() -> void:
 			sub_btn.visible = false
 	enclosure.sync_controls(self)
 	designer.sync_controls(self)
+	missions_panel.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.play.accessibility_name = controls.play.text + " simulation"
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
@@ -1083,6 +1091,7 @@ func _sync() -> void:
 				top_nav
 				or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
 				or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
+				or (page == 9 and id.begins_with("mis_") and missions_panel.control_visible(id))
 				or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 				or (page == 0 and id in ["task", "hint", "map", "pair"])
 				or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
@@ -1096,12 +1105,13 @@ func _sync() -> void:
 			continue
 		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
 		var is_enc_active: bool = page == 8 and id.begins_with("enc_") and enclosure.control_active(id)
+		var is_mis_active: bool = page == 9 and id.begins_with("mis_") and missions_panel.control_active(id)
 		var is_sub_active: bool = false
 		if sub_nav:
 			var d_sub: Dictionary = ws_pages[int(str(id).substr(3))]
 			is_sub_active = (int(d_sub.page) == page) and (int(d_sub.enc_sub) == -1 or (int(d_sub.enc_sub) == 3 and enclosure.subtab == 3) or (int(d_sub.enc_sub) == 0 and enclosure.subtab < 3))
 		var is_ws_active: bool = (id == "ws" + str(cur_ws)) or (id == "ws4" and settings_open)
-		var active: bool = is_ws_active or is_sub_active or (id == "settings" and settings_open) or (id == "palette" and palette_open) or is_preset or is_enc_active
+		var active: bool = is_ws_active or is_sub_active or (id == "settings" and settings_open) or (id == "palette" and palette_open) or is_preset or is_enc_active or is_mis_active
 		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if (top_nav or sub_nav) else panel))
 		var text := paper if primary else ink
@@ -1626,6 +1636,10 @@ func _draw() -> void:
 	if page == 8:
 		enclosure.draw(self)
 		_text(42, 779, status if status else "Worlds & Multiverse Lab   /   M Sound   Space Play   F6 View", 13, muted)
+		return
+	if page == 9:
+		missions_panel.draw(self)
+		_text(42, 779, status if status else "Escape Earth & What-If Missions   /   F6 View   Ctrl+K Search", 13, muted)
 		return
 	if page < 2:
 		_sidebar()
@@ -2329,7 +2343,7 @@ func _smoke() -> void:
 	for _fi in DESTINATIONS.size():
 		f6_pages.append(page)
 		_f6_step(1)
-	_expect(f6_pages == [1, 2, 4, 0, 7, 8, 3, 6, 5, 8], "F6 cycles workspaces/pages in exact left-to-right visual order")
+	_expect(f6_pages == [1, 2, 4, 9, 0, 7, 8, 3, 6, 5, 8], "F6 cycles workspaces/pages in exact left-to-right visual order")
 	_expect(_active_dest_index() == 0, "F6 returns to starting destination after full visual cycle")
 	_toggle_palette()
 	_expect(palette_open and palette_panel.visible, "command palette opens")
@@ -2359,7 +2373,7 @@ func _smoke() -> void:
 	user_preset = 0
 	_page(8)
 	await get_tree().process_frame
-	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6 and enclosure.voices.size() == 5 and enclosure.nozzles.size() == 8, "enclosure bundle loaded modes, worlds, universes, soundboard, voices, and nozzles")
+	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6 and enclosure.voices.size() == 5 and enclosure.gases.size() == 5 and enclosure.escape_missions.size() == 5 and enclosure.what_if_missions.size() == 3 and enclosure.nozzles.size() == 8, "enclosure bundle loaded modes, worlds, universes, soundboard, voices, gases, missions, and nozzles")
 	# Sub-tab 0: Multiverse Lab (defaults to Earth CODATA SI)
 	_expect(str(enclosure.active_universe().get("universe", {}).get("id", "")) == "earth-standard", "multiverse defaults to earth-standard CODATA SI")
 	_expect(bool(enclosure.active_universe().get("validity", {}).get("continuum_solver_valid", false)), "earth-standard universe continuum valid")
@@ -2394,6 +2408,14 @@ func _smoke() -> void:
 	enclosure.play_soundboard(4) # Moon Vacuum (exact silence)
 	await get_tree().process_frame
 	_expect(bool(enclosure.active_sound().get("vacuum_silence", false)), "moon vacuum voice enforces exact digital silence")
+	enclosure.toggle_sound_bank() # Switch to 5 Real-Gas Voices
+	await get_tree().process_frame
+	enclosure.play_soundboard(1) # Helium-4 voice
+	await get_tree().process_frame
+	_expect(str(enclosure.active_sound().get("id", "")) == "helium-he" and speaker.stream != null and speaker.stream.get_length() > 0.0, "5-gas bank plays real Helium-4 synthesis")
+	enclosure.play_soundboard(4) # SF6 voice
+	await get_tree().process_frame
+	_expect(str(enclosure.active_sound().get("id", "")) == "sf6", "5-gas bank selects heavy SF6")
 	enclosure.toggle_sound_bank() # Restore 6 Fun Presets
 	_audio() # Restore sound off
 	_jokes() # Flip Humor OFF via Settings toggle
@@ -2470,6 +2492,15 @@ func _smoke() -> void:
 		_expect(not enclosure.live_nozzle_active, "nozzle resets back to prebaked atlas cleanly")
 	enclosure.select_subtab(0)
 	await _capture("Enclosure")
+	_page(9)
+	await get_tree().process_frame
+	missions_panel.select_escape(1) # Earth Methalox
+	_expect(bool(missions_panel.active_escape().get("ascent_orbit_achieved", false)) and missions_panel.safe_cli().contains("--variant methalox"), "missions panel loads orbital Earth Methalox")
+	await _capture("Missions")
+	missions_panel.select_mode(1)
+	missions_panel.select_what_if(1) # 15kt What-If
+	_expect(missions_panel.safe_cli() == "fart mission run 15kt", "missions panel selects What-If 15kt")
+	missions_panel.select_mode(0)
 	_page(5)
 	_toggle_palette()
 	_expect(palette_open and not library.is_processing_input(), "command palette disables Replays _input behind modal on Page 5")
