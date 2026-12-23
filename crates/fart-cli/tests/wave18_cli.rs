@@ -67,6 +67,32 @@ fn catalog_covers_every_parity_tsv_command_across_text_json_and_sr() {
     assert!(out_sr.contains("Command Catalog Screen-Reader View"));
     assert!(!out_sr.contains('\x1b'));
 
+    // Golden snapshot assertions (#110) covering text, JSON, and screen-reader catalog surfaces.
+    let (c_txt, out_txt, _) = run(&["catalog"]);
+    assert_eq!(c_txt, 0);
+    assert!(!out_txt.contains('\x1b'));
+    let catalog_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("testdata")
+        .join("catalog");
+    let norm = |s: String| s.replace("\r\n", "\n");
+    assert_eq!(
+        norm(out_txt),
+        norm(std::fs::read_to_string(catalog_dir.join("catalog.txt")).expect("read catalog.txt"))
+    );
+    assert_eq!(
+        norm(json_out),
+        norm(std::fs::read_to_string(catalog_dir.join("catalog.json")).expect("read catalog.json"))
+    );
+    assert_eq!(
+        norm(out_sr),
+        norm(
+            std::fs::read_to_string(catalog_dir.join("catalog.sr.txt"))
+                .expect("read catalog.sr.txt")
+        )
+    );
+
     let (c_h, out_h, _) = run(&["catalog", "--help"]);
     assert_eq!(c_h, 0);
     assert!(out_h.contains("Usage:"));

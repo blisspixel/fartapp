@@ -1,0 +1,79 @@
+F.A.R.T. Lab Command Catalog (by user workspace; presentation never alters physics)
+
+Play and Missions [play]
+  Guided challenges, escape missions, orbital courier, and story modes.
+  mission       Flagship & What-If orbital missions  fart mission escape-earth  (Desktop: Play and Missions -> Flight & Missions)
+  dock          Pier 9 guided case                   fart dock --spectator  (Desktop: Play and Missions -> Pier 9)
+  quickplay     Synthetic walk quickplay             fart quickplay 3  (Desktop: Play and Missions -> Missions)
+  broadcast     Seeded story broadcasts              fart broadcast --seed 1001 --locale en --format json  (Desktop: Library and Case Files -> Enclosure Modes)
+  chill         Scoreless offline stream             fart chill --seed 4004 --count 3  (Desktop: Library and Case Files -> Enclosure Modes)
+  freestyle     Parameter sweeps & challenges        fart freestyle --challenge wind-tunnel --format json  (Desktop: Play and Missions -> Missions)
+  symphony      Procedural music scores & ident      fart symphony ident --format json  (Desktop: Lab and Bench -> Sounds)
+  radio         Offline procedural radio             fart radio list  (Desktop: Command Palette -> radio)
+
+Lab and Bench [bench]
+  Interactive blowdown bench, valve designer, nozzles, and constants.
+  bench         Custom discharge bench & valve designer fart bench 100 1 0.8 930  (Desktop: Lab and Bench -> Discharge)
+  quick         Reference Pfft & procedural acoustics fart quick --preset reference --format json  (Desktop: Lab and Bench -> Sounds)
+  universe      Multiverse fundamental constants     fart universe eval earth-standard  (Desktop: Lab and Bench -> Constants)
+  propulsion    Nozzles, shocks, ascent & transfers  fart propulsion nozzle earth-bench-de-laval  (Desktop: Lab and Bench -> Nozzle)
+  profile       World & character profiles           fart profile worlds  (Desktop: Lab and Bench -> Constants)
+  vent          Reciprocal volume/area scaling       fart vent --ratio 2  (Desktop: Lab and Bench -> Discharge)
+  expand        Multiphase, rarefied & gravity packs fart expand pack rarefied --kn 0.03  (Desktop: Lab and Bench -> Constants)
+  walk          Coupled blowdown integration         fart walk simulate testdata/walk/ordinary-low-pressure.json  (Desktop: Lab and Bench -> Discharge)
+  reservoir     Rigid mixture reservoir endpoint     fart reservoir predict testdata/reservoir/synthetic-mixture-adiabatic.json  (Desktop: Command Palette -> reservoir)
+  restriction   Orifice flow & area history          fart restriction predict testdata/restriction/gamma15-choked.json  (Desktop: Command Palette -> restriction)
+  reference     Reference Pfft (ref:rp1:v1) chain    fart reference inspect  (Desktop: Lab and Bench -> Discharge)
+  tui           2.0 Terminal Lab instrument          fart tui --scene rp1 --width 100 --height 24  (Desktop: Command Palette -> tui)
+
+Analyze [analyze]
+  Inference, sensitivity, field solvers, acoustics, forensic WAV, and batching.
+  calc          Exact rational units, GUM & LM fits  fart calc roots 2.0 --gamma 1.4  (Desktop: Analyze -> Inference & Roots)
+  field         1D/3D FV solvers, Sod & Schlieren    fart field benchmark --name sod-shock-tube --flux hllc  (Desktop: Analyze -> Schlieren & Fields)
+  acoustics     Phased mic arrays, SPL & SOFA HRIR   fart acoustics array  (Desktop: Analyze -> Acoustics Lab)
+  forensic      Forensic WAV inference & PPC         fart forensic --help  (Desktop: Analyze -> Forensic Audio)
+  batch         Deterministic parallel batch studies fart batch --count 64  (Desktop: Analyze -> Batch Engine)
+  data          Time-series, Mars/lunar channels & scale fart data scale --rows 10000 --partitions 4 --workers 2  (Desktop: Analyze -> Inference)
+  ensemble      7-class ensemble Forecast Desk       fart ensemble run --class parameter --members 4 --format json  (Desktop: Analyze -> Forecast Desk)
+  translate     Pi-group verifier & Pareto council   fart translate --mode council  (Desktop: Analyze -> Inference)
+  surrogate     Bounded ML surrogate & OOD gate      fart surrogate card  (Desktop: Analyze -> Surrogate Card)
+  model         Model registry & NASA-STD-7009B matrix fart model list  (Desktop: Analyze -> Credibility Matrix)
+  capability    Law-context capability checks        fart capability inspect earth.continuum.si@v0alpha1  (Desktop: Analyze -> Credibility Matrix)
+  law           Candidate law-context catalog        fart law list  (Desktop: Analyze -> Law Catalog)
+  scenario      Experimental scenario-probe validator fart scenario validate testdata/scenarios/earth-subsonic-probe.json  (Desktop: Analyze -> Scenario Validator)
+
+Library and Case Files [library]
+  Replays, certified archives, enclosure modes, worksheets, and reports.
+  catalog       Browse commands by workspace & task  fart catalog --format text  (Desktop: Command Palette (Ctrl+K / Cmd+K))
+  archive       Certified .fart case archives        fart archive inspect case.fart  (Desktop: Library and Case Files -> Replays)
+  evidence      .fartevidence verification           fart evidence capture testdata/walk/ordinary-low-pressure.json --output artifacts/ordinary.fartevidence  (Desktop: Library and Case Files -> Replays)
+  play          Session transcript run & replay      fart play run testdata/play/reservoir-session.jsonl  (Desktop: Library and Case Files -> Replays)
+  report        Reproducible Markdown, LaTeX & SVG reports fart report nozzle shock-inside-bell --format md  (Desktop: Library and Case Files -> Reports)
+  artifact      2D Plumeprints & 3D Fartflakes       fart artifact grow --preset reference --format json  (Desktop: Library and Case Files -> Replays)
+  card          Privacy-linted export SVGs           fart card witness --preset reference --format json  (Desktop: Library and Case Files -> Reports)
+  enclosure     Native desktop enclosure states      fart enclosure inspect --mode reference  (Desktop: Library and Case Files -> Enclosure Modes)
+  assurance     Engineering invariant registry       fart assurance list  (Desktop: Library and Case Files -> Enclosure Modes)
+
+Settings [settings]
+  Themes, depth, humor, display units, self-check, and shell tooling.
+  doctor        Self-diagnosis, depth views & repo checks fart doctor  (Desktop: Settings -> Depth & Health)
+  config        Config provenance & shell integration fart config show  (Desktop: Settings -> Tooling)
+  completion    Shell tab-completion script          fart completion bash  (Desktop: Settings -> Tooling)
+  update        Offline TUF Ed25519 anti-rollback verify fart update check  (Desktop: Settings -> Tooling)
+  ask           Natural-language dry-run compiler    fart ask --dry-run inspect the Reference Pfft  (Desktop: Command Palette (Ctrl+K / Cmd+K))
+  worker        Persistent JSON-lines Rust engine    fart worker  (Desktop: Settings -> Engine Bridge)
+  mcp           MCP 2026-07-28 stdio adapter         fart mcp describe  (Desktop: Settings -> Agent Adapters)
+  a2a           A2A 1.0 Agent Card & tasks           fart a2a card  (Desktop: Settings -> Agent Adapters)
+  version       Print CLI release version            fart version  (Desktop: Settings -> Tooling)
+  help          Show command help topics             fart help  (Desktop: Command Palette / Shortcut List (?))
+
+Optional User Presets (workspace, depth, humor, display units only):
+  player      workspace=play     depth=explorer humor=on        units=si (preserves accessibility=true)
+  student     workspace=bench    depth=lab      humor=on        units=si (preserves accessibility=true)
+  biologist   workspace=bench    depth=research humor=off       units=si (preserves accessibility=true)
+  propulsion  workspace=bench    depth=research humor=off       units=si (preserves accessibility=true)
+  educator    workspace=play     depth=lab      humor=off       units=si (preserves accessibility=true)
+  researcher  workspace=analyze  depth=research humor=off       units=si (preserves accessibility=true)
+  accessible  workspace=bench    depth=lab      humor=unchanged units=si (preserves accessibility=true)
+
+Note: All 52 commands work from the start; progressive depth filters presentation density only.
