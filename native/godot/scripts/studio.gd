@@ -18,6 +18,7 @@ const WORKSPACES = [
 	{"id": "analyze", "label": "Analyze", "pages": [
 		{"label": "Inference", "page": 3, "enc_sub": -1},
 		{"label": "Scale", "page": 6, "enc_sub": -1},
+		{"label": "Lab Visuals", "page": 10, "enc_sub": -1},
 	]},
 	{"id": "library", "label": "Library & Cases", "pages": [
 		{"label": "Replays", "page": 5, "enc_sub": -1},
@@ -35,6 +36,7 @@ const DESTINATIONS = [
 	{"ws": 1, "page": 8, "enc_sub": 0},
 	{"ws": 2, "page": 3, "enc_sub": -1},
 	{"ws": 2, "page": 6, "enc_sub": -1},
+	{"ws": 2, "page": 10, "enc_sub": -1},
 	{"ws": 3, "page": 5, "enc_sub": -1},
 	{"ws": 3, "page": 8, "enc_sub": 3},
 ]
@@ -119,6 +121,7 @@ var check := false
 var designer := preload("res://scripts/designer.gd").new()
 var enclosure := preload("res://scripts/enclosure.gd").new()
 var missions_panel := preload("res://scripts/missions_panel.gd").new()
+var analyze_panel := preload("res://scripts/analyze_panel.gd").new()
 var response := ResponseMap.new()
 var map_mode := false
 var chart := Rect2(417, 248, 796, 154)
@@ -307,6 +310,8 @@ func _ready() -> void:
 		return
 	if not missions_panel.setup(self):
 		return
+	if not analyze_panel.setup(self):
+		return
 	_setup_settings_panel()
 	_setup_palette_panel()
 	_palette()
@@ -450,6 +455,7 @@ func _build_palette_catalog() -> void:
 		{"ws": "Lab & Bench", "title": "Solve Off-Atlas Nozzle P0 Live (Rust)", "alias": "offgrid off-atlas live solve", "cli": "fart propulsion nozzle shock-inside-bell --chamber-pa 6075000.000", "kind": "live_nozzle", "page": 8, "arg": 2},
 		{"ws": "Analyze", "title": "Inference (Four-Run Confounding)", "alias": "inference fit causal analysis", "cli": "fart bench fit", "kind": "page", "page": 3, "arg": -1},
 		{"ws": "Analyze", "title": "Scale (Orders of Magnitude)", "alias": "scale joules binding", "cli": "fart mission run planet-binding", "kind": "page", "page": 6, "arg": -1},
+		{"ws": "Analyze", "title": "Lab Visuals (Schlieren CFD, Mic Array, Credibility, Extremes)", "alias": "schlieren array credibility sobol rarefied gravity cfd", "cli": "fart field schlieren --case sod-shock-tube --cells 120 --flux hllc --png schlieren.png --force", "kind": "page", "page": 10, "arg": -1},
 		{"ws": "Analyze", "title": "Research Sample Table & Residuals", "alias": "research sample table residuals worksheet forensic acoustics", "cli": "fart doctor --view research", "kind": "research", "page": 0, "arg": 2},
 		{"ws": "Library & Cases", "title": "Replays (Experiment / Compare / Evidence)", "alias": "replays archive library", "cli": "fart quick --preset 3 --format json", "kind": "page", "page": 5, "arg": -1},
 		{"ws": "Library & Cases", "title": "Enclosure Modes & Off-Grid Check (ex-3.0 Lab)", "alias": "3.0 lab enclosure no-occurrence chill broadcast", "cli": "fart enclosure inspect --mode reference", "kind": "enc", "page": 8, "arg": 3},
@@ -818,7 +824,7 @@ func _active_workspace() -> int:
 		return 0
 	if page in [0, 7] or (page == 8 and enclosure.subtab < 3):
 		return 1
-	if page in [3, 6]:
+	if page in [3, 6, 10]:
 		return 2
 	if page == 5 or (page == 8 and enclosure.subtab == 3):
 		return 3
@@ -1056,6 +1062,7 @@ func _sync() -> void:
 	enclosure.sync_controls(self)
 	designer.sync_controls(self)
 	missions_panel.sync_controls(self)
+	analyze_panel.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
 	controls.play.accessibility_name = controls.play.text + " simulation"
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
@@ -1092,6 +1099,7 @@ func _sync() -> void:
 				or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
 				or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
 				or (page == 9 and id.begins_with("mis_") and missions_panel.control_visible(id))
+				or (page == 10 and id.begins_with("ana_") and analyze_panel.control_visible(id))
 				or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
 				or (page == 0 and id in ["task", "hint", "map", "pair"])
 				or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
@@ -1106,12 +1114,13 @@ func _sync() -> void:
 		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
 		var is_enc_active: bool = page == 8 and id.begins_with("enc_") and enclosure.control_active(id)
 		var is_mis_active: bool = page == 9 and id.begins_with("mis_") and missions_panel.control_active(id)
+		var is_ana_active: bool = page == 10 and id.begins_with("ana_") and analyze_panel.control_active(id)
 		var is_sub_active: bool = false
 		if sub_nav:
 			var d_sub: Dictionary = ws_pages[int(str(id).substr(3))]
 			is_sub_active = (int(d_sub.page) == page) and (int(d_sub.enc_sub) == -1 or (int(d_sub.enc_sub) == 3 and enclosure.subtab == 3) or (int(d_sub.enc_sub) == 0 and enclosure.subtab < 3))
 		var is_ws_active: bool = (id == "ws" + str(cur_ws)) or (id == "ws4" and settings_open)
-		var active: bool = is_ws_active or is_sub_active or (id == "settings" and settings_open) or (id == "palette" and palette_open) or is_preset or is_enc_active or is_mis_active
+		var active: bool = is_ws_active or is_sub_active or (id == "settings" and settings_open) or (id == "palette" and palette_open) or is_preset or is_enc_active or is_mis_active or is_ana_active
 		var primary: bool = id in ["play", "reveal", "pulse"]
 		var fill := ink if primary else (soft if active else (paper if (top_nav or sub_nav) else panel))
 		var text := paper if primary else ink
@@ -1640,6 +1649,10 @@ func _draw() -> void:
 	if page == 9:
 		missions_panel.draw(self)
 		_text(42, 779, status if status else "Escape Earth & What-If Missions   /   F6 View   Ctrl+K Search", 13, muted)
+		return
+	if page == 10:
+		analyze_panel.draw(self)
+		_text(42, 779, status if status else "Analyze Lab Visuals   /   Schlieren   Mic Array   NASA-STD-7009B   Sobol UQ", 13, muted)
 		return
 	if page < 2:
 		_sidebar()
@@ -2343,7 +2356,7 @@ func _smoke() -> void:
 	for _fi in DESTINATIONS.size():
 		f6_pages.append(page)
 		_f6_step(1)
-	_expect(f6_pages == [1, 2, 4, 9, 0, 7, 8, 3, 6, 5, 8], "F6 cycles workspaces/pages in exact left-to-right visual order")
+	_expect(f6_pages == [1, 2, 4, 9, 0, 7, 8, 3, 6, 10, 5, 8], "F6 cycles workspaces/pages in exact left-to-right visual order")
 	_expect(_active_dest_index() == 0, "F6 returns to starting destination after full visual cycle")
 	_toggle_palette()
 	_expect(palette_open and palette_panel.visible, "command palette opens")
@@ -2501,6 +2514,20 @@ func _smoke() -> void:
 	missions_panel.select_what_if(1) # 15kt What-If
 	_expect(missions_panel.safe_cli() == "fart mission run 15kt", "missions panel selects What-If 15kt")
 	missions_panel.select_mode(0)
+	_page(10)
+	await get_tree().process_frame
+	_expect(analyze_panel.sch_textures.size() == 2 and analyze_panel.sch_textures[0].get_width() > 0 and analyze_panel.array_texture != null and analyze_panel.array_texture.get_width() > 0, "analyze visuals decoded Schlieren and Mic Array PNG textures")
+	analyze_panel.select_schlieren(1)
+	await get_tree().process_frame
+	_expect(analyze_panel.safe_cli().contains("--flux rusanov"), "analyze panel toggles Schlieren flux to Rusanov")
+	analyze_panel.select_schlieren(0)
+	await get_tree().process_frame
+	await _capture("Schlieren")
+	for atab in [1, 2, 3]:
+		analyze_panel.select_tab(atab)
+		await get_tree().process_frame
+		_expect(analyze_panel.tab == atab and analyze_panel.safe_cli().begins_with("fart "), "analyze panel renders tab %d cleanly" % atab)
+	analyze_panel.select_tab(0)
 	_page(5)
 	_toggle_palette()
 	_expect(palette_open and not library.is_processing_input(), "command palette disables Replays _input behind modal on Page 5")
