@@ -819,7 +819,11 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "bench_bellows", "inputSchema":{"type":"object","additionalProperties":false,"required":["volume_ml","area_mm2","overpressure_pa"],"properties":{"volume_ml":{"type":"number"},"final_volume_ml":{"type":"number"},"squeeze_s":{"type":"number"},"area_mm2":{"type":"number"},"compliance_mm2_per_kpa":{"type":"number"},"max_area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"},"closure":{"type":"string"},"trajectory":{"type":"string"},"max_duration_s":{"type":"number"},"steps":{"type":"integer"},"verify":{"type":"boolean"}}}, "description": "Run a moving-boundary bellows chamber discharge with boundary work accounting and optional N-vs-2N discretization verification"},
                 {"name": "bench_spectrum", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Synthesize a calibrated bench acoustic discharge and compute exact Parseval-verified radix-2 FFT spectral metrics"},
                 {"name": "model_credibility", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"model":{"type":"string"},"format":{"type":"string"}}}, "description": "Return the 8-factor NASA-STD-7009B Appendix E credibility self-assessment table per model (JSON or CSV)"},
-                {"name": "sobol_sensitivity", "inputSchema":{"type":"object","additionalProperties":false,"required":["observable"],"properties":{"observable":{"type":"string"},"samples":{"type":"integer"},"seed":{"type":"integer"}}}, "description": "Run seeded Saltelli/Jansen Sobol global sensitivity indices, bootstrap 95% CIs, and Kucherenko-Song DGSM screening"}
+                {"name": "sobol_sensitivity", "inputSchema":{"type":"object","additionalProperties":false,"required":["observable"],"properties":{"observable":{"type":"string"},"samples":{"type":"integer"},"seed":{"type":"integer"}}}, "description": "Run seeded Saltelli/Jansen Sobol global sensitivity indices, bootstrap 95% CIs, and Kucherenko-Song DGSM screening"},
+                {"name": "mission_escape_earth", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"variant":{"type":"string"},"composition":{"type":"string"},"origin":{"type":"string"},"stages":{"type":"integer"},"no_joke":{"type":"boolean"}}}, "description": "Evaluate flagship Escape-Earth cold-gas/nozzle sizing and gravity-turn ascent (#103)"},
+                {"name": "mission_what_if", "inputSchema":{"type":"object","additionalProperties":false,"required":["mission"],"properties":{"mission":{"type":"string"},"body":{"type":"string"},"pressure_pa":{"type":"number"},"no_joke":{"type":"boolean"}}}, "description": "Evaluate What-If missions: containment, 15kt yield gap, or planet-binding energy (#104)"},
+                {"name": "field_schlieren", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"case":{"type":"string"},"cells":{"type":"integer"},"colormap":{"type":"string"}}}, "description": "Compute numerical schlieren |grad rho| peak locations and PNG SHA-256 on Euler cases (#105)"},
+                {"name": "acoustics_array", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"freq_hz":{"type":"number"},"dipole_x":{"type":"number"}}}, "description": "Simulate ACO-001 virtual phased mic array and DAS/CSM source localization (#106)"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1722,6 +1726,232 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                             };
                             crate::bench::sobol_sensitivity_json(obs, n, seed)
                                 .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "mission_escape_earth" => {
+                    if args.keys().any(|k| {
+                        !matches!(
+                            k.as_str(),
+                            "variant" | "composition" | "origin" | "stages" | "no_joke"
+                        )
+                    }) {
+                        Err((
+                            -32602,
+                            "unknown argument for mission_escape_earth".to_owned(),
+                        ))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let mut cfg = match args.get("variant") {
+                                None => fart_core::missions::EscapeEarthConfig::default(),
+                                Some(Value::String(s))
+                                    if s.len() <= 48
+                                        && !s
+                                            .chars()
+                                            .any(crate::profiles::has_unsafe_text_char) =>
+                                {
+                                    fart_core::missions::EscapeEarthConfig::from_variant(s)
+                                        .map_err(|e| (-32602, e))?
+                                }
+                                _ => {
+                                    return Err((
+                                        -32602,
+                                        "variant must be a safe string".to_owned(),
+                                    ));
+                                }
+                            };
+                            if let Some(v) = args.get("composition") {
+                                cfg.composition = v
+                                    .as_str()
+                                    .filter(|s| {
+                                        s.len() <= 48
+                                            && !s.chars().any(crate::profiles::has_unsafe_text_char)
+                                    })
+                                    .ok_or_else(|| {
+                                        (-32602, "composition must be a safe string".to_owned())
+                                    })?
+                                    .to_owned();
+                            }
+                            if let Some(v) = args.get("origin") {
+                                cfg.origin = v
+                                    .as_str()
+                                    .filter(|s| {
+                                        s.len() <= 48
+                                            && !s.chars().any(crate::profiles::has_unsafe_text_char)
+                                    })
+                                    .ok_or_else(|| {
+                                        (-32602, "origin must be a safe string".to_owned())
+                                    })?
+                                    .to_owned();
+                            }
+                            if let Some(v) = args.get("stages") {
+                                let n = v.as_u64().ok_or_else(|| {
+                                    (-32602, "stages must be an integer".to_owned())
+                                })?;
+                                if !(1..=6).contains(&n) {
+                                    return Err((-32602, "stages must be in 1..=6".to_owned()));
+                                }
+                                cfg.stages = n as usize;
+                            }
+                            let no_joke = match args.get("no_joke") {
+                                None => false,
+                                Some(Value::Bool(b)) => *b,
+                                _ => {
+                                    return Err((-32602, "no_joke must be boolean".to_owned()));
+                                }
+                            };
+                            crate::missions::render_escape_earth(
+                                &cfg,
+                                crate::missions::MissionFormat::Json,
+                                no_joke,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "mission_what_if" => {
+                    if args.keys().any(|k| {
+                        !matches!(k.as_str(), "mission" | "body" | "pressure_pa" | "no_joke")
+                    }) {
+                        Err((-32602, "unknown argument for mission_what_if".to_owned()))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let mission = args
+                                .get("mission")
+                                .and_then(Value::as_str)
+                                .filter(|s| {
+                                    !s.is_empty()
+                                        && s.len() <= 48
+                                        && !s.chars().any(crate::profiles::has_unsafe_text_char)
+                                })
+                                .ok_or_else(|| {
+                                    (-32602, "mission must be a safe string".to_owned())
+                                })?;
+                            let body = match args.get("body") {
+                                None => None,
+                                Some(Value::String(s))
+                                    if s.len() <= 48
+                                        && !s
+                                            .chars()
+                                            .any(crate::profiles::has_unsafe_text_char) =>
+                                {
+                                    Some(s.as_str())
+                                }
+                                _ => return Err((-32602, "body must be a safe string".to_owned())),
+                            };
+                            let p = match args.get("pressure_pa") {
+                                None => None,
+                                Some(v) => {
+                                    Some(v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                        (-32602, "pressure_pa must be finite".to_owned())
+                                    })?)
+                                }
+                            };
+                            let no_joke = match args.get("no_joke") {
+                                None => false,
+                                Some(Value::Bool(b)) => *b,
+                                _ => return Err((-32602, "no_joke must be boolean".to_owned())),
+                            };
+                            crate::missions::render_what_if(
+                                mission,
+                                crate::missions::MissionFormat::Json,
+                                no_joke,
+                                None,
+                                body,
+                                p,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "field_schlieren" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "case" | "cells" | "colormap"))
+                    {
+                        Err((-32602, "unknown argument for field_schlieren".to_owned()))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let case_name = match args.get("case") {
+                                None => "sod-shock-tube",
+                                Some(Value::String(s))
+                                    if s.len() <= 48
+                                        && !s
+                                            .chars()
+                                            .any(crate::profiles::has_unsafe_text_char) =>
+                                {
+                                    s.as_str()
+                                }
+                                _ => return Err((-32602, "case must be a safe string".to_owned())),
+                            };
+                            let cells = match args.get("cells") {
+                                None => 120usize,
+                                Some(v) => {
+                                    let val = v.as_u64().ok_or_else(|| {
+                                        (-32602, "cells must be an integer".to_owned())
+                                    })?;
+                                    if !(40..=800).contains(&val) {
+                                        return Err((
+                                            -32602,
+                                            "cells must be in 40..=800".to_owned(),
+                                        ));
+                                    }
+                                    val as usize
+                                }
+                            };
+                            let cmap = match args.get("colormap") {
+                                None => "cividis",
+                                Some(Value::String(s)) => s.as_str(),
+                                _ => return Err((-32602, "colormap must be string".to_owned())),
+                            };
+                            crate::acoustics_lab::field_schlieren_json(
+                                case_name,
+                                cells,
+                                fart_core::field::RiemannFlux::Hllc,
+                                cmap,
+                                None,
+                                false,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "acoustics_array" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "freq_hz" | "dipole_x"))
+                    {
+                        Err((-32602, "unknown argument for acoustics_array".to_owned()))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let f = match args.get("freq_hz") {
+                                None => 2_000.0,
+                                Some(v) => v
+                                    .as_f64()
+                                    .filter(|x| x.is_finite())
+                                    .ok_or_else(|| (-32602, "freq_hz must be finite".to_owned()))?,
+                            };
+                            let dx = match args.get("dipole_x") {
+                                None => 0.0,
+                                Some(v) => {
+                                    v.as_f64().filter(|x| x.is_finite()).ok_or_else(|| {
+                                        (-32602, "dipole_x must be finite".to_owned())
+                                    })?
+                                }
+                            };
+                            crate::acoustics_lab::acoustics_array_json(
+                                [0.15, -0.10],
+                                f,
+                                dx,
+                                "viridis",
+                                None,
+                                false,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
                         })();
                         res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
                     }

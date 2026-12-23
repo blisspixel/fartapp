@@ -200,7 +200,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 20);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 24);
     assert_eq!(tools["result"]["cacheControl"]["cacheScope"], "server");
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
@@ -214,6 +214,10 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
             "sobol_sensitivity",
             r#"{"observable":"clock-log","samples":64,"seed":7}"#,
         ),
+        ("mission_escape_earth", r#"{"variant":"vacuum-air"}"#),
+        ("mission_what_if", r#"{"mission":"15kt"}"#),
+        ("field_schlieren", r#"{"case":"sod-shock-tube","cells":80}"#),
+        ("acoustics_array", r#"{"freq_hz":2000.0}"#),
         (
             "capability_inspect",
             r#"{"law_context":"earth.continuum.si@v0alpha1"}"#,

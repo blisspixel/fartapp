@@ -29,6 +29,8 @@ Play, worlds, sound & artifacts:
   calc         Exact rational units, GUM propagation, roots, intervals & fit.
   universe     Multiverse fundamental constants (c, k_B, h, G, N_A) & soundboard.
   propulsion   De Laval nozzles, normal shocks, real-gas Z & Hohmann transfers.
+  mission      Flagship Escape-Earth & What-If orbital/energy/containment series.
+  acoustics    Virtual phased mic arrays (ACO-001), SPL maps, Mars CO2 & HRTF.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -450,6 +452,9 @@ Usage:
   fart field abi
   fart field 3d [--dims nx,ny,nz] [--steps 4]
   fart field mpi [--nx 16] [--ranks 4] [--steps 6]  (in-process domain decomposition)
+  fart field schlieren [--case sod-shock-tube|uniform] [--cells 120] [--flux hllc|rusanov]
+                       [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart field replay [--frames 24] [--legacy-sine]
 ";
 
 pub(super) const SURROGATE: &str = "\
@@ -558,6 +563,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("calc")] | [Some("calc"), _] => Some(CALC),
         [Some("universe")] | [Some("universe"), _] => Some(UNIVERSE),
         [Some("propulsion")] | [Some("propulsion"), _] => Some(PROPULSION),
+        [Some("mission")] | [Some("mission"), _] => Some(MISSION),
+        [Some("acoustics")] | [Some("acoustics"), _] => Some(ACOUSTICS),
         [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
@@ -607,6 +614,7 @@ Usage:
                     [--fletcher outward|inward|sideways] [--legacy-sine] [--wav PATH] [--force]
   fart bench sensitivity [--observable clock-log|clock|onset|spl|flatus-sound-speed]
                          [--samples N] [--seed U64] [--format json|csv]
+  fart bench topography [--nx N] [--nt N] [--colormap NAME] [--png PATH] [--force] [--ascii]
   fart bench solve VOL AREA CD PRESSURE T99 [--uncertainty DT]
   fart bench bellows V0_ML VF_ML SQUEEZE_S AREA_MM2 CD GAUGE_PA [options]
   fart bench spectrum VOLUME_ML AREA_MM2 CD PRESSURE_PA | --wav PATH
@@ -651,6 +659,38 @@ Usage:
 Worlds: earth-sea-level, everest-8849m, mars-jezero, titan-surface, venus-55km, moon-vacuum, iss-cabin.
 Characters (fictional starting points): mika, tomas, priya, kofi.
 Returns deterministic JSON without mutating original runs.
+";
+
+pub(super) const MISSION: &str = "\
+Flagship Escape-Earth (#103) and What-If mission series (#104)
+
+Usage:
+  fart mission list [--format text|json|sr]
+  fart mission escape-earth [--variant cold-gas|vacuum-air|h2-rich|heated-gas|
+                             methalox|ntr-h2|lunar|silt-moonlet]
+                            [--origin earth|moon|mars|silt-moonlet]
+                            [--target orbit|escape] [--gas NAME]
+                            [--temp K] [--pressure PA] [--ambient PA]
+                            [--area-ratio R] [--stages 1..6] [--eps 0.08]
+                            [--dt 0.5] [--payload KG] [--predict KG]
+                            [--format json|text|sr] [--no-joke]
+  fart mission run <containment|15kt|planet-binding>
+                   [--body earth|moon|silt-moonlet|laboratory]
+                   [--pressure PA] [--predict VAL]
+                   [--format json|text|sr] [--no-joke]
+";
+
+pub(super) const ACOUSTICS: &str = "\
+Acoustic measurement lab (#106): mic arrays, beamforming, SPL maps & SOFA HRTF
+
+Usage:
+  fart acoustics array [--freq HZ] [--dipole-x N] [--x M] [--y M]
+                       [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart acoustics map [--world ID] [--band-hz HZ] [--grid N]
+                     [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart acoustics planetary [--world earth-standard|everest-summit|mars-jezero|
+                            titan-cryo|moon-vacuum] [--freq HZ] [--distance M]
+  fart acoustics hrtf [--sofa FILE.json] [--builtin] [--azimuth DEG] [--elevation DEG]
 ";
 
 pub(super) const DATA: &str = "\

@@ -935,6 +935,15 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Add laboratory, planetary, and stellar source energy-budget gates vs
   gravitational binding energy (`fart expand apocalypse`) before any consequence claim.
+- [x] **Orbital Flight & What-If missions (`#103`, `#104`):** `mission.escape-earth-by-nozzle/v1`
+  and What-If containment / 15 kt / planet-binding challenges (`fart mission`,
+  [docs/missions/ESCAPE_EARTH.md](docs/missions/ESCAPE_EARTH.md),
+  [docs/missions/WHAT_IF.md](docs/missions/WHAT_IF.md)).
+- [x] **Test-stand flow visualization & Acoustic Lab (`#105`, `#106`):** pure-Rust
+  numerical schlieren/shadowgraph/PNG (`fart field schlieren`), synced replay
+  overlays (`fart field replay`), space-time pressure topography (`fart bench topography`),
+  virtual mic arrays (`ACO-001`), 1/3-octave SPL maps, Mars CO2 relaxation, and
+  SOFA HRIR tables (`fart acoustics`, [docs/ACOUSTICS_LAB.md](docs/ACOUSTICS_LAB.md)).
 
 ## Definition of done
 

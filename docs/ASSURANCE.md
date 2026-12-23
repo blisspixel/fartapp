@@ -25,10 +25,10 @@ invariant applies to a case, or issue a passing result. JSON always exposes
 the records. Both formats use stable ID ordering and expose the same declared
 scope, tolerances, references and open work.
 
-The registry retains 38 identifiers spanning the original 34 from the former
-[quality invariant table](QUALITY.md#invariant-registry) plus the four Wave B
-fluid-structure and droplet invariants (`FSI-001`, `FSI-002`, `DRO-001`,
-`DRO-002`): 27 executable candidates with scoped Go or Rust checks and 11
+The registry retains 39 identifiers spanning the original 34 from the former
+[quality invariant table](QUALITY.md#invariant-registry) plus the Wave B and Wave C
+executable invariants (`FSI-001`, `FSI-002`, `DRO-001`, `DRO-002`, `ACO-001`):
+28 executable candidates with scoped Go or Rust checks and 11
 design candidates. Existing
 experimental replay, service or archive work does not silently promote a broader
 planned product invariant. For example, `ID-001` remains planned even though

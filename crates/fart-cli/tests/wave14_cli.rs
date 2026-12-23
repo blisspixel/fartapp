@@ -84,7 +84,7 @@ fn model_credibility_bench_sensitivity_and_doctor_research_view_work() {
     assert_eq!(cm, 0, "stderr={m_err}");
     let vm: Value = serde_json::from_str(&m_out).unwrap();
     assert_eq!(vm["schema"], "fart.model-credibility-table/v1");
-    assert_eq!(vm["model_count"], 7);
+    assert_eq!(vm["model_count"], 9);
 
     let (cc, csv_out, _) = run_cli(&[
         "model",

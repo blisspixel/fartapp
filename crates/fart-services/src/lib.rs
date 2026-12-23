@@ -3,6 +3,7 @@
 //! The local experiment session is a narrow service candidate, not a general
 //! law capability boundary, ratified case identity, protocol server, or archive.
 
+pub mod acoustics_lab;
 pub mod agent_play;
 pub mod archive;
 pub mod artifact;
@@ -22,6 +23,7 @@ pub mod field_data;
 pub mod go_compat;
 mod json;
 pub mod lab10;
+pub mod missions;
 pub mod multiverse;
 mod parse;
 pub mod play;
