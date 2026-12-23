@@ -53,6 +53,13 @@ const ALLOWED_VOICES = [
 	"titan-surface",
 	"moon-vacuum",
 ]
+const ALLOWED_GASES = [
+	"air",
+	"helium-he",
+	"methane-ch4",
+	"co2",
+	"sf6",
+]
 const ALLOWED_UNIVERSE_FLAGS = [
 	"--c",
 	"--kb",
@@ -95,11 +102,14 @@ var worlds := []
 var universes := []
 var soundboard_presets := []
 var voices := []
+var gases := []
 var nozzles := []
 var nozzle_sweep_frames := []
 var launches := []
 var transfers := []
 var orbital_missions := []
+var escape_missions := []
+var what_if_missions := []
 var mach_area := {}
 var sliders: Array[HSlider] = []
 
@@ -180,6 +190,8 @@ func setup(studio) -> bool:
 	universes = raw_univ
 	soundboard_presets = raw_sb_presets
 	voices = raw_voice_list
+	var raw_gases: Variant = bundle.get("gases", null)
+	gases = raw_gases if raw_gases is Array else []
 	nozzles = raw_nozzles
 	var raw_sweep: Variant = bundle.get("nozzle_sweep", null)
 	if raw_sweep is Dictionary:
@@ -190,7 +202,11 @@ func setup(studio) -> bool:
 	var raw_transfers: Variant = bundle.get("transfers", null)
 	transfers = raw_transfers if raw_transfers is Array else []
 	orbital_missions = raw_orb if raw_orb is Array else []
-	if modes.size() != 7 or worlds.size() != 7 or universes.size() < 8 or soundboard_presets.size() != 6 or voices.size() != 5 or nozzles.size() != 8:
+	var raw_esc: Variant = bundle.get("escape_missions", null)
+	escape_missions = raw_esc if raw_esc is Array else []
+	var raw_wi: Variant = bundle.get("what_if_missions", null)
+	what_if_missions = raw_wi if raw_wi is Array else []
+	if modes.size() != 7 or worlds.size() != 7 or universes.size() < 8 or soundboard_presets.size() != 6 or voices.size() != 5 or gases.size() != 5 or nozzles.size() != 8:
 		push_error("Rebuild res://enclosure.json with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
 		return false
@@ -554,13 +570,21 @@ func slider_visible() -> bool:
 	return subtab == 2 and nozzle_view == 0 and not nozzle_sweep_frames.is_empty()
 
 func toggle_sound_bank() -> void:
-	sound_bank = 1 - sound_bank
+	sound_bank = (sound_bank + 1) % 3
 	sound_index = 0
 	fun_anim_active = false
 	fun_anim_t = 0.0
 	if host:
 		host.speaker.stop()
-		host.status = "Switched to 5 Planetary Voices (Earth, Everest, Mars, Titan, Moon Vacuum)." if sound_bank == 1 else "Switched to 6 Two-Mass Valve Soundboard Presets."
+		match sound_bank:
+			0:
+				host.status = "Switched to 6 Two-Mass Valve Soundboard Presets."
+			1:
+				host.status = "Switched to 5 Planetary Voices (Earth, Everest, Mars, Titan, Moon Vacuum)."
+			_:
+				host.status = "Switched to 5 Real-Gas Voices (Air, Helium-4, CH4, CO2, SF6)."
+		if host.has_method("_announce"):
+			host._announce(host.status)
 		host._sync()
 
 func toggle_no_flashing() -> void:
@@ -599,7 +623,13 @@ func active_universe() -> Dictionary:
 	return {}
 
 func active_sound_list() -> Array:
-	return voices if sound_bank == 1 else soundboard_presets
+	match sound_bank:
+		1:
+			return voices
+		2:
+			return gases
+		_:
+			return soundboard_presets
 
 func active_sound() -> Dictionary:
 	var lst: Array = active_sound_list()
@@ -669,7 +699,7 @@ func play_active_sound() -> void:
 				host.speaker.stop()
 				host.speaker.stream = clip
 				host.speaker.play()
-				var allow: Array = ALLOWED_VOICES if sound_bank == 1 else ALLOWED_SOUNDS
+				var allow: Array = ALLOWED_GASES if sound_bank == 2 else (ALLOWED_VOICES if sound_bank == 1 else ALLOWED_SOUNDS)
 				var safe_id: String = _safe_token(str(preset.get("id", allow[0])), allow, allow[0])
 				host.status = "Playing %.1f kHz real-physics synthesis (%s)." % [sr_f / 1000.0, safe_id]
 	host._sync()
@@ -772,6 +802,8 @@ func copy_cli() -> void:
 	elif subtab == 1:
 		if sound_bank == 1:
 			cmd = "fart universe voices"
+		elif sound_bank == 2:
+			cmd = "fart universe gases"
 		else:
 			var p: Dictionary = active_sound()
 			var pid: String = str(p.get("id", "whoopee"))
@@ -814,7 +846,7 @@ func control_visible(id: String) -> bool:
 	if subtab == 0:
 		return id.begins_with("enc_univ")
 	if subtab == 1:
-		if id == "enc_snd5" and sound_bank == 1:
+		if id == "enc_snd5" and sound_bank != 0:
 			return false
 		return id.begins_with("enc_snd")
 	if subtab == 2:
@@ -858,7 +890,14 @@ func sync_controls(s) -> void:
 	var audio_ready: bool = bool(s.sound) and not chill_muted
 	s.controls.enc_snd_audio.text = "Sound: " + ("On" if audio_ready else "Off")
 	s.controls.enc_snd_audio.accessibility_name = "Soundboard audio " + ("on" if audio_ready else "off")
-	s.controls.enc_snd_bank.text = "Bank: World Voices (5) ->" if sound_bank == 1 else "Bank: Valve Presets (6) ->"
+	match sound_bank:
+		0:
+			s.controls.enc_snd_bank.text = "Bank: Valve Presets (6) ->"
+		1:
+			s.controls.enc_snd_bank.text = "Bank: World Voices (5) ->"
+		_:
+			s.controls.enc_snd_bank.text = "Bank: 5 Real Gases ->"
+	s.controls.enc_snd_bank.accessibility_name = s.controls.enc_snd_bank.text
 	var lst: Array = active_sound_list()
 	for i in 6:
 		var btn: Button = s.controls["enc_snd" + str(i)]
@@ -867,6 +906,8 @@ func sync_controls(s) -> void:
 			var label: String = str(p.get("fun_title", "Sound")) if s.humor else str(p.get("science_title", "Preset"))
 			btn.text = _clip(label, 24)
 			btn.accessibility_name = ("Play sound preset " if s.humor else "Synthesize acoustic preset ") + _clip(label, 48)
+		else:
+			btn.accessibility_name = "Unused preset slot"
 	s.controls.enc_snd_play.text = "Audition" if s.humor else "Synthesize"
 	s.controls.enc_snd_play.accessibility_name = "Audition the selected acoustic preset" if s.humor else "Synthesize the selected acoustic preset"
 	if s.controls.has("enc_noz_live"):
@@ -1143,6 +1184,24 @@ func _draw_soundboard(s) -> void:
 		s._text(372, 646, "Why each world sounds different:", 14, s.ink, true)
 		s._text(372, 672, "Acoustic radiation scales with mass-flux rate d(m_dot)/dt and c = sqrt(gamma*R*T); playback is peak-normalized, Moon = 0 Pa.", 12, s.muted)
 		s._text(372, 700, "WAV SHA-256: %s   ·   CLI: fart universe voices" % wsha, 12, s.accent, true)
+		s._text(372, 724, "Humor changes the caption. Audio and physics stay on this clip.", 12, s.muted)
+		return
+	if sound_bank == 2:
+		s._text(372, 496, "5-Gas Acoustic Medium Properties   /   Helium vs Air vs CO2 vs SF6", 17, s.ink, true)
+		var g_mw: float = _num(p, "molar_mass_kg_mol", 0.0289647) * 1000.0
+		var g_gam: float = _num(p, "gamma", 1.4)
+		var g_r: float = _num(p, "gas_constant_j_kg_k", 287.05)
+		var g_c: float = _num(p, "sound_speed_m_s", 343.0)
+		var g_rho: float = _num(p, "ambient_density_kg_m3", 1.204)
+		var g_rms: float = _num(p, "radiated_rms_pa", 0.0)
+		var g_wsha: String = _clip(str(p.get("wav_sha256", "")), 28)
+		s._text(372, 534, "Molar mass: %.2f g/mol   ·   gamma: %.3f   ·   Gas constant R: %.1f J/(kg·K)" % [g_mw, g_gam, g_r], 14, s.ink)
+		s._text(372, 562, "Sound speed: %.1f m/s   ·   Density: %.3f kg/m³   ·   Radiated RMS (1 m): %s Pa" % [g_c, g_rho, _sci(g_rms)], 14, s.accent, true)
+		s._text(372, 590, "Estimated peak SPL (1 m): %.1f dB   ·   4× True Peak: %.2f dBFS" % [_num(p, "estimated_spl_db", 0.0), _num(p, "intersample_true_peak_dbfs", -144.0)], 14, s.ink)
+		s._line(372, 616, 1216)
+		s._text(372, 646, "Why pitch and blowdown rate shift across gases:", 14, s.ink, true)
+		s._text(372, 672, "Light gases (Helium, c = 1008 m/s) discharge ~3x faster than Air; heavy gases (SF6, c = 135 m/s) extend duration and acoustic spectrum.", 12, s.muted)
+		s._text(372, 700, "WAV SHA-256: %s   ·   CLI: fart universe gases" % g_wsha, 12, s.accent, true)
 		s._text(372, 724, "Humor changes the caption. Audio and physics stay on this clip.", 12, s.muted)
 		return
 	s._text(372, 496, "The Real Physics Inside This Sound   /   Transparent Patch over ref:rp1:v1", 17, s.ink, true)
