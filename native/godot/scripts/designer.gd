@@ -46,6 +46,7 @@ func setup(s) -> bool:
 	atlas = parsed
 	for i in 4:
 		s._btn("form" + str(i), NAMES[i], Rect2(39 + (i % 2) * 130, 156 + floorf(i / 2.0) * 43, 122, 36), preset.bind(i))
+		s.controls["form" + str(i)].accessibility_name = "Valve preset: " + NAMES[i]
 	for i in 7:
 		var slider := HSlider.new()
 		slider.position = Vector2(42, 277 + 68 * i)
@@ -58,9 +59,12 @@ func setup(s) -> bool:
 		s.add_child(slider)
 	s._btn("evidence", "Human data", Rect2(578, 103, 148, 42), compare)
 	s.controls.evidence.add_theme_font_size_override("font_size", 14)
+	s.controls.evidence.accessibility_name = "Toggle published human passage comparison"
 	s._btn("designcopy", "Copy CLI", Rect2(738, 103, 118, 42), copy_run)
 	s.controls.designcopy.add_theme_font_size_override("font_size", 14)
+	s.controls.designcopy.accessibility_name = "Copy designer CLI command to clipboard"
 	s._btn("pulse", "Pulse", Rect2(1106, 103, 130, 42), play)
+	s.controls.pulse.accessibility_name = "Play or pause valve flap pulse motion"
 	preset(0)
 	return true
 
@@ -174,6 +178,11 @@ func film(args: PackedStringArray) -> void:
 func sync_controls(s) -> void:
 	if s.controls.has("evidence"):
 		s.controls.evidence.text = "Back to view" if evidence else "Human data"
+		s.controls.evidence.accessibility_name = "Return to valve section view" if evidence else "Show published human passage comparison"
+	if s.controls.has("pulse"):
+		s.controls.pulse.accessibility_name = "Pause valve pulse motion" if active else "Play valve pulse motion"
+	if s.controls.has("designcopy"):
+		s.controls.designcopy.accessibility_name = "Copy designer CLI command to clipboard"
 
 func _stage_title() -> String:
 	if evidence:

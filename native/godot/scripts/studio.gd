@@ -131,6 +131,16 @@ var logo := preload("res://icon.svg")
 var file := FileDialog.new()
 var pending_csv := ""
 var smoke_ok := true
+var modal_focus_return: Control = null
+var last_announcement: String = ""
+var announcement_seq: int = 0
+
+func _announce(msg: String) -> void:
+	var clean := msg.strip_edges()
+	if clean.is_empty() or clean == last_announcement:
+		return
+	last_announcement = clean
+	announcement_seq += 1
 
 func _ready() -> void:
 	check = "--smoke" in OS.get_cmdline_user_args() or "--film" in OS.get_cmdline_user_args()
@@ -225,11 +235,17 @@ func _ready() -> void:
 		knobs.append(slider)
 		add_child(slider)
 	_btn("pin", "Pin run", Rect2(42, 558, 120, 40), _pin)
+	controls.pin.accessibility_name = "Pin current discharge run as baseline"
 	_btn("restore", "Restore pin", Rect2(172, 558, 124, 40), _restore)
+	controls.restore.accessibility_name = "Restore pinned baseline parameters"
 	_btn("undo", "Undo", Rect2(42, 609, 120, 40), _undo)
+	controls.undo.accessibility_name = "Undo last slider change"
 	_btn("reset", "Reset", Rect2(172, 609, 124, 40), _set_run.bind(DEFAULT))
+	controls.reset.accessibility_name = "Reset discharge sliders to default RP-1 reference"
 	_btn("csv", "Export CSV", Rect2(42, 690, 120, 40), _export)
+	controls.csv.accessibility_name = "Export discharge trace as SI CSV"
 	_btn("copy", "Copy CLI", Rect2(172, 690, 124, 40), _copy)
+	controls.copy.accessibility_name = "Copy equivalent fart CLI command to clipboard"
 	_btn("worksheet", "Copy Worksheet", Rect2(1062, 180, 158, 36), _copy_worksheet)
 	controls.worksheet.accessibility_name = "Copy reproducible fart.worksheet/v1 JSON to clipboard"
 	controls.worksheet.tooltip_text = "Copy a declarative fart.worksheet/v1 DAG reproducing this pinned comparison."
@@ -243,11 +259,17 @@ func _ready() -> void:
 	sample_table.item_selected.connect(_table_select)
 	add_child(sample_table)
 	_btn("pair", "Hear A / B", Rect2(588, 104, 138, 42), _pair)
+	controls.pair.accessibility_name = "Compare pinned and current sound (A then B)"
 	_btn("map", "", Rect2(736, 104, 218, 42), _map)
+	controls.map.accessibility_name = "Toggle equitime contour response map view"
 	_btn("play", "", Rect2(1106, 104, 130, 42), _play)
+	controls.play.accessibility_name = "Play or pause simulation replay"
 	_btn("sound", "", Rect2(973, 104, 122, 42), _audio)
+	controls.sound.accessibility_name = "Toggle bench audio playback on or off"
 	_btn("task", "", Rect2(373, 681, 175, 42), _mission)
+	controls.task.accessibility_name = "Cycle bench mission challenge"
 	_btn("hint", "Hint", Rect2(1144, 681, 81, 42), _hint)
+	controls.hint.accessibility_name = "Show or hide mission hint"
 	_btn("lighter", "−", Rect2(961, 547, 48, 40), _load_mass.bind(-1))
 	controls.lighter.accessibility_name = "Decrease courier mass"
 	controls.lighter.tooltip_text = "Decrease courier mass"
@@ -255,12 +277,18 @@ func _ready() -> void:
 	controls.heavier.accessibility_name = "Increase courier mass"
 	controls.heavier.tooltip_text = "Increase courier mass"
 	_btn("left", "", Rect2(462, 644, 210, 48), _choose.bind(0))
+	controls.left.accessibility_name = "Choose left Pier 9 investigation option"
 	_btn("right", "", Rect2(690, 644, 210, 48), _choose.bind(1))
+	controls.right.accessibility_name = "Choose right Pier 9 investigation option"
 	_btn("again", "Start over", Rect2(1000, 644, 170, 48), _restart)
+	controls.again.accessibility_name = "Start current case over"
 	_btn("study", "", Rect2(70, 644, 304, 48), _study)
+	controls.study.accessibility_name = "Cycle inference study case"
 	_btn("reveal", "", Rect2(424, 644, 260, 48), _reveal)
+	controls.reveal.accessibility_name = "Reveal or hide held-out fourth inference reading"
 	for i in 3:
 		_btn("switch" + str(i), "", Rect2(111 + 200 * i, 486, 173, 46), _shift.bind(i))
+		controls["switch" + str(i)].accessibility_name = "Increment relay phase %d" % (i + 1)
 	file.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file.access = FileDialog.ACCESS_FILESYSTEM
 	file.filters = PackedStringArray(["*.csv ; Data table"])
@@ -342,9 +370,9 @@ func _setup_palette_panel() -> void:
 	palette_status.add_theme_font_size_override("font_size", 12)
 	palette_panel.add_child(palette_status)
 	var pal_defs := [
-		["pal_go", "Open (Enter)", Rect2(486, 458, 108, 36), _run_selected_palette],
-		["pal_copy", "Copy CLI", Rect2(602, 458, 94, 36), _copy_palette_cli],
-		["pal_close", "Close", Rect2(704, 458, 74, 36), _close_palette],
+		["pal_go", "Open (Enter)", Rect2(486, 458, 108, 36), _run_selected_palette, "Open selected destination in Lab"],
+		["pal_copy", "Copy CLI", Rect2(602, 458, 94, 36), _copy_palette_cli, "Copy selected palette CLI command"],
+		["pal_close", "Close", Rect2(704, 458, 74, 36), _close_palette, "Close command palette"],
 	]
 	for pd in pal_defs:
 		var pb := Button.new()
@@ -353,6 +381,7 @@ func _setup_palette_panel() -> void:
 		pb.size = pd[2].size
 		pb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		pb.add_theme_font_size_override("font_size", 13)
+		pb.accessibility_name = pd[4]
 		pb.pressed.connect(pd[3])
 		palette_controls[pd[0]] = pb
 		palette_panel.add_child(pb)
@@ -364,15 +393,30 @@ func _open_palette_from_settings() -> void:
 	_close_settings()
 	_toggle_palette()
 
+func _capture_modal_return(fallback: Control) -> void:
+	var owner: Control = get_viewport().gui_get_focus_owner() if get_viewport() else null
+	if owner != null and not settings_controls.values().has(owner) and not palette_controls.values().has(owner) and owner != palette_search and owner != palette_list:
+		modal_focus_return = owner
+	elif fallback != null:
+		modal_focus_return = fallback
+
+func _restore_modal_focus(fallback: Control) -> void:
+	var target: Control = modal_focus_return if (modal_focus_return != null and is_instance_valid(modal_focus_return) and modal_focus_return.visible and modal_focus_return.focus_mode != Control.FOCUS_NONE) else fallback
+	modal_focus_return = null
+	if DisplayServer.get_name() != "headless" and target != null and target.visible and target.focus_mode != Control.FOCUS_NONE:
+		target.grab_focus()
+
 func _toggle_palette() -> void:
 	if palette_open:
 		_close_palette()
 		return
+	_capture_modal_return(controls.get("palette", null))
 	settings_open = false
 	palette_open = true
 	_build_palette_catalog()
 	palette_search.text = ""
 	_rebuild_palette_items("")
+	_announce("Command palette opened")
 	_sync()
 	if DisplayServer.get_name() != "headless":
 		palette_search.grab_focus()
@@ -380,7 +424,9 @@ func _toggle_palette() -> void:
 func _close_palette() -> void:
 	if palette_open:
 		palette_open = false
+		_announce("Command palette closed")
 		_sync()
+		_restore_modal_focus(controls.get("palette", null))
 
 func _build_palette_catalog() -> void:
 	palette_actions = [
@@ -521,6 +567,7 @@ func _settings_btn(id: String, title: String, box: Rect2, action: Callable, tip:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_size_override("font_size", 14)
 	b.tooltip_text = tip
+	b.accessibility_name = title if not title.is_empty() else tip
 	b.pressed.connect(action)
 	settings_controls[id] = b
 	settings_panel.add_child(b)
@@ -603,13 +650,23 @@ func _palette() -> void:
 		_sync()
 
 func _toggle_settings() -> void:
-	settings_open = not settings_open
+	if settings_open:
+		_close_settings()
+		return
+	_capture_modal_return(controls.get("settings", null))
+	palette_open = false
+	settings_open = true
+	_announce("Settings drawer opened")
 	_sync()
+	if DisplayServer.get_name() != "headless" and settings_controls.has("set_theme"):
+		settings_controls.set_theme.grab_focus()
 
 func _close_settings() -> void:
 	if settings_open:
 		settings_open = false
+		_announce("Settings drawer closed")
 		_sync()
+		_restore_modal_focus(controls.get("settings", null))
 
 func _theme_next() -> void:
 	scheme = (scheme + 1) % THEMES.size()
@@ -649,13 +706,18 @@ func _populate_sample_table() -> void:
 	if current.is_empty() or not current.has("trace"):
 		return
 	var trace: Array = current.trace
+	var pin_p_pa: float = float(reference.get("overpressure_pa", current.get("overpressure_pa", 0.0)))
 	for idx in trace.size():
 		var pt: Array = trace[idx]
 		if pt.size() < 4:
 			continue
+		var p_pa: float = float(pt[1])
+		var p_str: String = _fmt_bench_value(3, p_pa)
+		var dp_pa: float = p_pa - pin_p_pa
+		var dp_str: String = "%+.3f psi" % (dp_pa * (1290320000.0 / 8896443230521.0)) if use_imperial else "%+.2f Pa" % dp_pa
 		var row_idx := sample_table.add_item(
-			"#%02d  |  t = %7.3f ms  |  gauge = %8.2f Pa  |  flow = %7.3f mg/s  |  thrust = %6.3f mN"
-			% [idx, float(pt[0]) * 1000.0, float(pt[1]), float(pt[2]) * 1e6, float(pt[3]) * 1000.0]
+			"#%02d  |  t = %7.3f ms  |  gauge = %s (pin Δ %s)  |  flow = %7.3f mg/s  |  thrust = %6.3f mN"
+			% [idx, float(pt[0]) * 1000.0, p_str, dp_str, float(pt[2]) * 1e6, float(pt[3]) * 1000.0]
 		)
 		sample_table.set_item_metadata(row_idx, idx)
 	_sync_sample_table_selection()
@@ -707,6 +769,9 @@ func _jokes() -> void:
 func _units_toggle() -> void:
 	use_imperial = not use_imperial
 	_update_knob_labels()
+	if depth_mode == 2:
+		_populate_sample_table()
+	_announce("Display units set to " + ("Imperial" if use_imperial else "SI"))
 	_preferences()
 	_sync()
 
@@ -737,6 +802,7 @@ func _apply_preset(idx: int) -> void:
 	else:
 		_sync()
 	status = "Preset %s applied (workspace, depth, humor, units only; physics digest unchanged)." % str(p.label)
+	_announce("Preset %s applied" % str(p.label))
 	_preferences()
 	_sync()
 
@@ -818,22 +884,99 @@ func _page(next: int) -> void:
 	scored = false
 	status = ""
 	phase = 0.0 if page == 1 else 0.43
+	_announce("Opened %s" % WORKSPACES[_active_workspace()].label)
 	_sync()
 
+func _chain_linear(nodes: Array[Control], closed_ring: bool) -> void:
+	for ci in nodes.size():
+		var cur_c: Control = nodes[ci]
+		if ci + 1 < nodes.size():
+			cur_c.focus_next = nodes[ci + 1].get_path()
+		elif closed_ring and nodes.size() > 1:
+			cur_c.focus_next = nodes[0].get_path()
+		else:
+			cur_c.focus_next = NodePath()
+		if ci > 0:
+			cur_c.focus_previous = nodes[ci - 1].get_path()
+		elif closed_ring and nodes.size() > 1:
+			cur_c.focus_previous = nodes[nodes.size() - 1].get_path()
+		else:
+			cur_c.focus_previous = NodePath()
+
+func _set_group_focus_mode(nodes: Array, mode: int) -> void:
+	for n in nodes:
+		if n is Control:
+			(n as Control).focus_mode = mode
+
 func _sync_focus_order() -> void:
+	var bg_controls := []
+	bg_controls.append_array(controls.values())
+	bg_controls.append_array(knobs)
+	bg_controls.append_array(designer.sliders)
+	bg_controls.append_array(enclosure.sliders)
+	bg_controls.append(sample_table)
+	bg_controls.append_array(library.buttons.values())
+	var pal_all := [palette_search, palette_list]
+	pal_all.append_array(palette_controls.values())
+	var set_all := settings_controls.values()
+
+	if palette_open:
+		_set_group_focus_mode(bg_controls, Control.FOCUS_NONE)
+		_set_group_focus_mode(set_all, Control.FOCUS_NONE)
+		_set_group_focus_mode(pal_all, Control.FOCUS_ALL)
+		var pal_chain: Array[Control] = [palette_search, palette_list]
+		for pid in ["pal_go", "pal_copy", "pal_close"]:
+			if palette_controls.has(pid):
+				pal_chain.append(palette_controls[pid])
+		_chain_linear(pal_chain, true)
+		return
+
+	if settings_open:
+		_set_group_focus_mode(bg_controls, Control.FOCUS_NONE)
+		_set_group_focus_mode(pal_all, Control.FOCUS_NONE)
+		_set_group_focus_mode(set_all, Control.FOCUS_ALL)
+		var set_chain: Array[Control] = []
+		for sid in ["set_theme", "set_humor", "set_cmap", "set_motion", "set_text", "set_depth", "set_units", "set_preset", "set_keys", "set_close"]:
+			if settings_controls.has(sid):
+				set_chain.append(settings_controls[sid])
+		_chain_linear(set_chain, true)
+		return
+
+	_set_group_focus_mode(bg_controls, Control.FOCUS_ALL)
+	_set_group_focus_mode(pal_all, Control.FOCUS_NONE)
+	_set_group_focus_mode(set_all, Control.FOCUS_NONE)
+
 	var chain: Array[Control] = []
-	for id in ["ws0", "ws1", "ws2", "ws3", "ws4", "palette", "depth", "settings", "sub0", "sub1", "sub2"]:
+	var header_ids := ["ws0", "ws1", "ws2", "ws3", "ws4", "palette", "depth", "settings", "sub0", "sub1", "sub2"]
+	for id in header_ids:
 		if controls.has(id) and controls[id].visible:
 			chain.append(controls[id])
-	for ci in chain.size():
-		var cur_c: Control = chain[ci]
-		cur_c.focus_next = chain[ci + 1].get_path() if ci + 1 < chain.size() else NodePath()
-		cur_c.focus_previous = chain[ci - 1].get_path() if ci > 0 else NodePath()
-	if page == 5 and not chain.is_empty() and library.buttons.has("mode0"):
-		var last_nav: Control = chain[chain.size() - 1]
-		var first_lib: Control = library.buttons.mode0
-		last_nav.focus_next = first_lib.get_path()
-		first_lib.focus_previous = last_nav.get_path()
+
+	var body: Array[Control] = []
+	for id in controls:
+		if header_ids.has(id):
+			continue
+		var c: Control = controls[id]
+		if c.visible:
+			body.append(c)
+	for sl in knobs + designer.sliders + enclosure.sliders:
+		if sl is Control and sl.visible:
+			body.append(sl)
+	if sample_table.visible:
+		body.append(sample_table)
+	if page == 5:
+		for lb in library.buttons.values():
+			if lb is Control and lb.visible:
+				body.append(lb)
+	body.sort_custom(func(a: Control, b: Control) -> bool:
+		var ya := roundi(a.position.y / 16.0)
+		var yb := roundi(b.position.y / 16.0)
+		if ya != yb:
+			return ya < yb
+		return a.position.x < b.position.x
+	)
+	chain.append_array(body)
+	_chain_linear(chain, false)
 
 func _sync() -> void:
 	controls.pulse.text = "Stop" if designer.active else "Pulse"
@@ -857,6 +1000,11 @@ func _sync() -> void:
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
 	settings_controls.set_units.text = "Units:   " + ("Imperial (exports SI)" if use_imperial else "SI (mL, mm², Pa)")
 	settings_controls.set_preset.text = "Preset:   " + str(USER_PRESETS[user_preset].label)
+	for sid in ["set_theme", "set_humor", "set_cmap", "set_motion", "set_text", "set_depth", "set_units", "set_preset"]:
+		if settings_controls.has(sid):
+			settings_controls[sid].accessibility_name = settings_controls[sid].text
+	if controls.has("settings"):
+		controls.settings.accessibility_name = "Close Settings" if settings_open else "Settings"
 	library.set_process_input(library.visible and not palette_open and not settings_open)
 	library.humor_on = humor
 	library.reduced_motion = reduced_motion
@@ -901,17 +1049,29 @@ func _sync() -> void:
 	enclosure.sync_controls(self)
 	designer.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
+	controls.play.accessibility_name = controls.play.text + " simulation"
 	controls.sound.text = "Sound   " + ("on" if sound else "off")
+	controls.sound.accessibility_name = "Bench audio output: " + ("on" if sound else "off")
 	controls.task.text = TASKS[mission] + "    ›"
+	controls.task.accessibility_name = "Bench mission: " + TASKS[mission]
 	controls.hint.text = ("Hide" if hint else "Hint") if reachable else "Repin"
+	controls.hint.accessibility_name = "Replace unreachable pin with solvable starter" if not reachable else ("Hide mission hint" if hint else "Show mission hint")
 	controls.hint.tooltip_text = "" if reachable else "Replace the pin with a solvable starting run. Keep the current run."
+	controls.map.accessibility_name = "Show pressure and flow traces" if map_mode else "Show equitime contour response map"
+	controls.assist.accessibility_name = "Orbital engine assist: +5 mm/s active" if assisted else "Orbital engine assist: off"
 	controls.study.text = (["Fixed coefficient", "One changed run", "Hidden bias"][study] if revealed else ["Case A", "Case B", "Case C"][study]) + "    ›"
+	controls.study.accessibility_name = "Inference study selector: " + controls.study.text
 	controls.reveal.text = "Hide fourth reading" if revealed else "Reveal fourth reading"
+	controls.reveal.accessibility_name = controls.reveal.text
 	var obs: Dictionary = data.dock[dock_key]
 	for i in 3:
 		controls["switch" + str(i)].text = "Phase %d    +1" % (i + 1)
+		controls["switch" + str(i)].accessibility_name = "Increment relay phase %d (currently %d modulo 5)" % [i + 1, pattern[i]]
 	for i in 2:
-		controls[["left", "right"][i]].text = str(obs.choices[i]).capitalize() if obs.choices.size() else ""
+		var ch_txt := str(obs.choices[i]).capitalize() if obs.choices.size() else ""
+		controls[["left", "right"][i]].text = ch_txt
+		if not ch_txt.is_empty():
+			controls[["left", "right"][i]].accessibility_name = "Pier 9 action: " + ch_txt
 	for slider in knobs:
 		slider.visible = page < 2
 	for id in controls:
@@ -962,6 +1122,8 @@ func _record(indices: Array) -> Dictionary:
 
 func _fmt_bench_value(i: int, val: float) -> String:
 	if not use_imperial:
+		if i == 3:
+			return "%.0f Pa (gauge)" % val
 		return UNITS[i] % val
 	match i:
 		0: return "%.2f fl oz" % (val * (16000000.0 / 473176473.0))
@@ -982,7 +1144,7 @@ func _update_knob_labels() -> void:
 	if data.is_empty():
 		return
 	for i in 4:
-		knobs[i].tooltip_text = LABELS[i] + "   " + _fmt_bench_value(i, float(data.axes[i][pick[i]]))
+		knobs[i].tooltip_text = LABELS[i] + ": " + _fmt_bench_value(i, float(data.axes[i][pick[i]]))
 		knobs[i].accessibility_name = knobs[i].tooltip_text
 
 func _refresh() -> void:
@@ -995,6 +1157,7 @@ func _refresh() -> void:
 	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s), current.samples / 48000.0)
 	_populate_sample_table()
 	_render_audio()
+	_announce("Run selected: %s, t99 %.2f ms" % [_fmt_bench_value(1, float(current.area_mm2)), float(current.t99_s) * 1000.0])
 	_stop()
 
 func _rebuild_spectrum_texture() -> void:
@@ -2310,11 +2473,72 @@ func _smoke() -> void:
 	_page(5)
 	_toggle_palette()
 	_expect(palette_open and not library.is_processing_input(), "command palette disables Replays _input behind modal on Page 5")
+	_expect(controls.ws0.focus_mode == Control.FOCUS_NONE and palette_search.focus_mode == Control.FOCUS_ALL, "command palette traps focus by disabling background focus")
 	_close_palette()
 	_expect(library.is_processing_input(), "closing command palette re-enables Replays _input on Page 5")
+	_expect(controls.ws0.focus_mode == Control.FOCUS_ALL and palette_search.focus_mode == Control.FOCUS_NONE, "closing command palette restores background focus and disables hidden palette focus")
+	_toggle_settings()
+	_expect(settings_open and controls.ws0.focus_mode == Control.FOCUS_NONE and settings_controls.set_theme.focus_mode == Control.FOCUS_ALL, "settings drawer traps focus inside modal ring")
+	_expect(settings_controls.set_close.focus_next == settings_controls.set_theme.get_path(), "settings focus ring wraps cleanly back to set_theme")
+	_close_settings()
+	_expect(not settings_open and controls.ws0.focus_mode == Control.FOCUS_ALL and settings_controls.set_theme.focus_mode == Control.FOCUS_NONE, "closing settings restores background focus")
 	_expect(enclosure._is_valid_env_rust_bin("/abs/path/fart") == (OS.get_name() != "Windows"), "env binary path guard accepts valid non-Windows binary")
 	_expect(enclosure._is_valid_env_rust_bin("C:/bin/fart.exe") == (OS.get_name() == "Windows"), "env binary path guard accepts valid Windows binary")
 	_expect(not enclosure._is_valid_env_rust_bin("relative/fart") and not enclosure._is_valid_env_rust_bin("/tmp/../fart") and not enclosure._is_valid_env_rust_bin("/usr/bin/bash"), "env binary path guard rejects relative, traversal, and non-fart names")
+	# Exhaustive #110 Desktop A11y Matrix across destinations, themes, depths, humor, and Imperial sample table.
+	var a11y_checked := 0
+	var collect_visible := func(node: Node, out_list: Array[Control], recurse: Callable) -> void:
+		for ch in node.get_children():
+			if ch is Control and ch.visible:
+				if ch is Button or ch is HSlider or ch is ItemList or ch is LineEdit:
+					out_list.append(ch)
+				recurse.call(ch, out_list, recurse)
+	for dest in DESTINATIONS:
+		_activate_dest(dest)
+		var sub_states: Array = [0, 1, 2] if (int(dest.page) == 8 and int(dest.enc_sub) == 0) else [int(dest.enc_sub)]
+		for sub_s in sub_states:
+			if sub_s >= 0:
+				enclosure.select_subtab(sub_s)
+			for dm in ([0, 1, 2] if int(dest.page) == 0 else [1]):
+				depth_mode = dm
+				_sync()
+				var vis_ctrls: Array[Control] = []
+				collect_visible.call(self, vis_ctrls, collect_visible)
+				_expect(vis_ctrls.size() >= 8, "destination %s exposes visible navigation and page controls" % str(dest))
+				for c in vis_ctrls:
+					_expect(not c.accessibility_name.strip_edges().is_empty(), "visible control missing accessibility_name on %s (text='%s')" % [str(dest), str(c.get("text"))])
+					a11y_checked += 1
+	for th in THEMES.size():
+		scheme = th
+		_palette()
+		for hm in [false, true]:
+			humor = hm
+			_sync()
+			_expect(controls.settings.accessibility_name == "Settings" and palette_search.accessibility_name.length() > 0, "accessibility labels intact across theme %d humor %s" % [th, str(hm)])
+	scheme = 0
+	humor = true
+	_palette()
+	# Imperial sample table invariance check + live announcement quietness check.
+	_page(0)
+	depth_mode = 2
+	_set_run(DEFAULT)
+	var imp_sha: String = current.record_sha256
+	var imp_csv: String = _csv()
+	_units_toggle()
+	_expect(use_imperial and current.record_sha256 == imp_sha and _csv() == imp_csv, "imperial toggle preserves digest and CSV while updating sample table")
+	_expect(sample_table.get_item_count() > 0 and sample_table.get_item_text(0).contains("psi (g)"), "research sample table labels Imperial psi (g) units explicitly")
+	_units_toggle()
+	depth_mode = 1
+	var seq_before_anim: int = announcement_seq
+	running = true
+	_process(0.1)
+	_process(0.1)
+	running = false
+	_sync()
+	_expect(announcement_seq == seq_before_anim, "animation frames never emit screen-reader announcements")
+	_page(1)
+	_expect(announcement_seq == seq_before_anim + 1, "committed page change emits exactly one announcement")
+	print("A11y matrix passed: checked %d visible control states" % a11y_checked)
 	await library._smoke()
 	first.stream = null
 	library.speaker.stream = null

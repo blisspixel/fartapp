@@ -118,7 +118,13 @@ func _sync() -> void:
 	if records.is_empty() or buttons.is_empty():
 		return
 	for i in 5:
-		buttons["run%d" % i].text = "0%d      %s" % [i + 1, _run_name(i)]
+		var rname := _run_name(i)
+		var b_run: Button = buttons["run%d" % i]
+		b_run.text = "0%d      %s" % [i + 1, rname]
+		var rec_i: Dictionary = records[i]
+		var dp_pa: float = float(rec_i.get("report", {}).get("inputs", {}).get("overpressure_pa", 0.0))
+		b_run.accessibility_name = "Select record %d: %s, %.0f Pa peak gauge" % [i + 1, rname, dp_pa]
+		b_run.tooltip_text = b_run.accessibility_name
 	chamber.visible = mode == 0
 	var rec: Dictionary = records[selected]
 	var rep: Dictionary = rec.report
@@ -133,11 +139,21 @@ func _sync() -> void:
 		chamber.reynolds_d = float(rep.flow_regime.get("reynolds_d", 2500.0))
 		chamber.initial_mach = float(rep.flow_regime.get("initial_mach", 0.12))
 	chamber.queue_redraw()
+	for i in 3:
+		var b_mode: Button = buttons["mode%d" % i]
+		b_mode.accessibility_name = "Replay view mode: %s" % MODES[i]
+	buttons.export.accessibility_name = "Save experiment PNG image"
+	buttons.export.tooltip_text = buttons.export.accessibility_name
 	buttons.audio.text = "Audio on" if sound_on else "Audio off"
+	buttons.audio.accessibility_name = "Replay audio playback: " + ("on" if sound_on else "off")
 	buttons.motion.text = "Replay speed   " + str(speed) + "×"
+	buttons.motion.accessibility_name = "Cycle replay speed, currently %s times" % str(speed)
 	buttons.play.text = "Pause" if playing else ("Resume" if cursor > 0.0 and cursor < 1.0 and elapsed > 0 else "Replay")
+	buttons.play.accessibility_name = buttons.play.text + " selected quick record"
 	buttons.copy.visible = mode == 2
+	buttons.copy.accessibility_name = "Copy equivalent fart CLI command to clipboard"
 	buttons.pin.text = "Baseline pinned" if base == selected else "Pin as baseline"
+	buttons.pin.accessibility_name = "Selected record is pinned as baseline" if base == selected else "Pin selected record as comparison baseline"
 	for id in buttons:
 		var b: Button = buttons[id]
 		var active: bool = id == "mode%d" % mode or id == "run%d" % selected or (id == "audio" and sound_on)

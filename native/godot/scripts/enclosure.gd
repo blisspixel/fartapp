@@ -221,6 +221,7 @@ func setup(studio) -> bool:
 	studio._btn("enc_univ_reset", "Reset Earth SI", Rect2(40, 666, 126, 36), select_universe.bind(0))
 	studio.controls.enc_univ_reset.accessibility_name = "Reset universe to Earth Sea Level CODATA SI default"
 	studio._btn("enc_univ_copy", "Copy CLI", Rect2(174, 666, 126, 36), copy_cli)
+	studio.controls.enc_univ_copy.accessibility_name = "Copy multiverse universe CLI command to clipboard"
 
 	# Sub-tab 1: Bank switch (6 Fun Presets <-> 5 Planetary Voices) + 6 Sound buttons + Play + Audio + Copy CLI
 	studio._btn("enc_snd_bank", "Switch: 5 World Voices", Rect2(40, 174, 260, 34), toggle_sound_bank)
@@ -243,6 +244,7 @@ func setup(studio) -> bool:
 	studio.controls.enc_snd_audio.add_theme_font_size_override("font_size", 13)
 	studio.controls.enc_snd_audio.accessibility_name = "Toggle soundboard audio playback on or off"
 	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 544, 260, 36), copy_cli)
+	studio.controls.enc_snd_copy.accessibility_name = "Copy acoustic soundboard CLI command to clipboard"
 
 	# Sub-tab 2: 3-Mode Propulsion Lab (De Laval Cutaway + Live P0/Pb Shock Slider | Multi-Stage Ascent | Porkchop)
 	for mv in NOZZLE_VIEW_LABELS.size():
@@ -322,6 +324,7 @@ func setup(studio) -> bool:
 		studio.controls["enc_noz_t" + str(ti)].add_theme_font_size_override("font_size", 13)
 		studio.controls["enc_noz_t" + str(ti)].accessibility_name = "Select interplanetary transfer " + _clip(raw_tlbl, 48)
 	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 520, 260, 32), copy_cli)
+	studio.controls.enc_noz_copy.accessibility_name = "Copy De Laval nozzle CLI command to clipboard"
 
 	# Sub-tab 3: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
 	for i in MODE_LABELS.size():
@@ -337,8 +340,11 @@ func setup(studio) -> bool:
 	studio._btn("enc_offgrid_bad", "Test Invalid Input", Rect2(40, 434, 260, 38), run_offgrid_invalid)
 	studio.controls.enc_offgrid_bad.accessibility_name = "Test out-of-domain input validation explanations"
 	studio._btn("enc_chill_flash", "No Flashing: On", Rect2(40, 492, 126, 36), toggle_no_flashing)
+	studio.controls.enc_chill_flash.accessibility_name = "Toggle Chill no-flashing safety mode"
 	studio._btn("enc_chill_mute", "Audio: Active", Rect2(174, 492, 126, 36), toggle_chill_mute)
+	studio.controls.enc_chill_mute.accessibility_name = "Mute or unmute enclosure audio output"
 	studio._btn("enc_copy_cli", "Copy CLI", Rect2(40, 540, 260, 36), copy_cli)
+	studio.controls.enc_copy_cli.accessibility_name = "Copy reference enclosure CLI command to clipboard"
 	return true
 
 func select_subtab(idx: int) -> void:
@@ -526,6 +532,8 @@ func run_live_nozzle_offatlas(p0_scale: float = 1.125) -> bool:
 	if host:
 		var sha: String = str(res.get("record_sha256", ""))
 		host.status = "Solved off-atlas via live Rust core (%s · SHA %s)." % [nid, sha.left(12)]
+		if host.has_method("_announce"):
+			host._announce("Live off-atlas nozzle solved for %s" % nid)
 		host._sync()
 	return true
 
@@ -623,6 +631,10 @@ func play_soundboard(idx: int) -> void:
 	if lst.is_empty():
 		return
 	sound_index = clampi(idx, 0, lst.size() - 1)
+	if host and host.has_method("_announce") and sound_index < lst.size() and lst[sound_index] is Dictionary:
+		var p: Dictionary = lst[sound_index]
+		var lbl := str(p.get("fun_title", "Sound")) if host.humor else str(p.get("science_title", "Preset"))
+		host._announce("Selected sound preset: " + lbl)
 	play_active_sound()
 
 func play_active_sound() -> void:
@@ -840,7 +852,9 @@ func control_active(id: String) -> bool:
 
 func sync_controls(s) -> void:
 	s.controls.enc_chill_flash.text = "No Flashing: " + ("On" if no_flashing else "Off")
+	s.controls.enc_chill_flash.accessibility_name = "Chill no-flashing safety mode: " + ("on" if no_flashing else "off")
 	s.controls.enc_chill_mute.text = "Audio: " + ("Muted" if chill_muted else "Active")
+	s.controls.enc_chill_mute.accessibility_name = "Enclosure audio output: " + ("muted" if chill_muted else "active")
 	var audio_ready: bool = bool(s.sound) and not chill_muted
 	s.controls.enc_snd_audio.text = "Sound: " + ("On" if audio_ready else "Off")
 	s.controls.enc_snd_audio.accessibility_name = "Soundboard audio " + ("on" if audio_ready else "off")
@@ -857,6 +871,7 @@ func sync_controls(s) -> void:
 	s.controls.enc_snd_play.accessibility_name = "Audition the selected acoustic preset" if s.humor else "Synthesize the selected acoustic preset"
 	if s.controls.has("enc_noz_live"):
 		s.controls.enc_noz_live.text = "Live %.3fx P0" % (1.125 if absf(live_p0_scale - 1.0) < 0.005 else live_p0_scale)
+		s.controls.enc_noz_live.accessibility_name = "Solve off-atlas nozzle pressure at " + s.controls.enc_noz_live.text
 	if s.controls.has("enc_noz_sweep"):
 		if sweep_active and not nozzle_sweep_frames.is_empty():
 			var sf: Dictionary = active_nozzle()
@@ -864,6 +879,7 @@ func sync_controls(s) -> void:
 			s.controls.enc_noz_sweep.text = "Sweep ON · P0/Pb = %s" % _sci(pr_v)
 		else:
 			s.controls.enc_noz_sweep.text = "Shock Sweep: Drag P0/Pb"
+		s.controls.enc_noz_sweep.accessibility_name = s.controls.enc_noz_sweep.text
 
 func _num(d: Dictionary, key: String, fallback: float = 0.0) -> float:
 	var v: Variant = d.get(key, null)
