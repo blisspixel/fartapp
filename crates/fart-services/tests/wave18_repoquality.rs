@@ -235,7 +235,7 @@ fn seeded_defects_fail_closed_in_every_ported_check() {
     let plg_repo = TempRepo::new("plugin");
     plg_repo.write(
         "plugin.json",
-        br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"fartapp","version":"0.9.0-rc.13","description":"test","repository":"https://github.com/blisspixel/fartapp","license":"Apache-2.0"}"#,
+        br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"fartapp","version":"0.9.0-rc.14","description":"test","repository":"https://github.com/blisspixel/fartapp","license":"Apache-2.0"}"#,
     );
     plg_repo.write(
         "skills/fartapp-lab/SKILL.md",

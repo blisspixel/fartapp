@@ -10666,8 +10666,8 @@
   ],
   "metadata": {
     "case_count": 23,
-    "oracle_version": "fartapp v0.9.0-rc.13 commit 3e4b8bb40400",
-    "recorded_from_commit": "3e4b8bb40400f36c99ad2ae5451b6d500d35bf45",
+    "oracle_version": "fartapp v0.9.0-rc.13.0.20261223142110-bb5bb097031d+dirty commit bb5bb097031d",
+    "recorded_from_commit": "bb5bb097031d837aa6956d7f5fa4bdc8616f6850",
     "schema": "fart.go-oracle-parity-snapshots/v1"
   },
   "text_cases": [

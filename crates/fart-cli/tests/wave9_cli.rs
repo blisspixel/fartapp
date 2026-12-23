@@ -175,7 +175,7 @@ fn round3_cli_qol_and_ergonomics_regressions() {
     assert!(o_vh.contains("fart version"));
     let (c_v, o_v, _) = run_cli(&["-V"]);
     assert_eq!(c_v, 0);
-    assert!(o_v.contains("0.9.0-rc.13"));
+    assert!(o_v.contains("0.9.0-rc.14"));
 
     // a2a card rejects bogus args and handles --help
     assert_ne!(run_cli(&["a2a", "card", "--bogus"]).0, 0);
