@@ -3,7 +3,7 @@ members = ["crates/fart-domain", "crates/fart-core", "crates/fart-services", "cr
 resolver = "3"
 
 [workspace.package]
-version = "0.9.0-rc.13"
+version = "0.9.0-rc.14"
 edition = "2024"
 rust-version = "1.100.1"
 license = "Apache-2.0"
@@ -11,7 +11,7 @@ repository = "https://github.com/blisspixel/fartapp"
 publish = false
 
 [workspace.metadata.release]
-sequence = 13
+sequence = 14
 
 [workspace.dependencies]
 fart-domain = { path = "crates/fart-domain" }

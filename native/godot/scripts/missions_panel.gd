@@ -136,7 +136,20 @@ func sync_controls(s) -> void:
 		s.controls.mis_copy.accessibility_name = "Copy CLI: " + safe_cli()
 
 func _sci(v: float) -> String:
-	return String.num_scientific(v)
+	var av: float = absf(v)
+	if av == 0.0:
+		return "0"
+	if av >= 10000.0 or av < 0.01:
+		var exp_f: float = floor(log(av) / log(10.0))
+		var exp_i: int = roundi(exp_f)
+		var mant: float = v / pow(10.0, float(exp_i))
+		if absf(mant) >= 9.995:
+			mant /= 10.0
+			exp_i += 1
+		return "%.2fe%+d" % [mant, exp_i]
+	if av >= 100.0:
+		return "%.0f" % v
+	return "%.2f" % v
 
 func _bar(s, x: float, y: float, max_w: float, frac: float, h: float, col: Color) -> void:
 	s.draw_rect(Rect2(x, y, max_w, h), s.soft)
@@ -226,10 +239,10 @@ func _draw_escape(s) -> void:
 	for ri in mini(ladder.size(), 5):
 		var item: Dictionary = ladder[ri]
 		var y := 534 + ri * 34
-		s._text(372, y, str(item.get("label", "")).left(44), 13, s.ink)
-		s._text(764, y, "%s kg" % _sci(float(item.get("value", 0.0))), 13, s.accent, true)
-		s._text(900, y, str(item.get("citation", "")).left(38), 12, s.muted)
-	s._text(372, 718, "Non-claim: %s" % str(ev.get("nonclaim", "")).left(100), 12, s.muted)
+		s._text(372, y, str(item.get("label", "")).left(46), 13, s.ink)
+		s._text(756, y, "%s kg" % _sci(float(item.get("value", 0.0))), 13, s.accent, true)
+		s._text(876, y, str(item.get("citation", "")).left(46), 12, s.muted)
+	s._text(372, 718, "Non-claim: %s" % str(ev.get("nonclaim", "")).left(108), 12, s.muted)
 	s._text(372, 738, "CLI: " + safe_cli(), 12, s.accent, true)
 
 func _draw_what_if(s) -> void:
