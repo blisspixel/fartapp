@@ -150,11 +150,14 @@ Profile real workloads before adding another language or compute backend.
    before deleting the old implementation. Earlier Go milestones remain historical.
 
 The rc.13 packager puts `fart` and the desktop in the release and leaves
-`fartapp` out of the zip. CI still builds the Go oracle for parity. Stage 4,
-the Rust policy checker and the Go-free rehearsal, stays open in
+`fartapp` out of the zip. Recorded Go-oracle fixture parity (`testdata/oracle/snapshots.json`,
+`scripts/record_oracle_fixtures.py`) now runs even with `FARTAPP_GO_ORACLE` unset
+and CI pairs Go `repoquality` with `fart doctor --repo-check` / `--rust-coverage`.
+CI still builds the Go oracle for live parity and drift checks. Stage 4,
+the final Go deletion and branch-protection handoff, stays open in
 [#92](https://github.com/blisspixel/fartapp/issues/92). The numerical Go
-packages stay until that rehearsal. Rewriting them into the Rust tree and
-deleting the originals would remove the independent check.
+packages stay until that rehearsal and maintainer decision. Rewriting them into
+the Rust tree and deleting the originals would remove the independent check.
 
 The [NASA Systems Engineering Handbook](https://nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf)
 and [NASA-STD-7009B](https://standards.nasa.gov/sites/default/files/standards/NASA/B/1/NASA-STD-7009B-Final-3-5-2024.pdf)
