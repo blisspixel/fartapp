@@ -280,6 +280,43 @@ def enclosure_bundle(binary):
         wv["cli_example"] = "fart " + " ".join(args)
         what_if_missions.append(wv)
 
+    with TemporaryDirectory() as img_tmp:
+        img_dir = Path(img_tmp)
+        schlieren = []
+        for flux_id, short_label in [("hllc", "HLLC Flux"), ("rusanov", "Rusanov Flux")]:
+            out_png = img_dir / f"sod_{flux_id}.png"
+            args = ["field", "schlieren", "--case", "sod-shock-tube", "--cells", "120", "--flux", flux_id, "--png", str(out_png), "--force"]
+            sev = json.loads(subprocess.check_output([binary, *args], timeout=60))
+            png_raw = out_png.read_bytes()
+            if len(png_raw) != sev.get("png_bytes"):
+                raise ValueError(f"schlieren PNG size mismatch for {flux_id}")
+            sev["short_label"] = short_label
+            sev["cli_example"] = f"fart field schlieren --case sod-shock-tube --cells 120 --flux {flux_id} --png schlieren.png --force"
+            sev["png_base64"] = base64.b64encode(png_raw).decode("ascii")
+            schlieren.append(sev)
+
+        field_benchmarks = [
+            json.loads(subprocess.check_output([binary, "field", "benchmark", "--name", "sod-shock-tube"], timeout=60)),
+            json.loads(subprocess.check_output([binary, "field", "benchmark", "--name", "axisymmetric-puff"], timeout=60)),
+        ]
+
+        arr_png = img_dir / "array.png"
+        acoustics_array = json.loads(
+            subprocess.check_output([binary, "acoustics", "array", "--png", str(arr_png), "--force"], timeout=60)
+        )
+        arr_raw = arr_png.read_bytes()
+        if len(arr_raw) != acoustics_array.get("png_bytes"):
+            raise ValueError("acoustics array PNG size mismatch")
+        acoustics_array["png_base64"] = base64.b64encode(arr_raw).decode("ascii")
+        acoustics_array["cli_example"] = "fart acoustics array --png array.png --force"
+
+    credibility = json.loads(subprocess.check_output([binary, "model", "credibility"], timeout=60))
+    sensitivity = json.loads(subprocess.check_output([binary, "bench", "sensitivity", "--samples", "64"], timeout=60))
+    extremes = {
+        "rarefied": json.loads(subprocess.check_output([binary, "expand", "pack", "rarefied"], timeout=60)),
+        "strong_gravity": json.loads(subprocess.check_output([binary, "expand", "pack", "strong-gravity"], timeout=60)),
+    }
+
     return {
         "modes": modes,
         "worlds": worlds,
@@ -295,6 +332,12 @@ def enclosure_bundle(binary):
         "orbital_missions": missions_orb,
         "escape_missions": escape_missions,
         "what_if_missions": what_if_missions,
+        "schlieren": schlieren,
+        "field_benchmarks": field_benchmarks,
+        "acoustics_array": acoustics_array,
+        "credibility": credibility,
+        "sensitivity": sensitivity,
+        "extremes": extremes,
     }
 
 

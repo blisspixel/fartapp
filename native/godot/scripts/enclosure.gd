@@ -110,6 +110,12 @@ var transfers := []
 var orbital_missions := []
 var escape_missions := []
 var what_if_missions := []
+var schlieren := []
+var field_benchmarks := []
+var acoustics_array := {}
+var credibility := {}
+var sensitivity := {}
+var extremes := {}
 var mach_area := {}
 var sliders: Array[HSlider] = []
 
@@ -206,6 +212,18 @@ func setup(studio) -> bool:
 	escape_missions = raw_esc if raw_esc is Array else []
 	var raw_wi: Variant = bundle.get("what_if_missions", null)
 	what_if_missions = raw_wi if raw_wi is Array else []
+	var raw_sch: Variant = bundle.get("schlieren", null)
+	schlieren = raw_sch if raw_sch is Array else []
+	var raw_fb: Variant = bundle.get("field_benchmarks", null)
+	field_benchmarks = raw_fb if raw_fb is Array else []
+	var raw_aa: Variant = bundle.get("acoustics_array", null)
+	acoustics_array = raw_aa if raw_aa is Dictionary else {}
+	var raw_cred: Variant = bundle.get("credibility", null)
+	credibility = raw_cred if raw_cred is Dictionary else {}
+	var raw_sens: Variant = bundle.get("sensitivity", null)
+	sensitivity = raw_sens if raw_sens is Dictionary else {}
+	var raw_ext: Variant = bundle.get("extremes", null)
+	extremes = raw_ext if raw_ext is Dictionary else {}
 	if modes.size() != 7 or worlds.size() != 7 or universes.size() < 8 or soundboard_presets.size() != 6 or voices.size() != 5 or gases.size() != 5 or nozzles.size() != 8:
 		push_error("Rebuild res://enclosure.json with scripts/prepare_desktop.py")
 		studio.get_tree().quit(3)
