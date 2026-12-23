@@ -449,7 +449,7 @@ revision-specific conformance gate. The implementation decision and current
 portable skill are recorded in [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md).
 
 Local use starts explicitly with the implemented read-only stdio adapter
-(see [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md) for the current 12 shipped
+(see [AGENT_INTEGRATION.md](AGENT_INTEGRATION.md) for the current 27 shipped
 read-only tools and 2 resources `fart://reference/rp1` and
 `fart://models/registry`):
 
@@ -458,7 +458,7 @@ fart mcp stdio
 ```
 
 Planned broader stateful session tools (for future interactive ranked agent play
-beyond the current 18 read-only tools) include:
+beyond the current 27 read-only tools) include:
 
 - `scenario_draft`
 - `scenario_validate`

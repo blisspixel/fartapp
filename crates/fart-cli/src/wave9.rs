@@ -612,9 +612,14 @@ fn sign_update_metadata(
     if !crate::is_valid_output_path(out_arg.as_os_str()) {
         return Err("invalid --output file path".to_owned());
     }
-    let raw_seed = std::env::var(key_env)
-        .map_err(|_| format!("signing seed environment variable {key_env} is not set"))?;
-    let mut seed = decode_lower_hex_fixed::<32>(raw_seed.trim())?;
+    let mut raw_seed_bytes = std::env::var(key_env)
+        .map_err(|_| format!("signing seed environment variable {key_env} is not set"))?
+        .into_bytes();
+    let seed_res = std::str::from_utf8(&raw_seed_bytes)
+        .map_err(|_| "signing seed must be UTF-8".to_owned())
+        .and_then(|s| decode_lower_hex_fixed::<32>(s.trim()));
+    fart_services::ed25519::zeroize_bytes(&mut raw_seed_bytes);
+    let mut seed = seed_res?;
 
     let mut meta_file = open_bounded_regular_file(meta_arg, 65_536)?;
     let mut metadata = Vec::new();
@@ -623,11 +628,18 @@ fn sign_update_metadata(
         .read_to_end(&mut metadata)
         .map_err(|_| "cannot read update metadata file".to_owned())?;
     if metadata.is_empty() || metadata.len() > 65_536 {
+        fart_services::ed25519::zeroize_bytes(&mut seed);
         return Err("empty or oversized update metadata file".to_owned());
     }
-    let text = std::str::from_utf8(&metadata).map_err(|_| "invalid metadata encoding")?;
+    let text = match std::str::from_utf8(&metadata) {
+        Ok(t) => t,
+        Err(_) => {
+            fart_services::ed25519::zeroize_bytes(&mut seed);
+            return Err("invalid metadata encoding".to_owned());
+        }
+    };
     let signed_res = sign_tuf_update_bundle(text, &seed);
-    seed.fill(0);
+    fart_services::ed25519::zeroize_bytes(&mut seed);
     let (signed_json, pubkey_hex, key_id) = signed_res?;
     let body = format!("{signed_json}\n");
     fart_services::quick::write_wav_atomic(out_path, body.as_bytes(), force)?;

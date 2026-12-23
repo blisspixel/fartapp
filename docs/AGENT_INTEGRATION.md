@@ -10,12 +10,17 @@ Use a trusted chat host that can launch an MCP process over standard input and o
 
 Try asking *“Compare the same valve at sea level and 8,849 m. Give me the time and both mode frequencies. Change only the opening to restore the clock. Return the new WAV.”* The host must support audio content to play it. You can use a local model, or configure a hosted model such as [OpenRouter with tool calling](https://openrouter.ai/docs/guides/features/tool-calling) in a compatible client. A hosted model may receive prompts and tool results. Keep private cases local. The lab does not read provider credentials, contact providers or supply an embedded chat model.
 
-Discover all 12 bounded read-only tools (`reference_inspect`, `model_list`,
-`capability_inspect`, `challenge_list`, `valve_design`, `bench_worksheet`,
+Discover all 27 bounded read-only tools (`valve_design`, `reference_inspect`,
+`model_list`, `capability_inspect`, `challenge_list`, `bench_worksheet`,
 `equation_lookup`, `world_profile_eval`, `calc_convert`, `calc_roots`,
-`universe_eval`, `propulsion_nozzle`) and 2 resources (`fart://reference/rp1`,
-`fart://models/registry`) via `tools/list` and `resources/list`. Here is one
-complete line to send to `fart mcp stdio` for the summit mission:
+`universe_eval`, `propulsion_nozzle`, `propulsion_mission`,
+`propulsion_realgas`, `propulsion_launch`, `propulsion_transfer`,
+`bench_bellows`, `bench_spectrum`, `model_credibility`, `sobol_sensitivity`,
+`mission_escape_earth`, `mission_what_if`, `field_schlieren`, `acoustics_array`,
+`expand_rarefied`, `expand_strong_gravity`, and `study_eval`) and 2 resources
+(`fart://reference/rp1`, `fart://models/registry`) via `tools/list` and
+`resources/list`. Here is one complete line to send to `fart mcp stdio` for
+the summit mission:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"valve_design","arguments":{"area_mm2":2,"stiffness_n_m":144,"height_m":8849,"include_audio":true}}}

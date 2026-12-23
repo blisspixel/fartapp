@@ -130,14 +130,20 @@ fn seeded_defects_fail_closed_in_every_ported_check() {
         "package-lock.json",
         br#"{"lockfileVersion":3,"packages":{"":{},"node_modules/evil":{"dev":false,"license":"GPL-3.0","hasInstallScript":true,"integrity":"sha1-nope","resolved":"https://evil.example/a.tgz"}}}"#,
     );
+    dep_repo.write(
+        "go.mod",
+        b"module example.com/t\nrequire(example.com/bad v1.0.0)\ntool example.com/tool\n",
+    );
     let dep_fail = check_dependencies(&dep_repo.0).unwrap().failures.join("; ");
     assert!(dep_fail.contains("unreviewed npm license"), "{dep_fail}");
     assert!(dep_fail.contains("not development-only"), "{dep_fail}");
     assert!(dep_fail.contains("install script"), "{dep_fail}");
     assert!(dep_fail.contains("invalid npm integrity"), "{dep_fail}");
     assert!(dep_fail.contains("unexpected npm source"), "{dep_fail}");
+    assert!(dep_fail.contains("require("), "{dep_fail}");
+    assert!(dep_fail.contains("tool "), "{dep_fail}");
 
-    // 3. Workflows: mutable tag and unpinned docker action fail closed.
+    // 3. Workflows: mutable tag, unpinned docker action, and multi-line/block-scalar unpinned uses fail closed.
     let wf_repo = TempRepo::new("wf");
     wf_repo.write(
         ".github/workflows/ci.yml",
@@ -147,10 +153,10 @@ fn seeded_defects_fail_closed_in_every_ported_check() {
 
     wf_repo.write(
         ".github/workflows/bad.yml",
-        b"jobs:\n  a:\n    steps:\n      - { uses: actions/checkout@v4 }\n      - uses: docker://alpine:latest\n",
+        b"jobs:\n  a:\n    steps:\n      - { uses: actions/checkout@v4 }\n      - uses: docker://alpine:latest\n      - uses:\n          actions/setup-go@v5\n      - uses: >-\n          actions/setup-python@v5\n",
     );
     let wf_fail = check_workflows(&wf_repo.0).unwrap().failures;
-    assert_eq!(wf_fail.len(), 2, "{wf_fail:?}");
+    assert_eq!(wf_fail.len(), 4, "{wf_fail:?}");
 
     // 4. Media: byte drift, sha drift, wrong dimensions, orphan file.
     let media_repo = TempRepo::new("media");
@@ -229,7 +235,7 @@ fn seeded_defects_fail_closed_in_every_ported_check() {
     let plg_repo = TempRepo::new("plugin");
     plg_repo.write(
         "plugin.json",
-        br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"fartapp","version":"0.9.0-rc.12","description":"test","repository":"https://github.com/blisspixel/fartapp","license":"Apache-2.0"}"#,
+        br#"{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"fartapp","version":"0.9.0-rc.13","description":"test","repository":"https://github.com/blisspixel/fartapp","license":"Apache-2.0"}"#,
     );
     plg_repo.write(
         "skills/fartapp-lab/SKILL.md",
@@ -288,6 +294,14 @@ fn seeded_defects_fail_closed_in_every_ported_check() {
     asr_repo.write(
         "crates/fart-cli/tests/ok.rs",
         b"// #[test] fn rust_ok() {}\n",
+    );
+    assert!(check_assurance(&asr_repo.0).is_err());
+
+    // CRLF + multi-byte UTF-8 file with preceding valid function and empty stub fails closed cleanly without panicking.
+    asr_repo.write(
+        "crates/fart-cli/tests/ok.rs",
+        "// café \r\n#[test]\r\nfn prior() { let _x = 1; }\r\n#[test]\r\nfn rust_ok() {}\r\n"
+            .as_bytes(),
     );
     assert!(check_assurance(&asr_repo.0).is_err());
 

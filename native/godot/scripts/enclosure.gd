@@ -394,26 +394,59 @@ func _on_sweep_slider(val: float) -> void:
 	if host:
 		host._sync()
 
+static func _is_valid_env_rust_bin(cand: String) -> bool:
+	var c: String = cand.strip_edges()
+	if c.is_empty():
+		return false
+	if c.begins_with("\\\\") or c.begins_with("//"):
+		return false
+	var exe_name: String = "fart.exe" if OS.get_name() == "Windows" else "fart"
+	if OS.get_name() == "Windows":
+		var norm_w: String = c.replace("/", "\\")
+		var parts_w := norm_w.split("\\")
+		if c.length() < 3 or c[1] != ":" or (c[2] != "\\" and c[2] != "/"):
+			return false
+		for seg in parts_w:
+			if seg == "..":
+				return false
+	else:
+		if not c.begins_with("/"):
+			return false
+		for seg in c.split("/"):
+			if seg == "..":
+				return false
+	return c.get_file().to_lower() == exe_name.to_lower()
+
+func _probe_rust_binary(cand: String) -> bool:
+	if cand.is_empty() or not FileAccess.file_exists(cand) or DirAccess.dir_exists_absolute(cand):
+		return false
+	var out := []
+	var rc: int = OS.execute(cand, PackedStringArray(["version"]), out, false)
+	if rc != 0 or out.is_empty():
+		return false
+	return str(out[0]).strip_edges().begins_with("fart v")
+
 func _find_rust_binary() -> String:
 	var exe_name: String = "fart.exe" if OS.get_name() == "Windows" else "fart"
 	var candidates: Array[String] = []
-	var env_bin: String = OS.get_environment("FART_BIN").strip_edges()
-	if not env_bin.is_empty():
-		candidates.append(env_bin)
 	var exe_dir: String = OS.get_executable_path().get_base_dir()
 	if not exe_dir.is_empty():
 		candidates.append(exe_dir.path_join(exe_name))
 		candidates.append(exe_dir.path_join("../cli/" + exe_name))
-		candidates.append(exe_dir.path_join("../../../cli/" + exe_name))
+		candidates.append(exe_dir.path_join("../../../../cli/" + exe_name))
+	var env_bin: String = OS.get_environment("FART_BIN").strip_edges()
+	if _is_valid_env_rust_bin(env_bin):
+		candidates.append(env_bin)
 	var home_dir: String = OS.get_environment("HOME").strip_edges()
 	if not home_dir.is_empty():
 		candidates.append(home_dir.path_join(".local/bin/" + exe_name))
-	var proj_dir: String = ProjectSettings.globalize_path("res://")
-	if not proj_dir.is_empty():
-		candidates.append(proj_dir.path_join("../../target/release/" + exe_name))
-		candidates.append(proj_dir.path_join("../../target/debug/" + exe_name))
+	if OS.has_feature("editor"):
+		var proj_dir: String = ProjectSettings.globalize_path("res://")
+		if not proj_dir.is_empty():
+			candidates.append(proj_dir.path_join("../../target/release/" + exe_name))
+			candidates.append(proj_dir.path_join("../../target/debug/" + exe_name))
 	for cand in candidates:
-		if not cand.is_empty() and FileAccess.file_exists(cand) and not DirAccess.dir_exists_absolute(cand):
+		if _probe_rust_binary(cand):
 			return cand
 	return ""
 
@@ -1347,12 +1380,12 @@ func _draw_ascent(s) -> void:
 	var stage_ev: Array = raw_se if raw_se is Array else []
 
 	s._text(42, 198, "Multi-Stage Launch Vehicles", 15, s.ink, true)
-	s._text(42, 526, "Gravity-Turn RK4 Solver", 14, s.ink, true)
-	s._text(42, 552, "• US76 7-layer Earth / Mars CO2", 12, s.muted)
-	s._text(42, 570, "  atmosphere + transonic Cd(M)", 12, s.muted)
-	s._text(42, 594, "• Stage separation + closed Δv", 12, s.muted)
-	s._text(42, 612, "  gravity/drag/pressure ledger", 12, s.muted)
-	s._text(42, 640, "CLI: fart propulsion launch", 12, s.accent, true)
+	s._text(42, 578, "Gravity-Turn RK4 Solver", 14, s.ink, true)
+	s._text(42, 604, "• US76 7-layer Earth / Mars CO2", 12, s.muted)
+	s._text(42, 622, "  atmosphere + transonic Cd(M)", 12, s.muted)
+	s._text(42, 646, "• Stage separation + closed Δv", 12, s.muted)
+	s._text(42, 664, "  gravity/drag/pressure ledger", 12, s.muted)
+	s._text(42, 692, "CLI: fart propulsion launch", 12, s.accent, true)
 
 	# Top-right card: Altitude vs Downrange Ascent Arc + Dynamic Pressure / Mach Plot
 	s._box(348, 102, 892, 344)
@@ -1487,12 +1520,12 @@ func _draw_porkchop(s) -> void:
 	var cells: Array = raw_cells if raw_cells is Array else []
 
 	s._text(42, 198, "Interplanetary Transfers", 15, s.ink, true)
-	s._text(42, 526, "Universal Lambert Solver", 14, s.ink, true)
-	s._text(42, 552, "• Stumpff C(z), S(z) elliptic,", 12, s.muted)
-	s._text(42, 570, "  parabolic & hyperbolic arcs", 12, s.muted)
-	s._text(42, 594, "• 9×9 Porkchop Δv grid colored", 12, s.muted)
-	s._text(42, 612, "  by active CVD-safe colormap", 12, s.muted)
-	s._text(42, 640, "CLI: fart propulsion transfer", 12, s.accent, true)
+	s._text(42, 578, "Universal Lambert Solver", 14, s.ink, true)
+	s._text(42, 604, "• Stumpff C(z), S(z) elliptic,", 12, s.muted)
+	s._text(42, 622, "  parabolic & hyperbolic arcs", 12, s.muted)
+	s._text(42, 646, "• 9×9 Porkchop Δv grid colored", 12, s.muted)
+	s._text(42, 664, "  by active CVD-safe colormap", 12, s.muted)
+	s._text(42, 692, "CLI: fart propulsion transfer", 12, s.accent, true)
 
 	# Top-right card: 9x9 Porkchop Heatmap + Heliocentric Transfer Orbit Diagram
 	s._box(348, 102, 892, 344)

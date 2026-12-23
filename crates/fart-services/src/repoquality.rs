@@ -9,7 +9,7 @@ use crate::agent_play::sha256_hex;
 use crate::json::{Limits, document};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -95,8 +95,45 @@ fn read_regular_bounded(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
             path.display()
         ));
     }
-    let file = File::open(path).map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
-    let mut buf = Vec::with_capacity(meta.len() as usize);
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // O_NONBLOCK (0x0004) | O_NOFOLLOW (0x0100) on Darwin
+        opts.custom_flags(0x0004 | 0x0100);
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "x86")))]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // O_NONBLOCK (0x0800) | O_NOFOLLOW (0x20000) on Linux x86/x86_64
+        opts.custom_flags(0x0800 | 0x20000);
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // O_NONBLOCK (0x0800) | O_NOFOLLOW (0x10000) on Linux arm/aarch64
+        opts.custom_flags(0x0800 | 0x10000);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
+    let fd_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat open descriptor '{}': {e}", path.display()))?;
+    if !fd_meta.is_file() {
+        return Err(format!(
+            "opened descriptor is not a regular file: '{}'",
+            path.display()
+        ));
+    }
+    if fd_meta.len() > limit {
+        return Err(format!(
+            "file exceeds {limit} byte limit: '{}'",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::with_capacity(fd_meta.len() as usize);
     file.take(limit + 1)
         .read_to_end(&mut buf)
         .map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
@@ -206,10 +243,33 @@ fn skip_walk_dir(rel_slash: &str) -> bool {
     false
 }
 
+const MAX_WALK_DEPTH: usize = 64;
+const MAX_WALK_FILES: usize = 50_000;
+
 fn walk_files(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, String)>) -> Result<(), String> {
+    walk_files_bounded(root, dir, 0, out)
+}
+
+fn walk_files_bounded(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<(PathBuf, String)>,
+) -> Result<(), String> {
+    if depth > MAX_WALK_DEPTH {
+        return Err(format!(
+            "directory traversal exceeds depth cap ({MAX_WALK_DEPTH}) at '{}'",
+            dir.display()
+        ));
+    }
     let entries =
         fs::read_dir(dir).map_err(|e| format!("cannot read directory '{}': {e}", dir.display()))?;
-    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|de| de.path())).collect();
+    let mut paths: Vec<PathBuf> = Vec::new();
+    for entry_res in entries {
+        let de = entry_res
+            .map_err(|e| format!("cannot read directory entry in '{}': {e}", dir.display()))?;
+        paths.push(de.path());
+    }
     paths.sort();
     for path in paths {
         let rel = contained_relative(root, &path)?;
@@ -222,8 +282,13 @@ fn walk_files(root: &Path, dir: &Path, out: &mut Vec<(PathBuf, String)>) -> Resu
             return Err(format!("disallowed symlink in tree: {rel:?}"));
         }
         if meta.is_dir() {
-            walk_files(root, &path, out)?;
+            walk_files_bounded(root, &path, depth + 1, out)?;
         } else if meta.is_file() {
+            if out.len() >= MAX_WALK_FILES {
+                return Err(format!(
+                    "repository file traversal exceeds {MAX_WALK_FILES} file limit"
+                ));
+            }
             out.push((path, rel));
         }
     }
@@ -423,7 +488,11 @@ pub fn check_dependencies(root: &Path) -> Result<PolicyCheckResult, String> {
             if line.is_empty() || line.starts_with("//") {
                 continue;
             }
-            if line.starts_with("require ") || line.starts_with("replace ") {
+            let directive = line
+                .split(|c: char| c.is_whitespace() || c == '(')
+                .next()
+                .unwrap_or("");
+            if matches!(directive, "require" | "replace" | "tool") {
                 failures.push(format!(
                     "external Go directive disallowed without manifest: {line}"
                 ));
@@ -1160,11 +1229,12 @@ fn strip_yaml_comment(line: &str) -> &str {
     line
 }
 
-fn extract_yaml_uses_refs(line: &str) -> Vec<String> {
+fn extract_yaml_uses_refs(line: &str) -> (Vec<String>, bool) {
     let mut out = Vec::new();
+    let mut pending = false;
     let trimmed = line.trim();
     if trimmed.is_empty() {
-        return out;
+        return (out, pending);
     }
     let mut rest = trimmed;
     while !rest.is_empty() {
@@ -1187,19 +1257,26 @@ fn extract_yaml_uses_refs(line: &str) -> Vec<String> {
                     .map_or("", |(_, tail)| tail)
                     .trim_start_matches([' ', '\t']);
             }
+            if rhs.is_empty() || rhs.starts_with(['|', '>']) {
+                pending = true;
+                rest = "";
+                continue;
+            }
             let tok_end = rhs
                 .find(|c: char| c.is_whitespace() || matches!(c, '}' | ']' | ',' | '#'))
                 .unwrap_or(rhs.len());
             let tok = rhs[..tok_end].trim_matches(|c| c == '"' || c == '\'');
             if !tok.is_empty() {
                 out.push(tok.to_owned());
+            } else {
+                pending = true;
             }
             rest = &rhs[tok_end..];
         } else {
             rest = after;
         }
     }
-    out
+    (out, pending)
 }
 
 /// Verify all workflow/action references under `.github/workflows` and `.github/actions` are SHA pinned.
@@ -1230,9 +1307,48 @@ pub fn check_workflows(root: &Path) -> Result<PolicyCheckResult, String> {
         let data = read_regular_bounded(full, MAX_POLICY_FILE_BYTES)?;
         let text =
             std::str::from_utf8(&data).map_err(|_| format!("workflow {rel} is not valid UTF-8"))?;
+        let mut pending_uses_indent: Option<usize> = None;
         for raw in text.lines() {
-            let code = strip_yaml_comment(raw.trim_end_matches('\r'));
-            for rf in extract_yaml_uses_refs(code) {
+            let clean_raw = raw.trim_end_matches('\r');
+            let code = strip_yaml_comment(clean_raw);
+            let mut line_refs = Vec::new();
+            if let Some(parent_ind) = pending_uses_indent {
+                if !code.trim().is_empty() {
+                    let cur_ind = code
+                        .bytes()
+                        .take_while(|&b| b == b' ' || b == b'\t')
+                        .count();
+                    pending_uses_indent = None;
+                    if cur_ind > parent_ind {
+                        let tok = code
+                            .trim()
+                            .trim_matches(|c| c == '"' || c == '\'')
+                            .trim_end_matches([',', '}', ']']);
+                        if tok.is_empty() {
+                            failures.push(format!("empty multi-line uses: value in {rel:?}"));
+                        } else {
+                            line_refs.push(tok.to_owned());
+                        }
+                    } else {
+                        failures.push(format!("missing value for uses: in {rel:?}"));
+                        let (refs, pend) = extract_yaml_uses_refs(code);
+                        line_refs.extend(refs);
+                        if pend {
+                            pending_uses_indent = Some(cur_ind);
+                        }
+                    }
+                }
+            } else {
+                let (refs, pend) = extract_yaml_uses_refs(code);
+                line_refs.extend(refs);
+                if pend {
+                    pending_uses_indent = Some(
+                        code.find("uses")
+                            .unwrap_or_else(|| code.bytes().take_while(|&b| b == b' ').count()),
+                    );
+                }
+            }
+            for rf in line_refs {
                 if rf.starts_with("./") {
                     continue;
                 }
@@ -1257,6 +1373,9 @@ pub fn check_workflows(root: &Path) -> Result<PolicyCheckResult, String> {
                     ));
                 }
             }
+        }
+        if pending_uses_indent.is_some() {
+            failures.push(format!("trailing empty uses: directive in {rel:?}"));
         }
     }
     Ok(PolicyCheckResult {
@@ -1676,7 +1795,8 @@ fn has_nonempty_braced_body(after_open_brace: &str) -> bool {
 }
 
 fn has_rust_assurance_test(src: &str, name: &str) -> bool {
-    let clean = strip_c_style_comments(src);
+    let norm = src.replace("\r\n", "\n");
+    let clean = strip_c_style_comments(&norm);
     let lines: Vec<&str> = clean.lines().collect();
     let mut matches = 0usize;
     let mut valid_body = false;

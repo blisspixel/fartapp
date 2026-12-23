@@ -9,8 +9,8 @@ For valve design or a summit experiment, use the matching Rust `fart` binary.
 See [the designer](../../docs/DESIGNER.md) for the seven numerical arguments.
 Start with `fart bench design` and change one parameter at a time, or use
 `fart bench solve --uncertainty`, `fart bench bellows`, `fart bench spectrum`,
-`fart bench fit`, `fart bench worksheet`, `fart calc`, `fart universe`, `fart propulsion`, `fart report`, `fart worker`,
-`fart profile`, and `fart data` for moving-boundary thermodynamics,
+`fart bench fit`, `fart bench worksheet`, `fart calc`, `fart universe`, `fart propulsion`, `fart mission`, `fart acoustics`, `fart forensic`, `fart batch`, `fart expand`, `fart report`, `fart worker`,
+`fart profile`, `fart catalog`, and `fart data` for moving-boundary thermodynamics,
 Parseval-verified spectral analysis, four-clock identifiability, declarative DAG
 notebooks, exact rational unit conversion with gauge/absolute guards, correlated
 GUM propagation, multi-branch root finding, Levenberg-Marquardt trace fitting,
@@ -20,15 +20,18 @@ planetary & 5-gas acoustic voices, 3D room acoustics / Doppler flyby / binaural
 stereo synthesis (`fart quick --room --flyby --stereo`), De Laval nozzles with
 normal shocks and `P0/Pb` sweeps, Peng-Robinson & Redlich-Kwong real-gas EOS,
 multi-stage gravity-turn rocket ascents, patched-conic Lambert porkchop transfers,
-reproducible Markdown/LaTeX/SVG reports (`fart report`),
+reproducible Markdown/LaTeX/SVG reports (`fart report`), 100k-row parallel batch
+evaluation, YIN/ABC forensic audio inference, rarefied slip/Clausing/TPMC,
 curated world/character profiles, offline harmonic/channel field data analysis
 with checkpoints, and parallel streaming scale checks. A configured MCP host can
-call all 18 read-only tools: `reference_inspect`, `model_list`,
-`capability_inspect`, `challenge_list`, `valve_design` (with optional
-`include_audio`), `bench_worksheet`, `equation_lookup`, `world_profile_eval`,
-`calc_convert`, `calc_roots`, `universe_eval`, `propulsion_nozzle`,
-`propulsion_mission`, `propulsion_realgas`, `propulsion_launch`,
-`propulsion_transfer`, `bench_bellows`, and `bench_spectrum`.
+call all 27 read-only tools: `valve_design` (with optional `include_audio`),
+`reference_inspect`, `model_list`, `capability_inspect`, `challenge_list`,
+`bench_worksheet`, `equation_lookup`, `world_profile_eval`, `calc_convert`,
+`calc_roots`, `universe_eval`, `propulsion_nozzle`, `propulsion_mission`,
+`propulsion_realgas`, `propulsion_launch`, `propulsion_transfer`, `bench_bellows`,
+`bench_spectrum`, `model_credibility`, `sobol_sensitivity`,
+`mission_escape_earth`, `mission_what_if`, `field_schlieren`, `acoustics_array`,
+`expand_rarefied`, `expand_strong_gravity`, and `study_eval`.
 Preserve the replay values, WAV digest, units, atmosphere, model limits and
 record digest. Do not turn body shape into fitted physiological parameters.
 Use only new output paths in the requested location. For a movie, check that
@@ -93,11 +96,11 @@ operations return 0. Failures return 1; input/model failures can still produce
 structured JSON on stdout. Usage or output failures can instead write stderr.
 Do not replace a refused input with a default case to make the command succeed.
 
-For native Rust workflows, the `fart` executable exposes all 47 commands in `parity.tsv` (zero Go-only CLI gaps):
+For native Rust workflows, the `fart` executable exposes all 52 commands in `parity.tsv` (zero Go-only CLI gaps):
 bounded local sessions (`play run`, `play replay`, `play reconstruct`),
-stateless/coupled physics, calculation & reports (`bench`, `calc`, `universe`, `propulsion`, `report`, `profile`, `data`, `vent`, `dock`, `reservoir`, `restriction`, `walk`, `reference`,
+stateless/coupled physics, calculation & reports (`bench`, `batch`, `calc`, `universe`, `propulsion`, `mission`, `acoustics`, `forensic`, `report`, `profile`, `data`, `vent`, `dock`, `reservoir`, `restriction`, `walk`, `reference`,
 `law`, `scenario`, `assurance`, `evidence`, `quickplay`, `completion`,
-`field`, `surrogate`, `model`, `capability`, `expand`), certified `.fart`
+`catalog`, `field`, `surrogate`, `model`, `capability`, `expand`), certified `.fart`
 archives (`archive`), procedural acoustics (`quick`, `symphony`, `radio`),
 seeded worlds/artifacts (`broadcast`, `chill`, `freestyle`, `ensemble`,
 `translate`, `artifact`, `card`), offline adapters (`ask`, `worker`, `mcp`, `a2a`),
@@ -141,9 +144,11 @@ cases are software examples, with no calibration to an ordinary biological event
 Report relevant assumptions, regime, stopping condition, and evidence limits with
 the numerical result. The Go oracle command subset does not implement
 `PlayService`, `fart tui`, `fart mcp`, or `fart a2a`; use the native Rust `fart`
-CLI for those surfaces. Offline TUF verification (`fart update verify`) checks
-structural anti-rollback and SHA-256 digests without claiming cryptographic
-signature verification (`cryptographic_signatures_verified: false`).
+CLI for those surfaces. Offline TUF verification (`fart update verify`) enforces role anti-rollback,
+expiry, SHA-256 digests, and cryptographic Ed25519 signature checks against
+compiled-in pinned keys or an explicit `--pubkey` pin (reporting
+`cryptographic_signatures_verified: true` only on passing verified runs, and
+refusing untrusted/unsigned metadata fail-closed).
 
 Use `fartapp help <group> <operation>` or `go run ./cmd/fartapp help <group> <operation>`
 for the current command contract. Consult the

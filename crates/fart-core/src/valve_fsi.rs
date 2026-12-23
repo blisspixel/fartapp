@@ -1037,14 +1037,21 @@ fn find_equilibrium_state(cfg: &ValveFsiConfig, dp: f64) -> [f64; 2] {
     for _ in 0..35 {
         let (f1, f2) =
             evaluate_intragap_fluid_forces(&cfg_const, p_res, temp, [x1, 0.0, x2, 0.0], choked);
-        let h_s = cfg.rest_gap_m + x1 + x2;
-        let f_con = if h_s < 0.0 {
-            -cfg.contact_penalty_k_n_m * h_s
+        let half_h0 = 0.5 * cfg.rest_gap_m;
+        let d1 = half_h0 + x1;
+        let d2 = half_h0 + x2;
+        let f_c1 = if d1 < 0.0 {
+            -cfg.contact_penalty_k_n_m * d1
         } else {
             0.0
         };
-        let rhs1 = f1 + f_con - k1 * cfg.cubic_nonlinearity_per_m2 * x1.powi(3);
-        let rhs2 = f2 + f_con - k2 * cfg.cubic_nonlinearity_per_m2 * x2.powi(3);
+        let f_c2 = if d2 < 0.0 {
+            -cfg.contact_penalty_k_n_m * d2
+        } else {
+            0.0
+        };
+        let rhs1 = f1 + f_c1 - k1 * cfg.cubic_nonlinearity_per_m2 * x1.powi(3);
+        let rhs2 = f2 + f_c2 - k2 * cfg.cubic_nonlinearity_per_m2 * x2.powi(3);
         let nx1 = ((k2 + kc) * rhs1 + kc * rhs2) / det;
         let nx2 = (kc * rhs1 + (k1 + kc) * rhs2) / det;
         // Clamp physically near rest gap and under-relax

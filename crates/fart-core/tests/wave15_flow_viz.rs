@@ -92,6 +92,7 @@ fn png_colormaps_ascii_and_schlieren_error_guards() {
     assert!(encode_rgb_png(2049, 1, &vec![0; 2049 * 3]).is_err());
     assert!(encode_rgb_png(1500, 1000, &[]).is_err());
     assert!(encode_rgb_png(2, 2, &[0; 9]).is_err());
+    assert!(encode_scalar_grid_png(2049, 1, &vec![0.0; 2049], Colormap::Cividis).is_err());
 
     let scalar = vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0];
     let png = encode_scalar_grid_png(3, 2, &scalar, Colormap::Viridis).expect("viridis png");

@@ -150,7 +150,13 @@ pub fn encode_scalar_grid_png(
     values: &[f64],
     colormap: Colormap,
 ) -> Result<Vec<u8>, String> {
-    if width == 0 || height == 0 || values.len() != width * height {
+    if width == 0 || height == 0 || width > MAX_PNG_DIM || height > MAX_PNG_DIM {
+        return Err(format!(
+            "PNG dimensions {width}x{h} must be within 1..={MAX_PNG_DIM}",
+            h = height
+        ));
+    }
+    if width.checked_mul(height) != Some(values.len()) {
         return Err("scalar grid length must equal non-zero width*height".to_owned());
     }
     let mut vmin = f64::INFINITY;

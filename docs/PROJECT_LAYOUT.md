@@ -16,8 +16,8 @@ Neither ecosystem prescribes a maximum number of root files.
 | `crates/fart-core/` | Pure Rust numerical solvers: reservoir/restriction/blowdown, moving-boundary bellows, RK4 acoustics, Parseval/4× true-peak spectrum, four-clock identifiability, rational units/GUM/roots/LM fitting, multiverse fundamental constants, De Laval nozzles/normal shocks/Redlich-Kwong Z/Hohmann orbital mechanics, uneven-time harmonic & streaming data engines, 1D/3D FV Euler, surrogate, and PRNG |
 | `crates/fart-services/` | Bounded services: bench/solve/bellows/spectrum/fit/worksheet DAGs, profiles, data/scale, calc, universe/soundboard/voices, propulsion, persistent worker, Go-compat `.fartevidence`/law/assurance parity, `.fart` archives, worlds, artifacts, MCP/A2A, and play sessions |
 | `crates/fart-tui/` | 2.0 `htop`-style Terminal Lab cell renderer, live off-grid bench (with Explorer/Lab/Research depth, world, multiverse, and De Laval overlays), layouts, `--no-joke`, and screen-reader output |
-| `crates/fart-gdext/` | 3.0 Native Reference Enclosure Rust facade and automation descriptors (pure safe Rust; Godot runtime currently consumes prebaked bundles from `scripts/prepare_desktop.py`) |
-| `crates/fart-cli/` | All 46 native Rust CLI commands (100% parity with `internal/cli/parity.tsv`), bounded streams, and Go/Rust differential parity tests |
+| `crates/fart-gdext/` | 3.0 Native Reference Enclosure Rust facade and automation descriptors (pure safe Rust; Godot runtime consumes prebaked bundles from `scripts/prepare_desktop.py` and executes the validated sibling Rust `fart` binary via direct `OS.execute` without a shell for live off-atlas solves) |
+| `crates/fart-cli/` | All 52 native Rust CLI commands (100% parity with `internal/cli/parity.tsv`), bounded streams, and Go/Rust differential parity tests |
 | `include/` and `native/` | Clean-room C11 C-ABI field solver reference (`fart_field_cabi_ref.c`) and Godot 4 scene assets |
 | `testdata/` | Shared authored cases, conformance corpora, and fixed expected outputs |
 | `docs/` | Contracts, decisions, scientific references, walkthroughs, and release evidence |

@@ -305,4 +305,26 @@ fn round7_mcp_and_worksheet_security_regressions() {
         me.contains("audio tool call budget"),
         "expected audio tool call budget error, got stderr={me}"
     );
+
+    // 4. Heavy compute MCP tools (`sobol_sensitivity`, `study_eval`) enforce cumulative session budget.
+    let sobol_req = json!({
+        "jsonrpc": "2.0",
+        "id": 20,
+        "method": "tools/call",
+        "params": {
+            "name": "sobol_sensitivity",
+            "arguments": { "observable": "t99_s", "samples": 16 }
+        }
+    });
+    let mut heavy_stdin = String::new();
+    for _ in 0..9 {
+        heavy_stdin.push_str(&sobol_req.to_string());
+        heavy_stdin.push('\n');
+    }
+    let (hc, _, he) = run_fart_stdin(&["mcp", "stdio"], &heavy_stdin);
+    assert_ne!(hc, 0, "9 heavy compute MCP calls must trip budget");
+    assert!(
+        he.contains("heavy compute tool budget"),
+        "expected heavy compute budget error, got stderr={he}"
+    );
 }

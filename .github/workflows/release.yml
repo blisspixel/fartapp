@@ -42,6 +42,8 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           ARCH: ${{ matrix.arch }}
+          FART_TUF_ROOT_PUBKEY_HEX: ${{ vars.FART_TUF_ROOT_PUBKEY_HEX }}
+          FART_TUF_SIGNING_KEY_HEX: ${{ secrets.FART_TUF_SIGNING_KEY_HEX }}
         run: |
           set -euo pipefail
           FART_COMMIT="$(git rev-parse --short=12 HEAD)"
@@ -78,13 +80,15 @@ jobs:
       - name: Check completeness, flat layout, and manifest digests
         working-directory: dist
         shell: bash
+        env:
+          PINNED_PUBKEY_HEX: ${{ vars.FART_TUF_ROOT_PUBKEY_HEX }}
         run: |
           set -euo pipefail
           test "$(find . -mindepth 2 | wc -l)" -eq 0
           test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 9
           test "$(find . -maxdepth 1 -type f -name '*.json' | wc -l)" -eq 5
           python3 - <<'PY'
-          import hashlib, json
+          import hashlib, json, os
           from pathlib import Path
           zips = sorted(p.name for p in Path('.').glob('*.zip'))
           jsons = sorted(p.name for p in Path('.').glob('*.json'))
@@ -92,12 +96,17 @@ jobs:
           cli_zips = [z for z in zips if z.startswith('fartapp-')]
           desktop_zips = [z for z in zips if z.startswith('fart-lab-')]
           assert len(cli_zips) == 5 and len(desktop_zips) == 4
+          pinned_hex = os.environ.get('PINNED_PUBKEY_HEX', '').strip().lower()
+          expected_key_id = hashlib.sha256(bytes.fromhex(pinned_hex)).hexdigest() if len(pinned_hex) == 64 else ''
           for meta_path in sorted(Path('.').glob('*.json')):
               archive = meta_path.with_suffix('.zip')
               assert archive.is_file(), f"missing archive for {meta_path}"
               meta = json.loads(meta_path.read_text(encoding='utf-8'))
               actual = hashlib.sha256(archive.read_bytes()).hexdigest()
               assert meta['targets']['sha256'] == actual, f"digest mismatch for {archive}"
+              if expected_key_id:
+                  sigs = meta.get('signatures', [])
+                  assert any(s.get('key_id') == expected_key_id for s in sigs), f"signature missing pinned key_id in {meta_path}"
           PY
           sha256sum -- *.zip *.json > SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6

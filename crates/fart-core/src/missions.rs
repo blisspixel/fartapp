@@ -233,7 +233,7 @@ pub struct EscapeEarthReport {
     pub ideal_ln_mass_ratio: f64,
     /// Base-10 log `log10(m0/mf)` (stays finite even for `10^44`).
     pub ideal_log10_mass_ratio: f64,
-    /// Single-stage structural cutoff `(1 + eps) / eps` (impossible above this mass ratio).
+    /// Single-stage structural cutoff `1 / eps` (impossible at or above this mass ratio).
     pub single_stage_cutoff_ratio: f64,
     /// Multi-stage total initial mass / payload mass including structure (`None` if single/N stages impossible).
     pub staged_payload_ratio: Option<f64>,
@@ -384,7 +384,7 @@ pub fn evaluate_escape_earth(cfg: &EscapeEarthConfig) -> Result<EscapeEarthRepor
     let ve_for_sizing =
         (0.35 * nozzle_eval.effective_exhaust_velocity_m_s.max(ideal_ve) + 0.65 * ve_vac).max(1.0);
     let per_stage_dv = base_dv / (n_stages as f64);
-    let single_stage_cutoff = (1.0 + cfg.structural_ratio_eps) / cfg.structural_ratio_eps;
+    let single_stage_cutoff = 1.0 / cfg.structural_ratio_eps;
     let mr_stage = (per_stage_dv / ve_for_sizing).exp();
 
     let payload_only_twr = nozzle_eval.thrust_n / (cfg.payload_mass_kg * g_surf);

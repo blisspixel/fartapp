@@ -69,4 +69,12 @@ fn forensic_roundtrip_recovers_reference_puff_reports_unidentified_and_runs_ppc(
 
     // Silence refused cleanly without fabricating parameters.
     assert!(infer_puff_from_audio(&vec![0.0; 4096], 16_000, &cfg).is_err());
+
+    // Infinite / NaN prior bounds refused cleanly.
+    let mut bad_area = cfg.clone();
+    bad_area.aperture_area_prior_m2 = [0.4e-6, f64::INFINITY];
+    assert!(infer_puff_from_audio(&decoded, sr, &bad_area).is_err());
+    let mut bad_stiff = cfg;
+    bad_stiff.stiffness_scale_prior = [0.5, f64::NAN];
+    assert!(infer_puff_from_audio(&decoded, sr, &bad_stiff).is_err());
 }

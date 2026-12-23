@@ -235,4 +235,11 @@ fn supercritical_limit_cycle_refinement_heun_parity_mms_and_limits() {
     let eigs = real_eigenvalues(&[vec![0.0, 1.0], vec![-100.0, -2.0]]).unwrap();
     assert!((eigs[0].0 + 1.0).abs() < 1e-10);
     assert!((eigs[0].1.abs() - (99.0_f64).sqrt()).abs() < 1e-10);
+
+    // 10. Equilibrium Jacobian remains consistent under single-section midline contact
+    let mut cfg_contact = ValveFsiConfig::reference_default();
+    cfg_contact.fletcher_class = FletcherClass::InwardStriking;
+    cfg_contact.rest_gap_m = 4.0e-5;
+    let (sigma_c, freq_c) = equilibrium_jacobian_growth(&cfg_contact, 1200.0).unwrap();
+    assert!(sigma_c.is_finite() && freq_c.is_finite() && freq_c > 0.0);
 }

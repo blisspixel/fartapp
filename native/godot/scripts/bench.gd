@@ -313,6 +313,8 @@ func _input(event: InputEvent) -> void:
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
 		return
 	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return
 	if event.keycode == KEY_SPACE and focus is BaseButton:
 		return
 	match event.keycode:
@@ -443,8 +445,8 @@ func _comparison(r: Dictionary) -> void:
 	var second := _values(r)
 	var titles := ["Overpressure (Pa)", "Reservoir (mL)", "Opening (mm²)", "Discharge (ms)", "Spring scale (Hz)", "Jet energy (mJ)"]
 	_label(365, 231 + dy, "QUANTITY", 13, MUTED, true)
-	_label(605, 231 + dy, "0%d   %s" % [base + 1, NAMES[base]], 16, GOLD, true)
-	_label(806, 231 + dy, "0%d   %s" % [selected + 1, NAMES[selected]], 16, TRACE, true)
+	_label(605, 231 + dy, "0%d   %s" % [base + 1, _run_name(base)], 16, GOLD, true)
+	_label(806, 231 + dy, "0%d   %s" % [selected + 1, _run_name(selected)], 16, TRACE, true)
 	_label(1057, 231 + dy, "CHANGE", 13, MUTED, true)
 	var step_y: float = 48.0 if hosted_in_studio else 52.0
 	for i in titles.size():

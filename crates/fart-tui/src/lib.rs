@@ -420,7 +420,7 @@ pub fn render_tui_frame_with_units(
     let band = LayoutBand::from_width(w);
 
     if config.screen_reader {
-        return render_screen_reader(config.scene, band, cli_eq, units);
+        return render_screen_reader(config.scene, band, cli_eq, units, config.no_joke);
     }
 
     let u = config.unicode;
@@ -544,6 +544,7 @@ pub fn render_tui_frame_with_units(
         TuiScene::ReferencePfft => {
             let rep = run_quick(&QuickRunRequest {
                 sample_rate_hz: 16_000,
+                no_joke: config.no_joke,
                 ..Default::default()
             })?;
             let plume = build_plumeprint(AcousticPreset::ReferencePfft)?;
@@ -1005,6 +1006,7 @@ fn render_screen_reader(
     band: LayoutBand,
     cli_eq: &str,
     units: DisplayUnits,
+    no_joke: bool,
 ) -> Result<String, String> {
     let mut out = format!(
         "Terminal Lab Screen-Reader Mode (layout={}, units={})\nCLI equivalent: {cli_eq}\n",
@@ -1022,6 +1024,7 @@ fn render_screen_reader(
         TuiScene::ReferencePfft => {
             let rep = run_quick(&QuickRunRequest {
                 sample_rate_hz: 16_000,
+                no_joke,
                 ..Default::default()
             })?;
             if units == DisplayUnits::Imperial {

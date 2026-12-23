@@ -26,11 +26,14 @@ pub const MAX_WORKER_LINE_BYTES: usize = 65_536;
 pub const MAX_WORKER_REQUESTS: usize = 4_096;
 /// Maximum cancelled IDs tracked in one session.
 const MAX_CANCEL_SET: usize = 4_096;
+/// Maximum cumulative batch rows evaluated across a worker session.
+const MAX_WORKER_BATCH_ROWS: usize = 262_144;
 
 /// Stateful bounded session for the local JSON-lines Rust worker.
 #[derive(Debug, Default)]
 pub struct WorkerSession {
     processed: usize,
+    batch_rows_processed: usize,
     cancelled_ids: HashSet<u64>,
 }
 
@@ -233,7 +236,7 @@ impl WorkerSession {
                             "protocol": WORKER_REQUEST_SCHEMA,
                             "max_line_bytes": MAX_WORKER_LINE_BYTES,
                             "max_requests": MAX_WORKER_REQUESTS,
-                            "operations": ["ping", "eval_bench", "eval_world", "eval_universe", "eval_nozzle", "eval_mission", "eval_launch", "eval_transfer", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
+                            "operations": ["ping", "eval_bench", "eval_batch", "eval_world", "eval_universe", "eval_nozzle", "eval_mission", "eval_launch", "eval_transfer", "enclosure_frame", "calc_mach_area", "cancel", "shutdown"]
                         }
                     })
                     .to_string(),
@@ -1058,7 +1061,7 @@ impl WorkerSession {
     }
 
     fn handle_eval_batch(
-        &self,
+        &mut self,
         seq: u64,
         obj: &serde_json::Map<String, Value>,
         started: Instant,
@@ -1159,6 +1162,18 @@ impl WorkerSession {
                         .ok_or_else(|| "'tolerance_rel' must be finite number".to_owned())?,
                 ),
             };
+            let req_rows = if explicit_rows.is_empty() {
+                count
+            } else {
+                explicit_rows.len()
+            };
+            let next_total = self.batch_rows_processed.saturating_add(req_rows);
+            if next_total > MAX_WORKER_BATCH_ROWS {
+                return Err(format!(
+                    "worker cumulative eval_batch row budget ({MAX_WORKER_BATCH_ROWS}) exceeded"
+                ));
+            }
+            self.batch_rows_processed = next_total;
             let req = crate::batch::BatchRequest {
                 count,
                 sampler,

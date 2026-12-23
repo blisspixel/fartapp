@@ -259,4 +259,43 @@ fn batch_engine_is_thread_invariant_cacheable_and_matches_study_eval_continuatio
     .unwrap();
     assert_eq!(w_resp["status"], "ok");
     assert_eq!(w_resp["result"]["batch_digest"], rep1.batch_digest);
+
+    // Whole-number explicit rows reuse solve_bench_scalars's RFC 8785 cache digest cleanly
+    let int_row = solve_bench_scalars([100.0, 1.0, 0.8, 930.0]).unwrap();
+    let mut int_cache = HashMap::new();
+    int_cache.insert(int_row.input_digest.clone(), int_row);
+    let rep_int = run_batch_design(
+        &BatchRequest {
+            count: 1,
+            sampler: BatchSampler::Sobol,
+            observable: BatchObservable::T99S,
+            mode: BatchMode::PhysicsScalars,
+            seed: 42,
+            threads: 1,
+            tolerance_rel: None,
+            block_size: 1,
+            explicit_rows: vec![[100.0, 1.0, 0.8, 930.0]],
+        },
+        &mut int_cache,
+    )
+    .unwrap();
+    assert_eq!(
+        rep_int.cache_hits, 1,
+        "integer float row must hit canonical JCS cache digest"
+    );
+
+    // Worker eval_batch tracks cumulative session row budget across requests
+    let mut budget_worker = WorkerSession::new();
+    for seq in 1..=5_u64 {
+        let line = format!(
+            r#"{{"seq":{seq},"op":"eval_batch","count":65536,"tolerance_rel":0.95,"sampler":"sobol","observable":"t99_s","seed":1,"threads":2}}"#
+        );
+        let resp: Value =
+            serde_json::from_str(&budget_worker.handle_line(&line).unwrap().unwrap()).unwrap();
+        if seq <= 4 {
+            assert_eq!(resp["status"], "ok");
+        } else {
+            assert_eq!(resp["status"], "error");
+        }
+    }
 }
