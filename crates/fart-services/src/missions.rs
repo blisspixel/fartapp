@@ -329,3 +329,64 @@ pub fn render_what_if(
         )),
     }
 }
+
+const ESCAPE_OVERLAY_PRESETS: [&str; 5] =
+    ["cold-gas", "methalox", "ntr-h2", "lunar", "silt-moonlet"];
+const WHATIF_OVERLAY_PRESETS: [&str; 3] = ["containment", "15kt", "planet-binding"];
+
+/// Number of built-in Escape-Earth overlay entries for interactive terminals.
+pub fn builtin_escape_overlay_count() -> usize {
+    ESCAPE_OVERLAY_PRESETS.len()
+}
+
+/// Number of built-in What-If overlay entries for interactive terminals.
+pub fn builtin_whatif_overlay_count() -> usize {
+    WHATIF_OVERLAY_PRESETS.len()
+}
+
+/// Format a concise single-line Escape-Earth summary for TUI overlay `index`.
+pub fn escape_overlay_line(index: usize) -> Option<String> {
+    let preset = ESCAPE_OVERLAY_PRESETS.get(index)?;
+    let cfg = EscapeEarthConfig::from_variant(preset).ok()?;
+    let rep = evaluate_escape_earth(&cfg).ok()?;
+    let gas_str = rep
+        .required_gas_mass_kg
+        .map(|m| format!("{m:.2e} kg"))
+        .unwrap_or_else(|| "unbounded".to_owned());
+    Some(format!(
+        "{preset} ({}/{}) Isp={:.1} s  TWR={:.3}  prop={gas_str}  [{}]",
+        rep.config.origin,
+        rep.config.target_mode,
+        rep.ideal_isp_s,
+        rep.payload_only_twr,
+        rep.verdict
+    ))
+}
+
+/// Format a concise single-line What-If summary for TUI overlay `index`.
+pub fn whatif_overlay_line(index: usize) -> Option<String> {
+    match *WHATIF_OVERLAY_PRESETS.get(index)? {
+        "containment" => {
+            let r = evaluate_containment_limit(&ContainmentRequest::default()).ok()?;
+            Some(format!(
+                "containment: hoop={:.1} Pa  burst={:.0} Pa  SF={:.2}x  [{}]",
+                r.hoop_stress_pa, r.burst_overpressure_pa, r.safety_factor, r.verdict
+            ))
+        }
+        "15kt" => {
+            let r = evaluate_fifteen_kiloton_gap(&FifteenKilotonRequest::default()).ok()?;
+            Some(format!(
+                "15kt: work={:.2e} J  gap={:.2} decades  300bar={:.1} m3  Z={:.4}",
+                r.expansion_work_j, r.gap_decades, r.volume_needed_at_300bar_m3, r.redlich_kwong_z
+            ))
+        }
+        "planet-binding" => {
+            let r = evaluate_planet_binding_budget(&PlanetBindingRequest::default()).ok()?;
+            Some(format!(
+                "planet-binding: U={:.2e} J  v_N/c={:.2e}  gamma={:.2e}  [{}]",
+                r.binding_energy_j, r.newtonian_beta_ratio, r.required_lorentz_gamma, r.verdict
+            ))
+        }
+        _ => None,
+    }
+}

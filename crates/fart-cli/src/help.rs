@@ -747,7 +747,7 @@ Usage:
   fart data channels <CSV_PATH> [--bin-width HR] [--expected N] [--min-coverage F]
   fart data puzzle <CSV_PATH> --time COL --value COL --period P --cutoff T [options]
   fart data scale [--rows N] [--partitions P] [--workers W] [--tiles T] [--no-faults] [--no-serial-check]
-  fart data worker-bench [--iterations N]
+  fart data worker-bench [--iterations N] [--compare-gdext]
   fart data equations [QUERY]
 
 Harmonic options:
@@ -759,7 +759,7 @@ Examples:
   fart data harmonic testdata/field/synthetic-mars-meda-pressure.csv --time time_sol --value pressure_pa --sigma sigma_pa --quality quality_flag --period 1.0 --harmonics 2 --drift --holdout 2.0
   fart data channels testdata/field/synthetic-lunar-diviner-channels.csv --bin-width 6 --expected 10 --min-coverage 0.5
   fart data scale --rows 100000 --partitions 8 --workers 4
-  fart data worker-bench --iterations 10
+  fart data worker-bench --iterations 10 --compare-gdext
 Returns JSON. Never mutates source files.
 ";
 

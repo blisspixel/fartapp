@@ -137,6 +137,12 @@ var logo := preload("res://icon.svg")
 var file := FileDialog.new()
 var pending_csv := ""
 var smoke_ok := true
+var live_bench_seq := 0
+var live_bench_busy := false
+var live_bench_eval := {}
+var live_bench_error := ""
+var live_bench_ms := 0.0
+var live_threads: Array[Thread] = []
 var modal_focus_return: Control = null
 var last_announcement: String = ""
 var announcement_seq: int = 0
@@ -267,7 +273,12 @@ func _ready() -> void:
 	add_child(sample_table)
 	_btn("pair", "Hear A / B", Rect2(588, 104, 138, 42), _pair)
 	controls.pair.accessibility_name = "Compare pinned and current sound (A then B)"
-	_btn("map", "", Rect2(736, 104, 218, 42), _map)
+	_btn("live_bench", "Live Solve", Rect2(736, 104, 104, 42), _trigger_live_bench)
+	controls.live_bench.add_theme_font_size_override("font_size", 13)
+	controls.live_bench.accessibility_name = "Solve off-grid Discharge bench condition asynchronously via background Rust thread"
+	controls.live_bench.tooltip_text = "Run an off-grid perturbation (+7.5 mL, +0.07 mm², +0.02 Cd, +115 Pa) asynchronously on a background thread."
+	_btn("map", "", Rect2(846, 104, 118, 42), _map)
+	controls.map.add_theme_font_size_override("font_size", 13)
 	controls.map.accessibility_name = "Toggle equitime contour response map view"
 	_btn("play", "", Rect2(1106, 104, 130, 42), _play)
 	controls.play.accessibility_name = "Play or pause simulation replay"
@@ -447,6 +458,7 @@ func _build_palette_catalog() -> void:
 		{"ws": "Play & Missions", "title": "Escape Earth & What-If Missions Deck", "alias": "escape earth what-if 15kt containment planet binding", "cli": "fart mission escape-earth --variant methalox", "kind": "page", "page": 9, "arg": -1},
 		{"ws": "Play & Missions", "title": "Cycle Mission (Last call / Photo finish / Perfect alibi)", "alias": "mission task goal", "cli": "fart bench missions", "kind": "mission", "page": 0, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Discharge Bench", "alias": "lab discharge puff slider", "cli": _command() if not current.is_empty() else "fart bench 100 1 0.8 930", "kind": "page", "page": 0, "arg": -1},
+		{"ws": "Lab & Bench", "title": "Solve Off-Grid Bench Live (Async Rust Thread)", "alias": "live off-grid async worker thread bench", "cli": "fart bench 115 1.12 0.77 1380", "kind": "live_bench", "page": 0, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Response Map (Equitime Contours)", "alias": "map contours iso", "cli": "fart bench sensitivity", "kind": "map", "page": 0, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Valve Designer (Human / Robot / Alien / Rocket)", "alias": "designer valve fsi", "cli": "fart bench design", "kind": "page", "page": 7, "arg": -1},
 		{"ws": "Lab & Bench", "title": "Constants (Multiverse / Worlds)", "alias": "worlds constants multiverse codata", "cli": "fart universe eval earth-standard", "kind": "enc", "page": 8, "arg": 0},
@@ -534,6 +546,9 @@ func _run_palette_item(row_idx: int) -> void:
 			enclosure.select_nozzle_view(0)
 			_page(8)
 			enclosure.run_live_nozzle_offatlas(1.125)
+		"live_bench":
+			_page(0)
+			_trigger_live_bench()
 		"units":
 			_units_toggle()
 		"humor":
@@ -997,7 +1012,14 @@ func _sync() -> void:
 		slider.visible = page == 7
 	for si in enclosure.sliders.size():
 		enclosure.sliders[si].visible = page == 8 and enclosure.slider_visible()
-	controls.map.text = "Show traces" if map_mode else "Response map"
+	controls.map.text = "Map: traces" if map_mode else "Response map"
+	if controls.has("live_bench"):
+		controls.live_bench.text = "Solving..." if live_bench_busy else "Live Solve"
+		controls.live_bench.accessibility_name = (
+			"Off-grid Discharge solve running in background Rust thread"
+			if live_bench_busy
+			else "Solve off-grid Discharge bench condition asynchronously via background Rust thread"
+		)
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.settings.text = "×" if settings_open else ""
 	controls.settings.icon = null if settings_open else gear_icon
@@ -1101,7 +1123,7 @@ func _sync() -> void:
 				or (page == 9 and id.begins_with("mis_") and missions_panel.control_visible(id))
 				or (page == 10 and id.begins_with("ana_") and analyze_panel.control_visible(id))
 				or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
-				or (page == 0 and id in ["task", "hint", "map", "pair"])
+				or (page == 0 and id in ["task", "hint", "map", "pair", "live_bench"])
 				or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
 				or (page == 1 and id in ["lighter", "heavier", "assist"])
 				or (page == 2 and id in ["left", "right"] and obs.choices.size() > 0)
@@ -1178,6 +1200,92 @@ func _refresh() -> void:
 	_render_audio()
 	_announce("Run selected: %s, t99 %.2f ms" % [_fmt_bench_value(1, float(current.area_mm2)), float(current.t99_s) * 1000.0])
 	_stop()
+
+func _trigger_live_bench() -> void:
+	if current.is_empty():
+		return
+	var bin_path: String = enclosure._find_rust_binary()
+	if bin_path.is_empty():
+		live_bench_busy = false
+		live_bench_error = "Live Rust binary (`fart`) not found beside app or via FART_BIN."
+		status = live_bench_error
+		queue_redraw()
+		return
+	var v_ml: float = clampf(float(current.get("volume_ml", 100.0)) + 7.5, 55.0, 195.0)
+	var a_mm2: float = clampf(float(current.get("area_mm2", 1.0)) + 0.07, 0.55, 1.95)
+	var cd_val: float = clampf(float(current.get("cd", 0.8)) + 0.02, 0.62, 0.88)
+	var pa_val: float = clampf(float(current.get("overpressure_pa", 930.0)) + 115.0, 400.0, 4100.0)
+	live_bench_seq += 1
+	var seq: int = live_bench_seq
+	live_bench_busy = true
+	live_bench_error = ""
+	status = "Solving off-grid (%.1f mL, %.2f mm², %.2f, %.0f Pa) off UI thread..." % [v_ml, a_mm2, cd_val, pa_val]
+	var t := Thread.new()
+	live_threads.append(t)
+	var err: Error = t.start(_live_bench_worker.bind(seq, bin_path, v_ml, a_mm2, cd_val, pa_val))
+	if err != OK:
+		live_threads.erase(t)
+		live_bench_busy = false
+		live_bench_error = "Failed to spawn background solver thread (%d)." % err
+		status = live_bench_error
+	_sync()
+
+func _live_bench_worker(seq: int, bin_path: String, v_ml: float, a_mm2: float, cd_val: float, pa_val: float) -> void:
+	var t0_us: int = Time.get_ticks_usec()
+	var output: Array = []
+	var rc: int = OS.execute(
+		bin_path,
+		PackedStringArray(["bench", "%.2f" % v_ml, "%.3f" % a_mm2, "%.3f" % cd_val, "%.1f" % pa_val]),
+		output,
+		false
+	)
+	var elapsed_ms: float = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	var res: Dictionary = {}
+	if rc != 0 or output.is_empty():
+		res = {"_error": "Live Rust bench exited %d." % rc}
+	else:
+		var parsed: Variant = JSON.parse_string(str(output[0]).strip_edges())
+		if parsed is Dictionary and str((parsed as Dictionary).get("record_sha256", "")).length() == 64:
+			res = parsed
+		else:
+			res = {"_error": "Malformed live Rust bench response."}
+	call_deferred("_on_live_bench_done", seq, res, elapsed_ms)
+
+func _reap_live_threads() -> void:
+	var still_active: Array[Thread] = []
+	for t in live_threads:
+		if not t.is_started():
+			continue
+		if not t.is_alive():
+			t.wait_to_finish()
+		else:
+			still_active.append(t)
+	live_threads = still_active
+
+func _on_live_bench_done(seq: int, res: Dictionary, elapsed_ms: float) -> void:
+	_reap_live_threads()
+	if seq != live_bench_seq:
+		return
+	live_bench_busy = false
+	live_bench_ms = elapsed_ms
+	if res.has("_error"):
+		live_bench_error = str(res._error)
+		status = live_bench_error
+		_sync()
+		return
+	live_bench_error = ""
+	live_bench_eval = res
+	var t99_ms: float = float(res.get("t99_s", 0.0)) * 1000.0
+	var sha_short: String = str(res.get("record_sha256", "")).left(12)
+	status = "Live off-grid solve (%.1f ms UI-free): t99 = %.2f ms · SHA %s" % [elapsed_ms, t99_ms, sha_short]
+	_announce("Live off-grid solve finished: t99 %.2f ms" % t99_ms)
+	_sync()
+
+func _exit_tree() -> void:
+	for t in live_threads:
+		if t.is_started():
+			t.wait_to_finish()
+	live_threads.clear()
 
 func _rebuild_spectrum_texture() -> void:
 	if spectrum_bins.size() < 96 * 64:
@@ -1661,7 +1769,7 @@ func _draw() -> void:
 			0: _lab()
 			1: _flight()
 		_text(42, 779, status if status else "Run   " + current.record_sha256.left(16) + "     /     Simulated air at 293.15 K", 13, muted)
-		_text(675, 779, "Space Run   M Sound   D Depth   P Pin   R Restore   Z Undo   F6 View", 13, muted)
+		_text(745, 779, "Space Run   M Sound   D Depth   P Pin   R Restore   Z Undo   F6 View", 13, muted)
 	else:
 		match page:
 			2: _dock()
@@ -2528,6 +2636,17 @@ func _smoke() -> void:
 		await get_tree().process_frame
 		_expect(analyze_panel.tab == atab and analyze_panel.safe_cli().begins_with("fart "), "analyze panel renders tab %d cleanly" % atab)
 	analyze_panel.select_tab(0)
+	_page(0)
+	await get_tree().process_frame
+	if not rust_bin.is_empty():
+		var pre_sha: String = str(current.record_sha256)
+		_trigger_live_bench()
+		var live_waits := 0
+		while live_bench_busy and live_waits < 400:
+			await get_tree().process_frame
+			live_waits += 1
+		_expect(not live_bench_busy and live_bench_error.is_empty(), "async off-grid live bench thread finished cleanly")
+		_expect(str(live_bench_eval.get("record_sha256", "")).length() == 64 and str(live_bench_eval.get("record_sha256", "")) != pre_sha, "async off-grid live bench produced distinct 64-hex Rust SHA-256")
 	_page(5)
 	_toggle_palette()
 	_expect(palette_open and not library.is_processing_input(), "command palette disables Replays _input behind modal on Page 5")

@@ -675,92 +675,115 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
     .to_string())
 }
 
+const GAS_VOICE_R_UNIV: f64 = 8.314_462_618;
+const GAS_VOICE_P_AMB: f64 = 101_325.0;
+const GAS_VOICE_T_AMB: f64 = 293.15;
+
+struct GasVoiceSpec {
+    id: &'static str,
+    fun_title: &'static str,
+    science_title: &'static str,
+    molar_mass_kg_mol: f64,
+    gamma: f64,
+    viscosity_pa_s: f64,
+    character_style: &'static str,
+    fun_caption: &'static str,
+    science_caption: &'static str,
+}
+
+const GAS_VOICE_SPECS: [GasVoiceSpec; 5] = [
+    GasVoiceSpec {
+        id: "air",
+        fun_title: "Air Baseline",
+        science_title: "Dry Air (28.96 g/mol, c = 343 m/s)",
+        molar_mass_kg_mol: 0.028_964_7,
+        gamma: 1.40,
+        viscosity_pa_s: 1.81e-5,
+        character_style: "cheek-balloon",
+        fun_caption: "Dry air at 293 K. c = 343 m/s is the reference.",
+        science_caption: "R = 287.05 J/(kg*K), gamma = 1.40, rho = 1.204 kg/m^3, c = 343.2 m/s.",
+    },
+    GasVoiceSpec {
+        id: "helium-he",
+        fun_title: "Fast Helium",
+        science_title: "Helium-4 (4.00 g/mol, c = 1008 m/s)",
+        molar_mass_kg_mol: 0.004_002_6,
+        gamma: 1.667,
+        viscosity_pa_s: 1.96e-5,
+        character_style: "whoopee-cushion",
+        fun_caption: "Helium-4 leaves nearly three times faster than air. c = 1008 m/s.",
+        science_caption: "R = 2077.3 J/(kg*K), gamma = 1.667, rho = 0.166 kg/m^3, c = 1008 m/s; ultra-fast blowdown.",
+    },
+    GasVoiceSpec {
+        id: "methane-ch4",
+        fun_title: "Light Methane",
+        science_title: "Methane CH4 (16.04 g/mol, c = 445 m/s)",
+        molar_mass_kg_mol: 0.016_042_5,
+        gamma: 1.305,
+        viscosity_pa_s: 1.10e-5,
+        character_style: "astro-butt",
+        fun_caption: "Methane is lighter than air. c = 445 m/s.",
+        science_caption: "R = 518.3 J/(kg*K), gamma = 1.305, rho = 0.667 kg/m^3, c = 445 m/s.",
+    },
+    GasVoiceSpec {
+        id: "co2",
+        fun_title: "Dense CO2",
+        science_title: "Carbon Dioxide CO2 (44.01 g/mol, c = 267 m/s)",
+        molar_mass_kg_mol: 0.044_009_5,
+        gamma: 1.289,
+        viscosity_pa_s: 1.47e-5,
+        character_style: "bubble-cloud",
+        fun_caption: "CO2 is heavier than air. c = 267 m/s.",
+        science_caption: "R = 188.92 J/(kg*K), gamma = 1.289, rho = 1.829 kg/m^3, c = 267 m/s.",
+    },
+    GasVoiceSpec {
+        id: "sf6",
+        fun_title: "Slow SF6",
+        science_title: "Sulfur Hexafluoride SF6 (146.1 g/mol, c = 135 m/s)",
+        molar_mass_kg_mol: 0.146_055,
+        gamma: 1.094,
+        viscosity_pa_s: 1.52e-5,
+        character_style: "ninja-puff",
+        fun_caption: "SF6 is about five times heavier than air. c = 135 m/s.",
+        science_caption: "R = 56.93 J/(kg*K), gamma = 1.094, rho = 6.07 kg/m^3, c = 135.1 m/s; slow dense monopole.",
+    },
+];
+
+/// Number of built-in 5-gas voice presets for terminal overlay cycling.
+pub fn builtin_gas_overlay_count() -> usize {
+    GAS_VOICE_SPECS.len()
+}
+
+/// Format a concise single-line real-gas summary for TUI overlay `index`.
+pub fn gas_overlay_line(index: usize) -> Option<String> {
+    let sp = GAS_VOICE_SPECS.get(index)?;
+    let gas_r = GAS_VOICE_R_UNIV / sp.molar_mass_kg_mol;
+    let rho = GAS_VOICE_P_AMB / (gas_r * GAS_VOICE_T_AMB);
+    let c = (sp.gamma * gas_r * GAS_VOICE_T_AMB).sqrt();
+    Some(format!(
+        "{} ({:.2} g/mol): gamma={:.3}  R={:.1} J/(kg*K)  rho={:.3} kg/m3  c={:.1} m/s",
+        sp.id,
+        sp.molar_mass_kg_mol * 1_000.0,
+        sp.gamma,
+        gas_r,
+        rho,
+        c
+    ))
+}
+
 /// Synthesize the same calibrated 100 mL / 930 Pa Earth sea-level chamber filled with 5 distinct
 /// laboratory gases (Dry Air, Helium-4, Methane, CO2, and SF6) using exact gas R, gamma, density,
 /// and viscosity through the coupled Rust two-mass oscillator and monopole radiator.
 pub fn gas_voices_bundle_json() -> Result<String, String> {
     use fart_core::acoustics::{SourceMorphology, synthesize_procedural_audio};
 
-    struct GasVoiceSpec {
-        id: &'static str,
-        fun_title: &'static str,
-        science_title: &'static str,
-        molar_mass_kg_mol: f64,
-        gamma: f64,
-        viscosity_pa_s: f64,
-        character_style: &'static str,
-        fun_caption: &'static str,
-        science_caption: &'static str,
-    }
-
-    let specs = [
-        GasVoiceSpec {
-            id: "air",
-            fun_title: "Air Baseline",
-            science_title: "Dry Air (28.96 g/mol, c = 343 m/s)",
-            molar_mass_kg_mol: 0.028_964_7,
-            gamma: 1.40,
-            viscosity_pa_s: 1.81e-5,
-            character_style: "cheek-balloon",
-            fun_caption: "Dry air at 293 K. c = 343 m/s is the reference.",
-            science_caption: "R = 287.05 J/(kg*K), gamma = 1.40, rho = 1.204 kg/m^3, c = 343.2 m/s.",
-        },
-        GasVoiceSpec {
-            id: "helium-he",
-            fun_title: "Fast Helium",
-            science_title: "Helium-4 (4.00 g/mol, c = 1008 m/s)",
-            molar_mass_kg_mol: 0.004_002_6,
-            gamma: 1.667,
-            viscosity_pa_s: 1.96e-5,
-            character_style: "whoopee-cushion",
-            fun_caption: "Helium-4 leaves nearly three times faster than air. c = 1008 m/s.",
-            science_caption: "R = 2077.3 J/(kg*K), gamma = 1.667, rho = 0.166 kg/m^3, c = 1008 m/s; ultra-fast blowdown.",
-        },
-        GasVoiceSpec {
-            id: "methane-ch4",
-            fun_title: "Light Methane",
-            science_title: "Methane CH4 (16.04 g/mol, c = 445 m/s)",
-            molar_mass_kg_mol: 0.016_042_5,
-            gamma: 1.305,
-            viscosity_pa_s: 1.10e-5,
-            character_style: "astro-butt",
-            fun_caption: "Methane is lighter than air. c = 445 m/s.",
-            science_caption: "R = 518.3 J/(kg*K), gamma = 1.305, rho = 0.667 kg/m^3, c = 445 m/s.",
-        },
-        GasVoiceSpec {
-            id: "co2",
-            fun_title: "Dense CO2",
-            science_title: "Carbon Dioxide CO2 (44.01 g/mol, c = 267 m/s)",
-            molar_mass_kg_mol: 0.044_009_5,
-            gamma: 1.289,
-            viscosity_pa_s: 1.47e-5,
-            character_style: "bubble-cloud",
-            fun_caption: "CO2 is heavier than air. c = 267 m/s.",
-            science_caption: "R = 188.92 J/(kg*K), gamma = 1.289, rho = 1.829 kg/m^3, c = 267 m/s.",
-        },
-        GasVoiceSpec {
-            id: "sf6",
-            fun_title: "Slow SF6",
-            science_title: "Sulfur Hexafluoride SF6 (146.1 g/mol, c = 135 m/s)",
-            molar_mass_kg_mol: 0.146_055,
-            gamma: 1.094,
-            viscosity_pa_s: 1.52e-5,
-            character_style: "ninja-puff",
-            fun_caption: "SF6 is about five times heavier than air. c = 135 m/s.",
-            science_caption: "R = 56.93 J/(kg*K), gamma = 1.094, rho = 6.07 kg/m^3, c = 135.1 m/s; slow dense monopole.",
-        },
-    ];
-
-    let r_univ = 8.314_462_618_f64;
-    let p_amb = 101_325.0_f64;
-    let t_amb = 293.15_f64;
-    let mut out = Vec::with_capacity(specs.len());
-    for sp in &specs {
-        let gas_r = r_univ / sp.molar_mass_kg_mol;
-        let rho_amb = p_amb / (gas_r * t_amb);
+    let mut out = Vec::with_capacity(GAS_VOICE_SPECS.len());
+    for sp in &GAS_VOICE_SPECS {
+        let gas_r = GAS_VOICE_R_UNIV / sp.molar_mass_kg_mol;
+        let rho_amb = GAS_VOICE_P_AMB / (gas_r * GAS_VOICE_T_AMB);
         let mut morph = SourceMorphology::reference_pfft();
-        morph.ambient_pressure_pa = p_amb;
-        morph.ambient_temperature_k = t_amb;
+        morph.ambient_pressure_pa = GAS_VOICE_P_AMB;
+        morph.ambient_temperature_k = GAS_VOICE_T_AMB;
         morph.ambient_density_kg_m3 = rho_amb;
         morph.gas_constant_j_kg_k = gas_r;
         morph.gamma = sp.gamma;

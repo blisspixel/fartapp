@@ -265,6 +265,41 @@ def benchmark_worker(binary, iterations=20):
     sorted_ms = sorted(eval_latencies)
     p50 = statistics.median(sorted_ms)
     p95_idx = min(len(sorted_ms) - 1, max(0, math.ceil(0.95 * len(sorted_ms)) - 1))
+
+    # Compare against in-process GDExtension / worker-thread parity (`fart data worker-bench --compare-gdext`)
+    gdext_raw = subprocess.check_output(
+        [str(binary), "data", "worker-bench", "--iterations", str(iterations), "--compare-gdext"],
+        timeout=120,
+    )
+    gdext_doc = json.loads(gdext_raw.decode("utf-8"))
+    cmp_gd = gdext_doc.get("compare_gdext", {})
+    if not cmp_gd.get("gdext_payload_parity"):
+        raise RuntimeError(f"GDExtension payload parity check failed: {gdext_doc}")
+
+    # Compare against fresh per-call OS subprocess spawns (`fart bench ...`)
+    sub_count = min(iterations, 10)
+    sub_latencies = []
+    expected_sha = None
+    for idx in range(sub_count):
+        t_sub = time.perf_counter()
+        sub_out = subprocess.check_output(
+            [str(binary), "bench", "115", "1.12", "0.77", "1380"],
+            timeout=60,
+        )
+        dt_sub = (time.perf_counter() - t_sub) * 1000.0
+        sub_doc = json.loads(sub_out.decode("utf-8"))
+        sha = sub_doc.get("record_sha256", "")
+        if len(sha) != 64:
+            raise RuntimeError(f"subprocess bench missing SHA-256: {idx}")
+        if expected_sha is None:
+            expected_sha = sha
+        elif sha != expected_sha:
+            raise RuntimeError(f"subprocess determinism mismatch: {sha} != {expected_sha}")
+        sub_latencies.append(dt_sub)
+    sub_sorted = sorted(sub_latencies)
+    sub_p50 = statistics.median(sub_sorted)
+    sub_p95_idx = min(len(sub_sorted) - 1, max(0, math.ceil(0.95 * len(sub_sorted)) - 1))
+
     return {
         "schema": "fart.worker-benchmark-report/v1",
         "os": platform.platform(),
@@ -284,6 +319,32 @@ def benchmark_worker(binary, iterations=20):
         "invalid_recovery_verified": True,
         "cancellation_verified": True,
         "no_occurrence_conformance_verified": True,
+        "three_way_comparison": {
+            "in_process_gdext": {
+                "cold_ms": round(float(cmp_gd.get("gdext_cold_ms", 0.0)), 3),
+                "median_ms": round(float(cmp_gd.get("gdext_median_ms", 0.0)), 3),
+                "p95_ms": round(float(cmp_gd.get("gdext_p95_ms", 0.0)), 3),
+                "max_ms": round(float(cmp_gd.get("gdext_max_ms", 0.0)), 3),
+                "payload_parity_verified": bool(cmp_gd.get("gdext_payload_parity", False)),
+            },
+            "isolated_worker_thread_in_process": {
+                "median_ms": round(float(gdext_doc.get("warm_median_ms", 0.0)), 3),
+                "p95_ms": round(float(gdext_doc.get("warm_p95_ms", 0.0)), 3),
+            },
+            "persistent_ndjson_worker": {
+                "cold_start_ms": round(cold_start_ms, 3),
+                "median_ms": round(p50, 3),
+                "p95_ms": round(sorted_ms[p95_idx], 3),
+                "max_ms": round(sorted_ms[-1], 3),
+                "peak_rss_mib": peak_rss_mib,
+            },
+            "fresh_subprocess": {
+                "samples": sub_count,
+                "median_ms": round(sub_p50, 3),
+                "p95_ms": round(sub_sorted[sub_p95_idx], 3),
+                "max_ms": round(sub_sorted[-1], 3),
+            },
+        },
     }
 
 
