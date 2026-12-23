@@ -261,6 +261,14 @@ jobs:
           --profile artifacts/coverage/rust.json
           --aggregate 90 --package 80
 
+      - name: Verify repository policy with pure-Rust fart doctor
+        run: target/release/fart doctor --repo-check
+
+      - name: Verify Rust coverage with pure-Rust fart doctor
+        run: >-
+          target/release/fart doctor --rust-coverage artifacts/coverage/rust.json
+          --aggregate 90 --package 80
+
   rust-test:
     name: Rust test on ${{ matrix.os }}
     runs-on: ${{ matrix.runner }}

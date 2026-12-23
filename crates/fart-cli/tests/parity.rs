@@ -64,7 +64,11 @@ fn compare_operation(
 }
 
 fn compare(native: &Value, oracle: &Value) -> Result<(), String> {
-    compare_at(native, oracle, native, oracle, "")
+    compare_at(native, oracle, native, oracle, "", true)
+}
+
+fn compare_same_impl(actual: &Value, recorded: &Value) -> Result<(), String> {
+    compare_at(actual, recorded, actual, recorded, "", false)
 }
 
 fn compare_at(
@@ -73,8 +77,9 @@ fn compare_at(
     native: &Value,
     oracle: &Value,
     path: &str,
+    swap_revision: bool,
 ) -> Result<(), String> {
-    if path == "/implementation_revision" {
+    if swap_revision && path == "/implementation_revision" {
         let (rust_revision, go_revision) = match native["schema"].as_str() {
             Some("fart.restriction-prediction/v0alpha1") => (
                 "rust-restriction/v0alpha1",
@@ -110,6 +115,7 @@ fn compare_at(
                     native,
                     oracle,
                     &format!("{path}/{}", key.replace('~', "~0").replace('/', "~1")),
+                    swap_revision,
                 )?;
             }
             Ok(())
@@ -119,7 +125,14 @@ fn compare_at(
                 return Err(format!("{path}: different array lengths"));
             }
             for (index, (left, right)) in left.iter().zip(right).enumerate() {
-                compare_at(left, right, native, oracle, &format!("{path}/{index}"))?;
+                compare_at(
+                    left,
+                    right,
+                    native,
+                    oracle,
+                    &format!("{path}/{index}"),
+                    swap_revision,
+                )?;
             }
             Ok(())
         }
@@ -690,6 +703,181 @@ fn hostile_requests(fixture: &Value) -> Vec<Vec<u8>> {
     requests
 }
 
+fn assert_walk_json_parity(label: &str, left: &Value, right: &Value) {
+    assert_eq!(left["stop"], right["stop"], "{label} stop mismatch");
+    for key in ["elapsed_s", "mass_out_kg", "enthalpy_out_j", "impulse_n_s"] {
+        let lv = left[key].as_f64().unwrap();
+        let rv = right[key].as_f64().unwrap();
+        let tol = 1e-10 * lv.abs().max(rv.abs()) + 1e-15;
+        assert!(
+            (lv - rv).abs() <= tol,
+            "{label} {key}: left={lv} right={rv}"
+        );
+    }
+}
+
+fn assert_rust_vs_go_reference_parity(label: &str, rust_doc: &Value, go_doc: &Value) {
+    assert_eq!(
+        rust_doc["profile_id"], go_doc["profile_id"],
+        "{label} profile_id mismatch"
+    );
+    let r_elapsed = rust_doc["definition_account"]["elapsed_s"]
+        .as_f64()
+        .unwrap();
+    let g_elapsed = go_doc["definition_comparison_vector"]["components"][2]["value"]
+        .as_f64()
+        .unwrap();
+    assert!(
+        (r_elapsed - g_elapsed).abs() < 1e-12 * g_elapsed,
+        "{label} elapsed_s mismatch: rust={r_elapsed} go={g_elapsed}"
+    );
+}
+
+fn load_recorded_snapshots() -> (std::path::PathBuf, Value) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let bytes = fs::read(root.join("testdata/oracle/snapshots.json"))
+        .expect("read testdata/oracle/snapshots.json");
+    let doc: Value = serde_json::from_slice(&bytes).expect("parse recorded oracle snapshots");
+    assert_eq!(
+        doc["metadata"]["schema"],
+        "fart.go-oracle-parity-snapshots/v1"
+    );
+    (root, doc)
+}
+
+fn resolve_snapshot_stdin(root: &Path, case: &Value) -> Vec<u8> {
+    if let Some(rel) = case.get("stdin_file").and_then(Value::as_str) {
+        fs::read(root.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"))
+    } else if let Some(text) = case.get("stdin_text").and_then(Value::as_str) {
+        text.as_bytes().to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+#[test]
+fn go_free_recorded_oracle_fixture_parity() {
+    let (root, doc) = load_recorded_snapshots();
+    let rust_bin = Path::new(env!("CARGO_BIN_EXE_fart"));
+
+    let json_cases = doc["json_cases"].as_array().expect("json_cases");
+    assert!(!json_cases.is_empty());
+    for case in json_cases {
+        let id = case["id"].as_str().unwrap();
+        let kind = case["kind"].as_str().unwrap();
+        let args: Vec<&str> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let expected_status = i32::try_from(case["expected_status"].as_i64().unwrap()).unwrap();
+        let stdin = resolve_snapshot_stdin(&root, case);
+
+        let native = execute(rust_bin, &args, &stdin);
+        assert_eq!(
+            native.status.code(),
+            Some(expected_status),
+            "{id}: unexpected Rust exit code: {}",
+            String::from_utf8_lossy(&native.stdout)
+        );
+        assert!(
+            native.stderr.is_empty(),
+            "{id}: Rust wrote unexpected stderr: {:?}",
+            native.stderr
+        );
+
+        let native_json: Value = serde_json::from_slice(&native.stdout).unwrap();
+        let expected_json = &case["expected_json"];
+        match kind {
+            "reservoir" | "restriction" => {
+                compare(&native_json, expected_json).unwrap_or_else(|err| panic!("{id}: {err}"))
+            }
+            "walk" => assert_walk_json_parity(id, &native_json, expected_json),
+            "reference" => assert_rust_vs_go_reference_parity(id, &native_json, expected_json),
+            other => panic!("unexpected snapshot kind {other}"),
+        }
+    }
+
+    let text_cases = doc["text_cases"].as_array().expect("text_cases");
+    assert_eq!(text_cases.len(), 5);
+    for case in text_cases {
+        let id = case["id"].as_str().unwrap();
+        let args: Vec<&str> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let expected_status = i32::try_from(case["expected_status"].as_i64().unwrap()).unwrap();
+        let expected_stdout = case["expected_stdout"].as_str().unwrap();
+        let native = execute(rust_bin, &args, b"");
+        assert_eq!(native.status.code(), Some(expected_status), "{id}");
+        assert!(native.stderr.is_empty(), "{id}");
+        assert_eq!(
+            String::from_utf8_lossy(&native.stdout),
+            expected_stdout,
+            "{id} stdout mismatch"
+        );
+    }
+}
+
+#[test]
+fn recorded_oracle_snapshots_match_live_go_oracle_when_enabled() {
+    let Some(go_path) = env::var_os("FARTAPP_GO_ORACLE") else {
+        return;
+    };
+    let go = Path::new(&go_path);
+    assert!(go.is_file(), "FARTAPP_GO_ORACLE missing: {}", go.display());
+
+    let (root, doc) = load_recorded_snapshots();
+    for case in doc["json_cases"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let kind = case["kind"].as_str().unwrap();
+        let args: Vec<&str> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let expected_status = i32::try_from(case["expected_status"].as_i64().unwrap()).unwrap();
+        let stdin = resolve_snapshot_stdin(&root, case);
+
+        let oracle = execute(go, &args, &stdin);
+        assert_eq!(oracle.status.code(), Some(expected_status), "{id}");
+        assert!(oracle.stderr.is_empty(), "{id}");
+
+        let oracle_json: Value = serde_json::from_slice(&oracle.stdout).unwrap();
+        let recorded = &case["expected_json"];
+        match kind {
+            "walk" => assert_walk_json_parity(id, &oracle_json, recorded),
+            "reservoir" | "restriction" | "reference" => compare_same_impl(&oracle_json, recorded)
+                .unwrap_or_else(|err| {
+                    panic!("{id}: recorded snapshot drifted from Go oracle: {err}")
+                }),
+            other => panic!("unexpected snapshot kind {other}"),
+        }
+    }
+
+    for case in doc["text_cases"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let args: Vec<&str> = case["args"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let oracle = execute(go, &args, b"");
+        assert_eq!(oracle.status.code(), Some(0), "{id}");
+        assert!(oracle.stderr.is_empty(), "{id}");
+        assert_eq!(
+            String::from_utf8_lossy(&oracle.stdout),
+            case["expected_stdout"].as_str().unwrap(),
+            "{id} Go snapshot drift"
+        );
+    }
+}
+
 #[test]
 fn walk_and_reference_go_rust_parity_when_explicitly_enabled() {
     let Ok(go_path) = env::var("FARTAPP_GO_ORACLE") else {
@@ -722,13 +910,7 @@ fn walk_and_reference_go_rust_parity_when_explicitly_enabled() {
             assert_eq!(oracle.status.code(), Some(0), "{fixture} Go failed");
             let r: Value = serde_json::from_slice(&native.stdout).unwrap();
             let g: Value = serde_json::from_slice(&oracle.stdout).unwrap();
-            assert_eq!(r["stop"], g["stop"], "{fixture} stop mismatch");
-            for key in ["elapsed_s", "mass_out_kg", "enthalpy_out_j", "impulse_n_s"] {
-                let rv = r[key].as_f64().unwrap();
-                let gv = g[key].as_f64().unwrap();
-                let tol = 1e-10 * rv.abs().max(gv.abs()) + 1e-15;
-                assert!((rv - gv).abs() <= tol, "{fixture} {key}: rust={rv} go={gv}");
-            }
+            assert_walk_json_parity(fixture, &r, &g);
         }
     }
     let native_rp1 = execute(
@@ -741,12 +923,7 @@ fn walk_and_reference_go_rust_parity_when_explicitly_enabled() {
     assert_eq!(oracle_rp1.status.code(), Some(0));
     let r: Value = serde_json::from_slice(&native_rp1.stdout).unwrap();
     let g: Value = serde_json::from_slice(&oracle_rp1.stdout).unwrap();
-    assert_eq!(r["profile_id"], g["profile_id"]);
-    let r_elapsed = r["definition_account"]["elapsed_s"].as_f64().unwrap();
-    let g_elapsed = g["definition_comparison_vector"]["components"][2]["value"]
-        .as_f64()
-        .unwrap();
-    assert!((r_elapsed - g_elapsed).abs() < 1e-12 * g_elapsed);
+    assert_rust_vs_go_reference_parity("reference inspect", &r, &g);
 }
 
 fn ulp_distance(a: f64, b: f64) -> u64 {

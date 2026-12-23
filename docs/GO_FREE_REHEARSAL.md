@@ -1,6 +1,6 @@
 # Go-Free Rust Build & Policy Rehearsal (#92)
 
-This document records Stage 3 evidence toward future Go oracle retirement: verifying that the pure-Rust workspace, native `repoquality` policy checks, LLVM coverage floor enforcement, and Markdown documentation checks run with **no Go compiler or `go` shim on `PATH`** and **`FARTAPP_GO_ORACLE` unset**.
+This document records Stage 3 and Wave 4 (`#92`) evidence toward future Go oracle retirement: verifying that the pure-Rust workspace, native `repoquality` policy checks, LLVM coverage floor enforcement, recorded Go-oracle fixture parity (`testdata/oracle/snapshots.json`), and Markdown documentation checks run with **no Go compiler or `go` shim on `PATH`** and **`FARTAPP_GO_ORACLE` unset**.
 
 Go remains active in the repository and in CI branch protection until an explicit Stage 4 oracle-retirement decision is made.
 
@@ -8,7 +8,7 @@ Go remains active in the repository and in CI branch protection until an explici
 
 ## Pure-Rust Repository & Coverage Gates
 
-`crates/fart-services/src/repoquality.rs` and `fart doctor` implement pure-Rust equivalents of the repository policy and Rust coverage gates in `internal/repoquality/`:
+`crates/fart-services/src/repoquality.rs` and `fart doctor` implement pure-Rust equivalents of the repository policy and Rust coverage gates in `internal/repoquality/`, paired in CI (`rust-quality`) as a dual-gate alongside Go's `repoquality`:
 
 | Go Gate (`go run ./tools/repoquality ...`) | Pure-Rust CLI Equivalent (`fart doctor ...`) | What It Verifies |
 | --- | --- | --- |
@@ -21,6 +21,13 @@ Go remains active in the repository and in CI branch protection until an explici
 | `rust-coverage --profile ...` | `--rust-coverage <PATH>` | `cargo-llvm-cov --json --summary-only` meets `>= 90%` aggregate and `>= 80%` per-crate line coverage |
 
 Fail-closed regression tests in `crates/fart-services/tests/wave18_repoquality.rs` (`seeded_defects_fail_closed_in_every_ported_check`) and `crates/fart-cli/tests/wave18_cli.rs` verify that seeded policy violations (unlisted npm license, dangling link, missing media manifest asset, malformed plugin skill, broken assurance target, unpinned workflow action, or below-floor crate coverage) fail non-zero without shelling out to Go.
+
+## Recorded Go-Oracle Parity Fixtures (Wave 4 of `#92`)
+
+`testdata/oracle/snapshots.json` (generated reproducibly via `python3 scripts/record_oracle_fixtures.py <fartapp> testdata/oracle/snapshots.json`) archives 23 Go oracle reference outputs covering all reservoir fixtures, restriction fixtures, walk `simulate`/`refine` runs, `reference inspect`, 4 representative hostile-input rejections, and all 5 toy intensities:
+
+- **Always-on Go-free check:** `go_free_recorded_oracle_fixture_parity` in `crates/fart-cli/tests/parity.rs` runs on every `cargo test` invocation—even when Go is absent from `PATH` and `FARTAPP_GO_ORACLE` is unset—verifying Rust matches all 23 recorded Go oracle outputs within declared residual and relative tolerances.
+- **Anti-drift oracle check:** When `FARTAPP_GO_ORACLE` is set (as in CI `rust-quality` and 3-OS `rust-test`), `recorded_oracle_snapshots_match_live_go_oracle_when_enabled` confirms the live Go binary still matches `testdata/oracle/snapshots.json`, preventing silent fixture drift while Go remains active.
 
 ---
 
@@ -56,9 +63,9 @@ Exact observed results from the Windows Go-free rehearsal (`Get-Command go` empt
 
 - `Get-Command go`: empty (Go absent from `PATH`).
 - `cargo build --locked --workspace`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, and `cargo test --locked --workspace --no-default-features`: passed cleanly with zero Go tools on `PATH`.
-- `cargo test --locked --workspace --all-features` (with `FARTAPP_GO_ORACLE` unset): all Rust workspace crates compiled and passed; tests explicitly gated on `FARTAPP_GO_ORACLE` (`crates/fart-cli/tests/parity.rs` and `stage2_go_compat_commands_and_optional_go_oracle_parity` in `crates/fart-cli/tests/wave8_cli_worker_compat.rs`) skipped their external Go oracle execution rather than running cross-language oracle parity.
-- `fart doctor --repo-check`: verified 54 npm development packages (`MIT=53`, `PSF-2.0=1`; Go-free manifest check passed), local Markdown links, 12 media assets, Agent Plugins `1.0.0` (1 skill, 13 CLI recipes), 39 assurance invariants (`104` Go declarations, `5` Rust checks), and `23` workflow SHA pins in `4` files — matching `go run ./tools/repoquality repository` 1:1.
-- `fart doctor --rust-coverage target/rust.json --aggregate 90 --package 80`: matched `go run ./tools/repoquality rust-coverage` 1:1 across all six crates (`fart-domain 99.8% (466/467)`, `fart-core 94.1% (16525/17562)`, `fart-services 88.3% (21250/24054)`, `fart-tui 92.7% (1137/1227)`, `fart-gdext 98.4% (311/316)`, `fart-cli 86.2% (6061/7031)`, aggregate `90.3% (45750/50657)`).
+- `cargo test --locked --workspace --all-features` (with `FARTAPP_GO_ORACLE` unset): all Rust workspace crates compiled and passed, including `go_free_recorded_oracle_fixture_parity` verifying all 23 snapshots in `testdata/oracle/snapshots.json` with zero Go tools present; only tests explicitly requiring a live external Go binary (`go_oracle_parity_when_explicitly_enabled`, `recorded_oracle_snapshots_match_live_go_oracle_when_enabled`, `restriction_and_history_full_go_reports_when_explicitly_enabled`, `walk_and_reference_go_rust_parity_when_explicitly_enabled`, `randomized_go_rust_parity_within_tight_ulp_bound`, and `stage2_go_compat_commands_and_optional_go_oracle_parity`) skipped live binary execution.
+- `fart doctor --repo-check`: verified 54 npm development packages (`MIT=53`, `PSF-2.0=1`; Go-free manifest check passed), 939 local Markdown links in 103 files, 12 media assets, Agent Plugins `1.0.0` (1 skill, 13 CLI recipes), 39 assurance invariants (`104` Go declarations, `5` Rust checks), and `23` workflow SHA pins in `4` files — matching `go run ./tools/repoquality repository` 1:1.
+- `fart doctor --rust-coverage target/rust.json --aggregate 90 --package 80`: matched `go run ./tools/repoquality rust-coverage` 1:1 across all six crates (`fart-domain 99.8% (466/467)`, `fart-core 94.1% (16557/17589)`, `fart-services 88.3% (21471/24309)`, `fart-tui 92.8% (1141/1230)`, `fart-gdext 98.4% (311/316)`, `fart-cli 86.3% (6104/7070)`, aggregate `90.3% (46050/50981)`).
 
 ---
 
