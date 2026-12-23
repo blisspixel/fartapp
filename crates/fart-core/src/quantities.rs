@@ -548,6 +548,17 @@ const ALL_UNITS: &[UnitSpec] = &[
         },
         offset_to_si: Rational::from_int(0),
     },
+    UnitSpec {
+        symbol: "fl_oz",
+        name: "US liquid fluid ounce",
+        dimension: Dimension::VOLUME,
+        frame: QuantityFrame::Ratio,
+        scale_to_si: Rational {
+            num: 473_176_473,
+            den: 16_000_000_000_000,
+        },
+        offset_to_si: Rational::from_int(0),
+    },
     // Area
     UnitSpec {
         symbol: "m2",
@@ -576,6 +587,17 @@ const ALL_UNITS: &[UnitSpec] = &[
         scale_to_si: Rational {
             num: 1,
             den: 1_000_000,
+        },
+        offset_to_si: Rational::from_int(0),
+    },
+    UnitSpec {
+        symbol: "in2",
+        name: "square international inch",
+        dimension: Dimension::AREA,
+        frame: QuantityFrame::Ratio,
+        scale_to_si: Rational {
+            num: 16_129,
+            den: 25_000_000,
         },
         offset_to_si: Rational::from_int(0),
     },

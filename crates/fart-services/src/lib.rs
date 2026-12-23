@@ -34,6 +34,7 @@ pub mod profiles;
 pub mod propulsion;
 pub mod publish;
 pub mod quick;
+pub mod repoquality;
 mod report;
 pub mod restriction;
 pub mod scale;
@@ -42,6 +43,7 @@ pub mod vent;
 pub mod walk;
 pub mod worker;
 pub mod worksheet;
+pub mod workspace_catalog;
 pub mod worlds;
 
 use fart_core::{Transition, withdraw_fraction};

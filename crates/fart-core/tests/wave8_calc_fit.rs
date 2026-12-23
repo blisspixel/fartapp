@@ -38,6 +38,11 @@ fn exact_rational_conversions_and_frame_guards() {
         "8896443230521/1290320000"
     );
 
+    let fl_oz = convert_quantity(1.0, Some("1"), None, "fl_oz", "mL", None, None).unwrap();
+    assert!((fl_oz.output_value - 29.5735295625).abs() < 1e-12);
+    let in2 = convert_quantity(1.0, Some("1"), None, "in2", "mm2", None, None).unwrap();
+    assert!((in2.output_value - 645.16).abs() < 1e-12);
+
     // Exact affine temperature conversions & interval separation
     let freezing = convert_quantity(32.0, Some("32"), None, "F", "K", None, None).unwrap();
     assert_eq!(freezing.exact_output_rational, Rational::new(27_315, 100));

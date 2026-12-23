@@ -54,6 +54,7 @@ Sessions, archives, agents & surfaces:
   evidence     Capture, inspect, verify, replay, or reconstruct .fartevidence.
   archive      Capture, inspect, verify, replay, migrate, or export .fart.
   ask          Compile prose into a dry-run proposal and receipt.
+  catalog      List every command grouped by workspace & user task.
   worker       Run the persistent bounded JSON-lines local Rust worker.
   mcp          Expose the MCP 2026-07-28 stdio JSON-RPC adapter.
   a2a          Inspect the A2A 1.0 Agent Card, tasks, & spectator view.
@@ -68,6 +69,7 @@ Sessions, archives, agents & surfaces:
 
 Start here:
   fart 3
+  fart catalog
   fart quick --preset reference
   fart tui --scene rp1 --width 100 --height 24
   fart doctor
@@ -468,11 +470,13 @@ Usage:
 ";
 
 pub(super) const DOCTOR: &str = "\
-Offline Lab self-diagnosis and Explorer/Lab/Research depth views
+Offline Lab self-diagnosis, depth views, and Rust repository policy checks (#92)
 
 Usage:
   fart doctor
   fart doctor --view explorer|lab|research
+  fart doctor --repo-check [--root PATH] [--format text|json]
+  fart doctor --rust-coverage <PROFILE.json> [--root PATH] [--aggregate 90] [--package 80]
 ";
 
 pub(super) const CONFIG: &str = "\
@@ -502,9 +506,11 @@ pub(super) const TUI: &str = "\
 
 Usage:
   fart tui --dock
-  fart tui --live [--ascii] [--screen-reader]
+  fart tui --live [--ascii] [--screen-reader] [--units si|imperial]
+  fart tui --workspaces [--width 20..240] [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
            [--height 8..120] [--ascii] [--screen-reader] [--no-joke]
+           [--units si|imperial]
 ";
 
 pub(super) const ENCLOSURE: &str = "\
@@ -553,6 +559,17 @@ Usage:
              [--output PATH] [--force]
 ";
 
+pub(super) const CATALOG: &str = "\
+Read-only task catalog grouped by the five user workspaces (#110)
+
+Usage:
+  fart catalog [--workspace play|bench|analyze|library|settings]
+               [--format text|json|sr]
+
+Lists all 52 commands, user presets, and desktop screen equivalents cleanly
+without altering physics or reading user state.
+";
+
 pub(super) const VERSION: &str = "\
 Print the F.A.R.T. Lab native Rust CLI version and build commit
 
@@ -593,6 +610,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("acoustics")] | [Some("acoustics"), _] => Some(ACOUSTICS),
         [Some("forensic")] => Some(FORENSIC),
         [Some("batch")] => Some(BATCH),
+        [Some("catalog")] => Some(CATALOG),
         [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),

@@ -11,6 +11,9 @@ use std::io::Write;
 
 use fart_services::artifact::build_plumeprint;
 use fart_services::quick::{AcousticPreset, QuickRunRequest, run_quick};
+use fart_services::workspace_catalog::{
+    DisplayUnits, WorkspaceId, entries as catalog_entries, format_bench_inputs_for_display,
+};
 use fart_services::worlds::{Seed256, run_chill_stream};
 
 /// Adaptive terminal layout width tier.
@@ -401,6 +404,15 @@ pub fn render_sparkline(values: &[f64], unicode: bool) -> String {
 /// Render one complete deterministic Terminal Lab frame (either append-only
 /// screen-reader transcript or spatial htop-style `CellBuffer`).
 pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
+    render_tui_frame_with_units(config, DisplayUnits::Si)
+}
+
+/// Render one complete deterministic Terminal Lab frame with explicit display-only
+/// unit selection (`Si` or `Imperial`); solver physics and digests stay strictly SI.
+pub fn render_tui_frame_with_units(
+    config: TuiConfig,
+    units: DisplayUnits,
+) -> Result<String, String> {
     let cli_eq = config.scene.cli_equivalent();
     let mut buf = CellBuffer::new(config.width, config.height);
     let w = buf.width();
@@ -408,7 +420,7 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
     let band = LayoutBand::from_width(w);
 
     if config.screen_reader {
-        return render_screen_reader(config.scene, band, cli_eq);
+        return render_screen_reader(config.scene, band, cli_eq, units);
     }
 
     let u = config.unicode;
@@ -575,6 +587,13 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                 buf.draw_box(left_w, bot_y, right_w, bot_h, audit_title, u);
 
                 // Top-left: Blowdown + milestones + sparkline + regime
+                let (_vol_lbl, _area_lbl, _cd_lbl, press_lbl) = format_bench_inputs_for_display(
+                    rep.morphology.reservoir_volume_m3 * 1e6,
+                    rep.morphology.aperture_area_m2 * 1e6,
+                    rep.morphology.discharge_coefficient,
+                    rep.morphology.overpressure_pa,
+                    units,
+                )?;
                 put_in_box(
                     &mut buf,
                     0,
@@ -608,6 +627,14 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
                     5,
                     top_bot,
                     &format!("Flow decay:    {spark}"),
+                );
+                put_in_box(
+                    &mut buf,
+                    0,
+                    left_w,
+                    6,
+                    top_bot,
+                    &format!("Inputs:        {press_lbl} | {_vol_lbl}"),
                 );
                 if let Some(reg) = &rep.flow_regime {
                     put_in_box(
@@ -973,10 +1000,16 @@ pub fn render_tui_frame(config: TuiConfig) -> Result<String, String> {
     Ok(buf.to_string_lines())
 }
 
-fn render_screen_reader(scene: TuiScene, band: LayoutBand, cli_eq: &str) -> Result<String, String> {
+fn render_screen_reader(
+    scene: TuiScene,
+    band: LayoutBand,
+    cli_eq: &str,
+    units: DisplayUnits,
+) -> Result<String, String> {
     let mut out = format!(
-        "Terminal Lab Screen-Reader Mode (layout={})\nCLI equivalent: {cli_eq}\n",
-        band.as_str()
+        "Terminal Lab Screen-Reader Mode (layout={}, units={})\nCLI equivalent: {cli_eq}\n",
+        band.as_str(),
+        units.as_str()
     );
     match scene {
         TuiScene::NoOccurrence => {
@@ -991,6 +1024,18 @@ fn render_screen_reader(scene: TuiScene, band: LayoutBand, cli_eq: &str) -> Resu
                 sample_rate_hz: 16_000,
                 ..Default::default()
             })?;
+            if units == DisplayUnits::Imperial {
+                let (v, a, cd, p) = format_bench_inputs_for_display(
+                    rep.morphology.reservoir_volume_m3 * 1e6,
+                    rep.morphology.aperture_area_m2 * 1e6,
+                    rep.morphology.discharge_coefficient,
+                    rep.morphology.overpressure_pa,
+                    units,
+                )?;
+                out.push_str(&format!(
+                    "Display units (Imperial, solver SI): volume={v}, area={a}, {cd}, overpressure={p}\n"
+                ));
+            }
             out.push_str(&rep.to_text());
         }
     }
@@ -1000,4 +1045,99 @@ fn render_screen_reader(scene: TuiScene, band: LayoutBand, cli_eq: &str) -> Resu
         .collect::<Vec<_>>()
         .join("\n");
     Ok(format!("{sanitized}\n"))
+}
+
+/// Render the five-workspace help overlay across `CellBuffer` layout tiers or screen-reader mode.
+pub fn render_workspace_help(
+    width: usize,
+    height: usize,
+    unicode: bool,
+    screen_reader: bool,
+) -> String {
+    let mut buf = CellBuffer::new(width, height);
+    let w = buf.width();
+    let h = buf.height();
+    let band = LayoutBand::from_width(w);
+    if screen_reader {
+        let mut out = format!(
+            "Terminal Lab Workspace Help Screen-Reader Mode (layout={})\nCLI equivalent: fart catalog --format text\n",
+            band.as_str()
+        );
+        for ws in WorkspaceId::ALL {
+            let cmds = catalog_entries()
+                .iter()
+                .filter(|e| e.workspace == ws)
+                .map(|e| e.command)
+                .collect::<Vec<_>>()
+                .join(", ");
+            out.push_str(&format!(
+                "Workspace {} ({}): {}. Commands: {}. CLI: fart catalog --workspace {}\n",
+                ws.title(),
+                ws.as_str(),
+                ws.summary(),
+                cmds,
+                ws.as_str()
+            ));
+        }
+        return out;
+    }
+
+    let glyph_label = if unicode { "Unicode" } else { "ASCII" };
+    let hdr = "F.A.R.T. LAB [WORKSPACES]";
+    let right = format!("{w}x{h} {} {glyph_label}", band.as_str());
+    buf.put_str_clipped(0, 0, w, hdr, unicode);
+    if w > hdr.len() + right.len() + 2 {
+        buf.put_str_clipped(w - right.len(), 0, right.len(), &right, unicode);
+    }
+    if band == LayoutBand::Minimum || h < 10 {
+        buf.put_str_clipped(0, 2, w, "Minimum viewport (need >= 50x10).", unicode);
+        if h > 4 {
+            buf.put_str_clipped(0, 4, w, "CLI: fart catalog --format text", unicode);
+        }
+        return buf.to_string_lines();
+    }
+
+    let body_h = h - 2;
+    let box_bottom = 1 + body_h - 1;
+    buf.draw_box(
+        0,
+        1,
+        w,
+        body_h,
+        "Five Task Workspaces (Ctrl+K / ?)",
+        unicode,
+    );
+    let mut row = 3usize;
+    for ws in WorkspaceId::ALL {
+        if row >= box_bottom {
+            break;
+        }
+        let cmds = catalog_entries()
+            .iter()
+            .filter(|e| e.workspace == ws)
+            .take(5)
+            .map(|e| e.command)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let line = format!("{:<23} | {}", ws.title(), cmds);
+        buf.put_str_clipped(2, row, w.saturating_sub(4), &line, unicode);
+        row += 1;
+        if row < box_bottom && band != LayoutBand::Compact {
+            let sub = format!(
+                "  CLI: fart catalog --workspace {:<8} | {}",
+                ws.as_str(),
+                ws.summary()
+            );
+            buf.put_str_clipped(2, row, w.saturating_sub(4), &sub, unicode);
+            row += 1;
+        }
+    }
+    buf.put_str_clipped(
+        0,
+        h - 1,
+        w,
+        "CLI: fart catalog --format json  |  --workspaces --units si|imperial",
+        unicode,
+    );
+    buf.to_string_lines()
 }

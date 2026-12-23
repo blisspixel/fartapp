@@ -48,5 +48,6 @@ mission	rust	fart mission escape-earth
 acoustics	rust	fart acoustics array
 forensic	rust	fart forensic --help
 batch	rust	fart batch --count 64
+catalog	rust	fart catalog --format json
 report	rust	fart report nozzle shock-inside-bell --format md
 worker	rust	fart worker

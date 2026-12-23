@@ -15,7 +15,11 @@ tag=${tag%-"$TARGET".zip}
 cp "${desktop[0]}" "$fixture"
 (
     cd "$fixture"
-    touch fart
+    if [ -n "${FART_REAL_BIN:-}" ] && [ -x "$FART_REAL_BIN" ]; then
+        cp "$FART_REAL_BIN" fart
+    else
+        touch fart
+    fi
     chmod +x fart
     zip -q "fartapp-$tag-$target.zip" fart
     cat >curl <<'SH'
@@ -34,4 +38,5 @@ grep -q 'Bad checksum' "$fixture/output"
 (cd "$fixture"; shasum -a 256 ./*.zip | sed 's|  \./|  |' >SHA256SUMS)
 sh scripts/install.sh
 test -x "$HOME/.local/bin/fart"
+export FART_BIN="$HOME/.local/bin/fart"
 python scripts/smoke_desktop.py "$HOME/.local/share/fart-lab/$tag/desktop/$BINARY"

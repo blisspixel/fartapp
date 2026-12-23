@@ -167,6 +167,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | acoustics | no | yes | [Flow visualization & Acoustic Lab](ACOUSTICS_LAB.md) (virtual mic arrays `ACO-001`, 1/3-octave SPL maps, Mars CO2 relaxation & SOFA HRIR) |
 | forensic | no | yes | [Forensic Audio Lab](FORENSIC_AUDIO.md) (YIN `f0` contour, ABC posterior inference, dry-vs-wet Bayes factor & PPC) |
 | batch | no | yes | [Parallel Batch & Study Engine](BATCH_AND_STUDY.md) (physics-only scalar batch solver, canonical digest cache, & MCP continuation) |
+| catalog | no | yes | [Workspaces walkthrough](WORKSPACES_WALKTHROUGH.md) (read-only 5-workspace command catalog for players, students & lab pros) |
 | report | no | yes | Pure-Rust reproducible Markdown, LaTeX (`booktabs`), and Cividis vector SVG lab reports (`bench`, `nozzle`, `launch`, `transfer`) |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
@@ -237,7 +238,7 @@ Every command is discoverable from root help. File and standard-input forms are
 equivalent. Text is an English presentation; machine tokens are versioned Lab
 protocol symbols, not a claim of shared language or meaning.
 
-The native Rust CLI (`fart`) implements all 47 commands in `internal/cli/parity.tsv`,
+The native Rust CLI (`fart`) implements all 52 commands in `internal/cli/parity.tsv`,
 spanning core physics & law probes (`law`, `scenario`, `reservoir`, `restriction`,
 `walk`, `evidence`, `assurance`, `reference`, `field`, `surrogate`, `model`,
 `capability`, `expand`), workbench, calculator, multiverse, propulsion & reports (`vent`,
@@ -542,10 +543,10 @@ laboratory approval. See [quality](QUALITY.md),
 | --- | --- |
 | Science | [Simulation](SIMULATION.md), [models and ML](MODELS.md), [research](RESEARCH.md), [verification](VERIFICATION.md), [compute](COMPUTE.md), [Kokkos C-ABI](KOKKOS_BACKEND.md), [metrology](METROLOGY.md) |
 | Protocols | [RFC Index](RFC_INDEX.md), [universality](UNIVERSALITY.md), [capability reports](CAPABILITY_REPORT.md), [scenario probe](SCENARIO_PROBE.md), [localization](LOCALIZATION.md), [agent threat model](AGENT_THREAT_MODEL.md) |
-| Product | [Interfaces](INTERFACES.md), [design language](DESIGN_LANGUAGE.md), [native enclosure](NATIVE_ENCLOSURE.md), [gameplay](GAMEPLAY.md), [audio](AUDIO.md), [agent play](AGENT_PLAY.md), [snowflakes](SNOWFLAKES.md) |
+| Product | [Interfaces](INTERFACES.md), [design language](DESIGN_LANGUAGE.md), [workspaces walkthrough](WORKSPACES_WALKTHROUGH.md), [native enclosure](NATIVE_ENCLOSURE.md), [gameplay](GAMEPLAY.md), [audio](AUDIO.md), [agent play](AGENT_PLAY.md), [snowflakes](SNOWFLAKES.md) |
 | Culture | [Culture](CULTURE.md), [consortium](CONSORTIUM.md), [French standards debate](DEBAT_NORMATIF.fr.md), [design review](DESIGN_REVIEW.md), [lab-director review](LAB_DIRECTOR_REVIEW.md) |
 | Public project | [Brand](BRAND.md), [brand & community kit](BRAND_AND_COMMUNITY.md), [community](COMMUNITY.md), [merchandise](MERCHANDISE.md), [media policy](../docs/media/README.md), [media manifest](../docs/media/manifest.json), [trademark policy](../TRADEMARKS.md) |
-| Engineering | [Roadmap](../ROADMAP.md), [project layout](PROJECT_LAYOUT.md), [Rust core](RUST_CORE.md), [assurance case](ASSURANCE_CASE.md), [performance budgets](PERFORMANCE_BUDGETS.md), [release & compatibility](RELEASE_AND_COMPATIBILITY.md), [quality](QUALITY.md), [contributing](../CONTRIBUTING.md), [security](../SECURITY.md) |
+| Engineering | [Roadmap](../ROADMAP.md), [project layout](PROJECT_LAYOUT.md), [Rust core](RUST_CORE.md), [Go-free rehearsal](GO_FREE_REHEARSAL.md), [assurance case](ASSURANCE_CASE.md), [performance budgets](PERFORMANCE_BUDGETS.md), [release & compatibility](RELEASE_AND_COMPATIBILITY.md), [quality](QUALITY.md), [contributing](../CONTRIBUTING.md), [security](../SECURITY.md) |
 
 ## Contributing and license
 
