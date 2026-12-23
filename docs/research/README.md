@@ -26,6 +26,8 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 - [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
 - [Play design](PLAY_DESIGN.md) proposes challenges and a way to evaluate learning and enjoyment separately.
 - [Validation dataset plan & NASA-STD-7009B credibility](VALIDATION_PLAN.md) defines the empirical validation error equation, public dataset bounds, non-biological rig path, and eight-factor credibility self-assessment tables.
+- [Flagship Escape-Earth mission](../missions/ESCAPE_EARTH.md) and [What-If mission series](../missions/WHAT_IF.md) teach cold-gas nozzle sizing, Tsiolkovsky staging limits, thin-wall hoop stress, expansion exergy, and relativistic binding budgets.
+- [Flow visualization & Acoustic Measurement Lab](../ACOUSTICS_LAB.md) documents numerical schlieren, synced replays, pressure topography, virtual mic beamforming (`ACO-001`), Mars CO2 vibrational dispersion, and SOFA HRIR tables.
 - [Lab guide](../LAB.md) describes what ships, from the spectral estimator to the orbit and energy comparisons.
 
 ## Trace a result

@@ -9,6 +9,7 @@ mod wave10;
 mod wave11;
 mod wave12;
 mod wave13;
+mod wave15;
 mod wave3;
 mod wave4;
 mod wave5;
@@ -209,6 +210,12 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "report") {
         return wave13::run_report_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "mission") {
+        return wave15::run_mission_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "acoustics") {
+        return wave15::run_acoustics_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);
@@ -706,6 +713,74 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
         return match rendered {
             Ok(doc) => output(doc.as_bytes(), out, err),
             Err(e) => diagnostic(err, &format!("bench sensitivity: {e}\n")),
+        };
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "topography"
+    {
+        let mut nx_axial = 24usize;
+        let mut nt_frames = 48usize;
+        let mut cmap = "cividis".to_owned();
+        let mut png: Option<OsString> = None;
+        let mut force = false;
+        let mut ascii = false;
+        let mut k = 0usize;
+        while k < rest.len() {
+            match rest[k].to_str() {
+                Some("--nx") => {
+                    k += 1;
+                    let Some(Ok(v)) = rest
+                        .get(k)
+                        .and_then(|s| s.to_str())
+                        .map(str::parse::<usize>)
+                    else {
+                        return diagnostic(err, "bench topography: --nx requires integer\n");
+                    };
+                    nx_axial = v;
+                }
+                Some("--nt") => {
+                    k += 1;
+                    let Some(Ok(v)) = rest
+                        .get(k)
+                        .and_then(|s| s.to_str())
+                        .map(str::parse::<usize>)
+                    else {
+                        return diagnostic(err, "bench topography: --nt requires integer\n");
+                    };
+                    nt_frames = v;
+                }
+                Some("--colormap") => {
+                    k += 1;
+                    let Some(c) = rest.get(k).and_then(|s| s.to_str()) else {
+                        return diagnostic(err, "bench topography: --colormap requires name\n");
+                    };
+                    cmap = c.to_owned();
+                }
+                Some("--png") => {
+                    k += 1;
+                    let Some(p) = rest.get(k).filter(|p| is_valid_output_path(p.as_os_str()))
+                    else {
+                        return diagnostic(err, "bench topography: --png requires a valid path\n");
+                    };
+                    png = Some(p.clone());
+                }
+                Some("--force") => force = true,
+                Some("--ascii") => ascii = true,
+                _ => {
+                    return diagnostic(
+                        err,
+                        "usage: fart bench topography [--nx N] [--nt N] [--colormap cividis|viridis|grayscale|high-contrast] [--png PATH] [--force] [--ascii]\n",
+                    );
+                }
+            }
+            k += 1;
+        }
+        let png_ref = png.as_deref().map(|p| (std::path::Path::new(p), force));
+        return match fart_services::acoustics_lab::bench_topography_json(
+            nx_axial, nt_frames, &cmap, png_ref, ascii,
+        ) {
+            Ok(j) => output(format!("{j}\n").as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench topography: {e}\n")),
         };
     }
     if let [verb, rest @ ..] = args

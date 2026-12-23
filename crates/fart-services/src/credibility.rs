@@ -414,6 +414,98 @@ pub fn built_in_credibility_records() -> Vec<ModelCredibilityRecord> {
                 ),
             ),
         },
+        ModelCredibilityRecord {
+            model_id: "mission.escape-earth-by-nozzle",
+            version: "v1",
+            rows: eight_rows(
+                (
+                    "Nozzle & US76/Mars ascent solvers (propulsion.rs, ascent.rs); IAU mu/R constants",
+                    "published-aerospace",
+                    "Add real regenerative cooling & chamber wall thermal limits for heated-gas study",
+                ),
+                (
+                    "crates/fart-core/tests/wave15_missions.rs (closed-form v_e, Tsiolkovsky, dt refinement)",
+                    "high-code-verified",
+                    "Add 3-DOF trajectory attitude stability check for variable wind shear",
+                ),
+                (
+                    "Benchmark comparison vs published cold-gas/methalox Isp textbooks only",
+                    "textbook-comparison-only",
+                    "Compare ascent gravity loss against open-source reference launcher flight telemetry",
+                ),
+                (
+                    "docs/missions/ESCAPE_EARTH.md; docs/missions/WHAT_IF.md",
+                    "moderate-internal",
+                    "External aerospace systems engineering review of structural mass ratio assumptions",
+                ),
+                (
+                    "Refuses/honestly flags insufficient TWR and single-stage structural cutoffs",
+                    "high-explicit-nonclaims",
+                    "Include atmospheric backpressure thrust loss variation directly inside Tsiolkovsky stage budget",
+                ),
+                (
+                    "70 kg payload, composition, T0, P0, eps, area_ratio emitted explicitly in every report",
+                    "moderate-explicit-inputs",
+                    "Attach Monte Carlo dispersed inlet temperature/pressure sensitivity",
+                ),
+                (
+                    "Closed-form log10 mass ratio + dt timestep refinement loss deltas reported",
+                    "moderate-convergence-checked",
+                    "Add Sobol sensitivity across nozzle area ratio and structural ratio eps",
+                ),
+                (
+                    "crates/fart-core/tests/wave15_missions.rs avoids f64 overflow even at 10^44 mass ratio",
+                    "high-numerical",
+                    "Verify 6-stage numerical optimization at borderline TWR ~ 1.05",
+                ),
+            ),
+        },
+        ModelCredibilityRecord {
+            model_id: "acoustics.array-planetary",
+            version: "v1",
+            rows: eight_rows(
+                (
+                    "Maurice et al. (2022) Nature 605:653 (Mars CO2); ISO 9613-1; AES69 SOFA HRIR table",
+                    "published-literature",
+                    "Ingest open Apache/CC0 measured KEMAR/CIPIC JSON HRIR dataset once license-audited",
+                ),
+                (
+                    "crates/fart-core/tests/wave15_acoustics_lab.rs (ACO-001 monopole/dipole, DAS/CSM peak, Mars jump, ITD)",
+                    "high-code-verified",
+                    "Add broadband deconvolved CLEAN-SC beamforming test for multi-source scenes",
+                ),
+                (
+                    "Mars dual-speed step (~10 m/s across 240 Hz) checked against Perseverance findings",
+                    "literature-relative",
+                    "Cross-check full 1/3-octave planetary SPL map against open Mars humidity variations",
+                ),
+                (
+                    "docs/ACOUSTICS_LAB.md & Wave 15 architecture review",
+                    "moderate-internal",
+                    "External aeroacoustics review of multi-reflection array ground impedance terms",
+                ),
+                (
+                    "Keeps modeled SPL maps strictly labeled as uncalibrated and separate from BS.1770-5 audio",
+                    "high-explicit-nonclaims",
+                    "Support multi-frequency broadband array cross-spectral matrix aggregation",
+                ),
+                (
+                    "Validated frequency, distance, azimuth/elevation, and SOFA table schema bounds",
+                    "high-bounded",
+                    "Validate custom irregular sparse microphone geometries for spatial aliasing metrics",
+                ),
+                (
+                    "Reports Rayleigh diffraction resolution lambda*R/D alongside beamform localization error",
+                    "moderate-resolution-bounded",
+                    "Add synthetic mic phase/gain calibration jitter Monte Carlo uncertainty bars",
+                ),
+                (
+                    "crates/fart-core/tests/wave15_acoustics_lab.rs bit-identical PNG, WAV, and beamforming metrics",
+                    "high-numerical",
+                    "Test near-grazing array steering below 100 Hz where D << lambda",
+                ),
+            ),
+        },
     ]
 }
 

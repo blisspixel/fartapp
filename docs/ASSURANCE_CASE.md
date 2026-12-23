@@ -21,10 +21,10 @@ Rust workspace).
 
 ## 2. Invariant registry binding
 
-Of the 38 named invariants in `internal/assurance/registry.json`
-([INVARIANTS.md](INVARIANTS.md)), 27 are bound directly to executable Go or
-Rust checks (`FSI-001`, `FSI-002`, `DRO-001`, `DRO-002`) in the unified
-registry metadata and 11 remain labeled `design-candidate`. Current executable
+Of the 39 named invariants in `internal/assurance/registry.json`
+([INVARIANTS.md](INVARIANTS.md)), 28 are bound directly to executable Go or
+Rust checks (`FSI-001`, `FSI-002`, `DRO-001`, `DRO-002`, `ACO-001`) in the
+unified registry metadata and 11 remain labeled `design-candidate`. Current executable
 coverage spans:
 
 1. **Mass, energy, and impulse conservation (`PHY-001`, `PHY-003`, `PHY-004`, `PHY-005`):**

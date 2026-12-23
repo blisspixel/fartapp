@@ -224,6 +224,13 @@ NASA-STD-7009B credibility self-assessment (`#102`):
   `We_crit(Oh)` entrainment breakup screening, `DRO-001` $d^2$-law evaporation,
   and `DRO-002` sub-3-cell continuum breakup refusal; mucosal surface rheology
   parameters remain uncalibrated teaching defaults.
+- **`mission.escape-earth-by-nozzle/v1` & `acoustics.array-planetary/v1`**
+  ([`crates/fart-core/src/missions.rs`](../crates/fart-core/src/missions.rs),
+  [`crates/fart-core/src/acoustics_lab.rs`](../crates/fart-core/src/acoustics_lab.rs)):
+  Wave C1 (`#103`–`#106`) adds nozzle/gravity-turn orbital mission sizing,
+  What-If boundary studies, numerical schlieren/topography PNGs (`flow_viz.rs`,
+  `png_encode.rs`), DAS/CSM mic array localization (`ACO-001`), Mars CO2
+  vibrational relaxation, and bounded `sofa.hrir-table/v1` binaural tables.
 
 ## Learned-model evidence
 

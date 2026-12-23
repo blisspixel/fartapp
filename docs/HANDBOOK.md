@@ -163,6 +163,8 @@ commands leave an existing file unchanged unless `--force` is also given.
 | calc | no | yes | Exact rational units, correlated GUM propagation, multi-branch roots, feasible intervals, LM trace fitting |
 | universe | no | yes | Multiverse fundamental constants (`c`, `k_B`, `h`, `G`, `N_A`), CERN Knudsen/quantum/relativistic validity lab, real-physics soundboard, planetary voices, and 5-gas laboratory voices |
 | propulsion | no | yes | De Laval converging-diverging nozzles, Rankine-Hugoniot normal shocks, `P0/Pb` sweeps, Peng-Robinson/Redlich-Kwong real-gas EOS, multi-stage ascent, Hohmann & Lambert porkchop transfers |
+| mission | no | yes | [Escape-Earth flagship mission](missions/ESCAPE_EARTH.md) & [What-If orbital/containment/15kt series](missions/WHAT_IF.md) |
+| acoustics | no | yes | [Flow visualization & Acoustic Lab](ACOUSTICS_LAB.md) (virtual mic arrays `ACO-001`, 1/3-octave SPL maps, Mars CO2 relaxation & SOFA HRIR) |
 | report | no | yes | Pure-Rust reproducible Markdown, LaTeX (`booktabs`), and Cividis vector SVG lab reports (`bench`, `nozzle`, `launch`, `transfer`) |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |

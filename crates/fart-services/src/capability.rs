@@ -279,6 +279,60 @@ pub fn built_in_models() -> Vec<ModelDefinition> {
             ],
             artifact_digest: None,
         },
+        ModelDefinition {
+            id: "mission.escape-earth-by-nozzle",
+            version: "v1",
+            law_context: "earth.continuum.si@v0alpha1",
+            implementation_revision: "rust-missions/v1",
+            precision_class: PrecisionClass::Verified,
+            epistemic: EpistemicClaimProfile {
+                claim_class: EpistemicClaimClass::EstablishedPhysics,
+                empirical_support: "none",
+                assurance: "executable-candidate",
+                verification_evidence: "code-verified",
+                source_revision: "de-laval-tsiolkovsky-ascent-v1",
+                nonclaims: &[
+                    "idealized-cold-gas-and-point-mass-ascent",
+                    "not-flight-certified-launch-guidance",
+                ],
+            },
+            input_schema: "mission.escape-earth-config/v1",
+            observables: &[
+                "ideal_exhaust_speed_m_s",
+                "ideal_log10_mass_ratio",
+                "staged_payload_ratio",
+                "ascent_gravity_loss_m_s",
+                "ascent_drag_loss_m_s",
+            ],
+            artifact_digest: None,
+        },
+        ModelDefinition {
+            id: "acoustics.array-planetary",
+            version: "v1",
+            law_context: "earth.continuum.si@v0alpha1",
+            implementation_revision: "rust-acoustics-lab/v1",
+            precision_class: PrecisionClass::Verified,
+            epistemic: EpistemicClaimProfile {
+                claim_class: EpistemicClaimClass::EstablishedPhysics,
+                empirical_support: "literature-relative",
+                assurance: "executable-candidate",
+                verification_evidence: "code-verified",
+                source_revision: "maurice-2022-das-csm-sofa-hrir-v1",
+                nonclaims: &[
+                    "modeled-uncalibrated-array-and-spl",
+                    "free-field-synthetic-hrtf-not-individual-ear-scan",
+                ],
+            },
+            input_schema: "acoustics.array-spl-request/v1",
+            observables: &[
+                "das_peak_xy_m",
+                "csm_peak_xy_m",
+                "spl_db",
+                "mars_phase_speed_m_s",
+                "expected_itd_s",
+            ],
+            artifact_digest: None,
+        },
     ]
 }
 

@@ -13,7 +13,7 @@ import (
 
 func TestBuiltInRetainsOriginalInvariantIdentitiesAndCandidateScopes(t *testing.T) {
 	registry := mustRegistry(t)
-	want := strings.Fields("CLI-001 CLI-002 CLI-003 CLI-004 ONT-001 CAP-001 CAP-002 CAP-003 CAP-004 CAP-005 CAP-006 CAP-007 CAP-008 SCN-001 SCN-002 SCN-003 SCN-004 JSON-001 PHY-001 OBS-001 ACC-001 PHY-002 PHY-003 PHY-004 PHY-005 CLI-005 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002 FSI-001 FSI-002 DRO-001 DRO-002")
+	want := strings.Fields("CLI-001 CLI-002 CLI-003 CLI-004 ONT-001 CAP-001 CAP-002 CAP-003 CAP-004 CAP-005 CAP-006 CAP-007 CAP-008 SCN-001 SCN-002 SCN-003 SCN-004 JSON-001 PHY-001 OBS-001 ACC-001 PHY-002 PHY-003 PHY-004 PHY-005 CLI-005 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002 FSI-001 FSI-002 DRO-001 DRO-002 ACO-001")
 	slices.Sort(want)
 	var got []string
 	planned, executable := 0, 0
@@ -25,7 +25,7 @@ func TestBuiltInRetainsOriginalInvariantIdentitiesAndCandidateScopes(t *testing.
 			executable++
 		}
 	}
-	if !slices.Equal(got, want) || planned != 11 || executable != 27 {
+	if !slices.Equal(got, want) || planned != 11 || executable != 28 {
 		t.Fatalf("identity or lifecycle drift: %v; design=%d executable=%d", got, planned, executable)
 	}
 	for _, id := range strings.Fields("OBS-001 ACC-001 PHY-003 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002") {
@@ -260,7 +260,7 @@ func TestRenderingsExposeMetadataWithoutExecutionOrNamespacePromotion(t *testing
 	registry := mustRegistry(t)
 	data, err := registry.ListJSON()
 	var report listReport
-	if err != nil || json.Unmarshal(data, &report) != nil || report.Schema != ListSchema || report.RegistrySchema != Schema || report.EvidenceStatus != "not-executed" || report.ApplicabilityStatus != "not-evaluated" || len(report.Invariants) != 38 {
+	if err != nil || json.Unmarshal(data, &report) != nil || report.Schema != ListSchema || report.RegistrySchema != Schema || report.EvidenceStatus != "not-executed" || report.ApplicabilityStatus != "not-evaluated" || len(report.Invariants) != 39 {
 		t.Fatalf("invalid list report: %v", err)
 	}
 	if bytes.HasSuffix(data, []byte("\n")) {

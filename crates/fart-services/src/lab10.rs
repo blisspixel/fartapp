@@ -311,8 +311,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "bench",
-            "design solve bellows spectrum fit worksheet missions stats sensitivity",
-            "Solve custom puffs, FSI valves, moving-boundary bellows, spectra, identifiability fits, Sobol sensitivity, and CSV stats.",
+            "design solve bellows spectrum fit worksheet missions stats sensitivity topography",
+            "Solve custom puffs, FSI valves, moving-boundary bellows, spectra, identifiability fits, Sobol sensitivity, valve pressure topography, and CSV stats.",
         ),
         ("dock", "", "Investigate the missing docking signal."),
         (
@@ -378,8 +378,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "field",
-            "benchmark certify abi 3d mpi",
-            "Run verified 1D/axisymmetric/3D/MPI FV and quadrature checks.",
+            "benchmark certify abi 3d mpi schlieren replay",
+            "Run verified 1D/axisymmetric/3D/MPI FV, numerical schlieren, replay overlays, and quadrature checks.",
         ),
         (
             "surrogate",
@@ -440,6 +440,16 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "propulsion",
             "list nozzle sweep mission launch transfer realgas",
             "De Laval nozzles, normal shocks, P0/Pb sweeps, multi-stage ascent, Lambert porkchop transfers, and Peng-Robinson/Redlich-Kwong real-gas EOS.",
+        ),
+        (
+            "mission",
+            "list escape-earth run",
+            "Run the flagship Escape-Earth nozzle sizing mission and What-If laboratory series.",
+        ),
+        (
+            "acoustics",
+            "array map planetary hrtf",
+            "Virtual phased microphone arrays (ACO-001), 1/3-octave SPL maps, Mars CO2 relaxation propagation, and SOFA HRIR binaural renders.",
         ),
         (
             "report",

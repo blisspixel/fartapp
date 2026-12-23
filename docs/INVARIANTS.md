@@ -12,6 +12,7 @@ benchmarks occupy a separate namespace; shared IDs do not establish equivalence.
 | ID | Lifecycle | Owner responsibility | Milestone | Invariant |
 | --- | --- | --- | --- | --- |
 | [ACC-001](#acc-001) | design-candidate | account-contract | v0.8 | Every enabled projection cites one authoritative Lab account without inventing causal structure |
+| [ACO-001](#aco-001) | executable-candidate | rust-acoustics-lab | v0.13 | Virtual microphone array recovers analytical monopole and dipole pressure levels, phase, distance law, and directivity and localizes the source within Rayleigh diffraction resolution |
 | [ART-001](#art-001) | design-candidate | artifact-contract | v0.15 | Spatial artifacts declare projection, distortion, and loss |
 | [CAP-001](#cap-001) | executable-candidate | go-capability-oracles | v0.8 | Capability reports keep current fields distinct and do not present them as one universal algebra |
 | [CAP-002](#cap-002) | executable-candidate | go-capability-oracles | v0.8 | Evaluated requires one profile-validated outcome; not evaluated exposes no outcome |
@@ -77,6 +78,35 @@ None declared; this evidence remains open.
 Separate verification benchmarks:
 
 No relationship declared.
+
+## ACO-001
+
+Virtual microphone array recovers analytical monopole and dipole pressure levels, phase, distance law, and directivity and localizes the source within Rayleigh diffraction resolution
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-acoustics-lab`. Milestone: `v0.13`.
+
+Applicability: Free-field harmonic monopole/dipole analytical array radiation and Delay-and-Sum / CSM beamforming in crates/fart-core/src/acoustics\_lab.rs.
+
+Tolerance profile `aco-analytic-v0alpha1`: Relative pressure magnitude below 1e-12, phase error below 1e-9 rad, localization error below 0.5\*Rayleigh resolution.
+
+Open direction: Extend verification to reverberant multi-source CLEAN-SC deconvolution and measured SOFA datasets
+
+Declared Go checks:
+
+- `aco-001-check-01`: `aco_001_array_recovers_monopole_and_dipole_fields` in [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/acoustics_lab.rs](../crates/fart-core/src/acoustics_lab.rs): Free-field complex monopole/dipole phasor synthesizer and DAS/CSM beamformers.
+- [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs): Analytical 1/r level, -k\*r phase, dipole cos(theta) directivity, and source localization test.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs): Off-axis 90-degree dipole mic returns near-zero pressure and singular sub-millimetre distances are refused.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:ACO-001`, `partial-support`: Analytical free-field monopole and dipole array check; physical calibrated test-stand array measurements remain open.
 
 ## ART-001
 

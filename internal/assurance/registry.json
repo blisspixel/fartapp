@@ -1839,6 +1839,51 @@
           "scope": "Gate check withholding under-resolved droplet counts; full multi-grid multiphase breakup convergence remains open."
         }
       ]
+    },
+    {
+      "id": "ACO-001",
+      "statement": "Virtual microphone array recovers analytical monopole and dipole pressure levels, phase, distance law, and directivity and localizes the source within Rayleigh diffraction resolution",
+      "owner": "rust-acoustics-lab",
+      "applicability": "Free-field harmonic monopole/dipole analytical array radiation and Delay-and-Sum / CSM beamforming in crates/fart-core/src/acoustics_lab.rs.",
+      "tolerance": {
+        "id": "aco-analytic-v0alpha1",
+        "description": "Relative pressure magnitude below 1e-12, phase error below 1e-9 rad, localization error below 0.5*Rayleigh resolution."
+      },
+      "lifecycle": "executable-candidate",
+      "checks": [
+        {
+          "id": "aco-001-check-01",
+          "package": "crate:fart-core",
+          "file": "crates/fart-core/tests/wave15_acoustics_lab.rs",
+          "name": "aco_001_array_recovers_monopole_and_dipole_fields"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "crates/fart-core/src/acoustics_lab.rs",
+          "description": "Free-field complex monopole/dipole phasor synthesizer and DAS/CSM beamformers."
+        },
+        {
+          "path": "crates/fart-core/tests/wave15_acoustics_lab.rs",
+          "description": "Analytical 1/r level, -k*r phase, dipole cos(theta) directivity, and source localization test."
+        }
+      ],
+      "counterexamples": [
+        {
+          "path": "crates/fart-core/tests/wave15_acoustics_lab.rs",
+          "description": "Off-axis 90-degree dipole mic returns near-zero pressure and singular sub-millimetre distances are refused."
+        }
+      ],
+      "milestone": "v0.13",
+      "direction": "Extend verification to reverberant multi-source CLEAN-SC deconvolution and measured SOFA datasets",
+      "related_benchmarks": [
+        {
+          "namespace": "verification-benchmark",
+          "id": "ACO-001",
+          "relationship": "partial-support",
+          "scope": "Analytical free-field monopole and dipole array check; physical calibrated test-stand array measurements remain open."
+        }
+      ]
     }
   ]
 }

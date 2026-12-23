@@ -628,6 +628,10 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             &[][..]
         };
         let wav_sha = sha256_hex(&synth.wav_bytes);
+        let prop_low =
+            fart_core::acoustics_lab::evaluate_planetary_propagation(sp.id, 100.0, 10.0)?;
+        let prop_hi =
+            fart_core::acoustics_lab::evaluate_planetary_propagation(sp.id, 1_000.0, 10.0)?;
         voices.push(json!({
             "id": sp.id,
             "fun_title": sp.fun_title,
@@ -643,6 +647,13 @@ pub fn world_voices_bundle_json() -> Result<String, String> {
             "vacuum_silence": synth.oscillator.vacuum_silence,
             "fundamental_hz": synth.oscillator.fundamental_flutter_hz,
             "sound_speed_m_s": synth.aeroacoustics.sound_speed_m_s,
+            "propagation": {
+                "low_freq_speed_m_s": prop_low.low_freq_speed_m_s,
+                "high_freq_speed_m_s": prop_hi.high_freq_speed_m_s,
+                "relaxation_freq_hz": prop_low.relaxation_freq_hz,
+                "attenuation_1khz_db_per_m": if prop_hi.attenuation_db_per_m.is_finite() { json!(prop_hi.attenuation_db_per_m) } else { json!(null) },
+                "citation": prop_low.citation
+            },
             "radiated_rms_pa": synth.oscillator.radiated_rms_pa,
             "estimated_spl_db": synth.oscillator.estimated_spl_db,
             "playback_normalized": !synth.oscillator.vacuum_silence,
