@@ -884,7 +884,8 @@ fn benchmark_in_process_gdext(
         fart_gdext::NativeEnclosureBridge::eval_offgrid_bench_json(1, 123.5, 1.15, 0.77, 1_045.0)?;
     let gdext_cold_ms = cold_t0.elapsed().as_secs_f64() * 1000.0;
     let cold_sha = extract_json_string_field(&cold_json, "record_sha256")
-        .ok_or_else(|| "gdext eval missing record_sha256".to_owned())?
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| "gdext eval missing valid 64-hex record_sha256".to_owned())?
         .to_owned();
     let parity = expected_cold_sha.is_some_and(|w| w == cold_sha);
     if !parity {
@@ -923,10 +924,16 @@ fn benchmark_in_process_gdext(
 fn run_data_worker_bench(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
     let mut iterations = 10usize;
     let mut compare_gdext = false;
+    let mut seen_iterations = false;
+    let mut seen_compare_gdext = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].to_str() {
             Some("--iterations") => {
+                if seen_iterations {
+                    return diagnostic(stderr, "data worker-bench: duplicate --iterations\n");
+                }
+                seen_iterations = true;
                 i += 1;
                 match args
                     .get(i)
@@ -938,6 +945,10 @@ fn run_data_worker_bench(args: &[OsString], stdout: &mut dyn Write, stderr: &mut
                 }
             }
             Some("--compare-gdext") => {
+                if seen_compare_gdext {
+                    return diagnostic(stderr, "data worker-bench: duplicate --compare-gdext\n");
+                }
+                seen_compare_gdext = true;
                 compare_gdext = true;
             }
             _ => return diagnostic(stderr, "data worker-bench: unexpected option\n"),

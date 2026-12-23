@@ -57,10 +57,10 @@ func setup(s) -> bool:
 		slider.value_changed.connect(adjust.bind(i))
 		sliders.append(slider)
 		s.add_child(slider)
-	s._btn("evidence", "Human data", Rect2(578, 103, 148, 42), compare)
+	s._btn("evidence", "Human data", Rect2(624, 103, 148, 42), compare)
 	s.controls.evidence.add_theme_font_size_override("font_size", 14)
 	s.controls.evidence.accessibility_name = "Toggle published human passage comparison"
-	s._btn("designcopy", "Copy CLI", Rect2(738, 103, 118, 42), copy_run)
+	s._btn("designcopy", "Copy CLI", Rect2(784, 103, 118, 42), copy_run)
 	s.controls.designcopy.add_theme_font_size_override("font_size", 14)
 	s.controls.designcopy.accessibility_name = "Copy designer CLI command to clipboard"
 	s._btn("pulse", "Pulse", Rect2(1106, 103, 130, 42), play)
@@ -203,7 +203,7 @@ func draw(s) -> void:
 		s._text(40, 746, "Peak %.0f µm. The name is a label." % row.peak_motion_um, 14, s.muted)
 	else:
 		s._text(40, 746, "Four operating points    ·    Ideal dry air", 14, s.muted)
-	s._text(352, 135, _stage_title(), 26, s.ink, true)
+	s._text(352, 135, _stage_title(), 24, s.ink, true)
 	s._box(350, 163, 890, 296)
 	if evidence:
 		draw_reference(s)

@@ -1201,8 +1201,24 @@ func _refresh() -> void:
 	_announce("Run selected: %s, t99 %.2f ms" % [_fmt_bench_value(1, float(current.area_mm2)), float(current.t99_s) * 1000.0])
 	_stop()
 
+const MAX_INFLIGHT_LIVE_THREADS := 2
+
+func _is_hex64(s: String) -> bool:
+	if s.length() != 64:
+		return false
+	for i in 64:
+		var ch: String = s.substr(i, 1)
+		if not ("0123456789abcdefABCDEF".contains(ch)):
+			return false
+	return true
+
 func _trigger_live_bench() -> void:
 	if current.is_empty():
+		return
+	_reap_live_threads()
+	if live_threads.size() >= MAX_INFLIGHT_LIVE_THREADS:
+		status = "Live solver busy; waiting for in-flight solve."
+		_sync()
 		return
 	var bin_path: String = enclosure._find_rust_binary()
 	if bin_path.is_empty():
@@ -1244,11 +1260,20 @@ func _live_bench_worker(seq: int, bin_path: String, v_ml: float, a_mm2: float, c
 	if rc != 0 or output.is_empty():
 		res = {"_error": "Live Rust bench exited %d." % rc}
 	else:
-		var parsed: Variant = JSON.parse_string(str(output[0]).strip_edges())
-		if parsed is Dictionary and str((parsed as Dictionary).get("record_sha256", "")).length() == 64:
-			res = parsed
+		var raw_text: String = str(output[0]).strip_edges()
+		if raw_text.is_empty() or raw_text.length() > 2_097_152:
+			res = {"_error": "Live Rust bench response empty or oversized."}
 		else:
-			res = {"_error": "Malformed live Rust bench response."}
+			var parsed: Variant = JSON.parse_string(raw_text)
+			if parsed is Dictionary:
+				var d: Dictionary = parsed
+				var t99_val: float = float(d.get("t99_s", NAN))
+				if _is_hex64(str(d.get("record_sha256", ""))) and is_finite(t99_val):
+					res = d
+				else:
+					res = {"_error": "Malformed live Rust bench digest or metrics."}
+			else:
+				res = {"_error": "Malformed live Rust bench response."}
 	call_deferred("_on_live_bench_done", seq, res, elapsed_ms)
 
 func _reap_live_threads() -> void:
@@ -2546,6 +2571,7 @@ func _smoke() -> void:
 	# Sub-tab 2: De Laval Aerospace Nozzle & Real-Gas Cutaway Lab
 	enclosure.select_subtab(2)
 	await get_tree().process_frame
+	_expect(controls.enc_noz_live.visible, "Live 1.125x P0 button visible on Nozzle Cutaway view")
 	enclosure.select_nozzle(1) # Standing normal shock inside bell
 	await get_tree().process_frame
 	_expect(str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "shock-inside-nozzle", "de laval shock-inside-bell solves normal shock regime")
@@ -2560,6 +2586,7 @@ func _smoke() -> void:
 	_expect(enclosure.sweep_active and str(enclosure.active_nozzle().get("regime", {}).get("id", "")) == "underexpanded-prandtl-meyer", "P0/Pb sweep slider reaches underexpanded Prandtl-Meyer")
 	enclosure.select_nozzle_view(1) # Multi-Stage Ascent
 	await get_tree().process_frame
+	_expect(not controls.enc_noz_live.visible, "Live P0 button hidden on Multi-Stage Ascent view")
 	_expect(bool(enclosure.active_launch().get("orbit", {}).get("orbit_achieved", false)), "multi-stage ascent vehicle achieves orbit")
 	await _capture("Ascent")
 	enclosure.select_nozzle_view(2) # Interplanetary Porkchop
@@ -2676,15 +2703,41 @@ func _smoke() -> void:
 		for sub_s in sub_states:
 			if sub_s >= 0:
 				enclosure.select_subtab(sub_s)
-			for dm in ([0, 1, 2] if int(dest.page) == 0 else [1]):
-				depth_mode = dm
-				_sync()
-				var vis_ctrls: Array[Control] = []
-				collect_visible.call(self, vis_ctrls, collect_visible)
-				_expect(vis_ctrls.size() >= 8, "destination %s exposes visible navigation and page controls" % str(dest))
-				for c in vis_ctrls:
-					_expect(not c.accessibility_name.strip_edges().is_empty(), "visible control missing accessibility_name on %s (text='%s')" % [str(dest), str(c.get("text"))])
-					a11y_checked += 1
+			var inner_variants: Array = [0]
+			if int(dest.page) == 8 and (sub_s == 1 or sub_s == 2):
+				inner_variants = [0, 1, 2]
+			elif int(dest.page) == 9:
+				inner_variants = [0, 1]
+			elif int(dest.page) == 10:
+				inner_variants = [0, 1, 2, 3]
+			for iv in inner_variants:
+				if int(dest.page) == 8 and sub_s == 1:
+					while enclosure.sound_bank != iv:
+						enclosure.toggle_sound_bank()
+				elif int(dest.page) == 8 and sub_s == 2:
+					enclosure.select_nozzle_view(iv)
+				elif int(dest.page) == 9:
+					missions_panel.select_mode(iv)
+				elif int(dest.page) == 10:
+					analyze_panel.select_tab(iv)
+				for dm in ([0, 1, 2] if int(dest.page) == 0 else [1]):
+					depth_mode = dm
+					_sync()
+					var vis_ctrls: Array[Control] = []
+					collect_visible.call(self, vis_ctrls, collect_visible)
+					_expect(vis_ctrls.size() >= 8, "destination %s exposes visible navigation and page controls" % str(dest))
+					for c in vis_ctrls:
+						_expect(not c.accessibility_name.strip_edges().is_empty(), "visible control missing accessibility_name on %s (text='%s')" % [str(dest), str(c.get("text"))])
+						a11y_checked += 1
+			if int(dest.page) == 8 and sub_s == 1:
+				while enclosure.sound_bank != 0:
+					enclosure.toggle_sound_bank()
+			elif int(dest.page) == 8 and sub_s == 2:
+				enclosure.select_nozzle_view(0)
+			elif int(dest.page) == 9:
+				missions_panel.select_mode(0)
+			elif int(dest.page) == 10:
+				analyze_panel.select_tab(0)
 	for th in THEMES.size():
 		scheme = th
 		_palette()

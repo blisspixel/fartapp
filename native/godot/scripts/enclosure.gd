@@ -871,9 +871,12 @@ func control_visible(id: String) -> bool:
 		if id.begins_with("enc_noz_m") or id == "enc_noz_copy":
 			return true
 		if nozzle_view == 0:
-			return (id.begins_with("enc_noz") and not id.begins_with("enc_noz_l") and not id.begins_with("enc_noz_t"))
+			return (
+				id == "enc_noz_live"
+				or (id.begins_with("enc_noz") and not id.begins_with("enc_noz_l") and not id.begins_with("enc_noz_t"))
+			)
 		if nozzle_view == 1:
-			return id.begins_with("enc_noz_l")
+			return id.begins_with("enc_noz_l") and id != "enc_noz_live"
 		return id.begins_with("enc_noz_t")
 	return id.begins_with("enc_mode") or id in ["enc_offgrid_ok", "enc_offgrid_bad", "enc_chill_flash", "enc_chill_mute", "enc_copy_cli"]
 
@@ -1296,10 +1299,13 @@ func _draw_nozzle(s) -> void:
 
 	# Top-right card: Mach-colored 33-station De Laval Cutaway + Centerline Mach/P Plot
 	s._box(348, 102, 892, 344)
-	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 52)
+	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 60)
 	var reg_id: String = _clip(str(reg.get("id", "unknown")).to_upper(), 28)
-	var live_tag: String = "   [LIVE RUST]" if live_nozzle_active else ""
-	s._text(372, 134, _clip(title + "   [" + reg_id + "]" + live_tag, 88), 17, s.accent if live_nozzle_active else s.ink, true)
+	var live_tag: String = "  [LIVE RUST]" if live_nozzle_active else ""
+	var badge_str: String = "[" + reg_id + "]" + live_tag
+	var badge_w: float = s.bold.get_string_size(badge_str, HORIZONTAL_ALIGNMENT_LEFT, -1, s._eff_px(12)).x
+	s._text(372, 134, title, 16, s.accent if live_nozzle_active else s.ink, true)
+	s._text(1216.0 - badge_w, 134, badge_str, 12, s.accent if live_nozzle_active else s.ink, true)
 
 	var cut_rect := Rect2(372, 152, 538, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), cut_rect)

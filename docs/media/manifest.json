@@ -178,12 +178,12 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 202412,
+      "bytes": 201332,
       "maxBytes": 350000,
-      "sha256": "a78ea810d18f7ef5b730c22d3cd9cb85733fedde7e3077067a92a88aa46739d6",
+      "sha256": "ba0aa5e5a3efe04f7a082dae50c1b575165529c3c722847bcd2b40a2fd2bd53c",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Anatomy)",
-      "sourceRevision": "bb5bb097031d837aa6956d7f5fa4bdc8616f6850",
+      "sourceRevision": "be3360df1dc18d718714cf210eb25962567d8ffe",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.7.2, its default interface font and the project mark",
@@ -197,6 +197,10 @@
         {
           "path": "docs/media/readme/anatomy.png",
           "sha256": "7883b56235da360d5c10d7d85a98f66abd9087118ae07aeae22af8d27ca91dcd"
+        },
+        {
+          "path": "docs/media/readme/anatomy.png",
+          "sha256": "a78ea810d18f7ef5b730c22d3cd9cb85733fedde7e3077067a92a88aa46739d6"
         }
       ],
       "referencedBy": [
@@ -210,12 +214,12 @@
       "status": "current",
       "width": 1280,
       "height": 800,
-      "bytes": 220808,
+      "bytes": 223501,
       "maxBytes": 350000,
-      "sha256": "e5ee65304ff50aa436ed63e6e981c02e6ec4c39f20f837c709455d009a472919",
+      "sha256": "7bdc4fd4ffe8c51969115ccbde6d411925181324ca0d0dce363137bee9084bef",
       "origin": "captured-from-project",
       "capture": "LAB_SCREEN_DIR=/tmp godot --path native/godot --audio-driver Dummy -- --smoke (Nozzle)",
-      "sourceRevision": "bb5bb097031d837aa6956d7f5fa4bdc8616f6850",
+      "sourceRevision": "be3360df1dc18d718714cf210eb25962567d8ffe",
       "license": "Apache-2.0",
       "rightsStatus": "approved-for-public-repository",
       "rightsBasis": "Captured directly from the project using Godot 4.7.2, its default interface font and the project mark",
@@ -225,6 +229,10 @@
         {
           "path": "docs/media/readme/nozzle.png",
           "sha256": "135109808d22eb784ff87bdeeb4cfa998fce667a4fe7ae0e01117f81b78a4915"
+        },
+        {
+          "path": "docs/media/readme/nozzle.png",
+          "sha256": "e5ee65304ff50aa436ed63e6e981c02e6ec4c39f20f837c709455d009a472919"
         }
       ],
       "referencedBy": [

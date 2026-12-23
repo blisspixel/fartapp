@@ -45,11 +45,14 @@ Pin the first run with `p`, select a preset from `1` through `5`, or type
 `set 120 1.1 0.8 1100` to evaluate any off-grid continuous bench setting live
 (`50..200 mL`, `0.5..2 mm²`, `Cd 0.6..0.9`, `350..4200 Pa`) and inspect the
 change in discharge time and spring frequency. Press `d` to cycle **Explorer / Lab / Research** depth without changing the run digest,
+`m` to toggle display-only **SI / Imperial** labels (keeping exports SI),
+`preset <id>` to switch preset (`player|student|biologist|propulsion|educator|researcher|accessible`),
 `w` to inspect reference world atmospheres (Earth, Everest, Mars Jezero, Titan,
 Moon vacuum), `u` to inspect multiverse fundamental constants (`c`, `k_B`, `h`,
-`G`, `N_A`), `n` to inspect De Laval aerospace nozzles (`shock-inside-bell`,
-Methalox, Nuclear H2, CERN Cryo He), `i` for full evidence, `c` to clear the
-comparison, `?` for help, and `q` to leave. Each preset is solved
+`G`, `N_A`), `n` or `nozzle <id> <chamber_pa>` to inspect or override De Laval nozzles,
+`e` for Escape-Earth missions, `k` for What-If budgets, `g` for 5-Gas reference voices,
+`i` for full evidence, `c` to clear the comparison, `?` for workspace help, and `q` to leave.
+Compare worker and in-process `fart-gdext` latency offline with `fart data worker-bench --compare-gdext`. Each preset is solved
 once per session. Use `--screen-reader` for an append-only text transcript or
 `--ascii` for simpler graphics. The digest matches `fart quick --preset N`
 or `fart bench V A Cd Pa`.
@@ -106,7 +109,7 @@ If you override `GOBIN` or Cargo's install root, use those directories instead.
 A released Go tag can be installed without a checkout:
 
 ```console
-go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.14
+go install github.com/blisspixel/fartapp/cmd/fartapp@v0.9.0-rc.15
 ```
 
 `fartapp version` prints the module version from that install. A commit is

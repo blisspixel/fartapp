@@ -60,14 +60,14 @@ Every tagged release bundle follows a reproducible verification pipeline:
    zero system-wide registry mutations, zero background daemons, and zero
    auto-elevation; uninstalling removes only the binary and user-created archives.
 
-## Verifying the rc.14 bundles
+## Verifying the rc.15 bundles
 
 Download the ZIP and matching JSON for your platform from GitHub Releases.
 Authenticate both before unpacking or executing anything. Using the Linux
 x86-64 pair as an example, run the following from the download directory.
 
 ```sh
-base=fartapp-v0.9.0-rc.14-x86_64-unknown-linux-gnu
+base=fartapp-v0.9.0-rc.15-x86_64-unknown-linux-gnu
 for file in "$base.zip" "$base.json" SHA256SUMS; do
   gh attestation verify "$file" --repo blisspixel/fartapp \
     --signer-workflow blisspixel/fartapp/.github/workflows/release.yml \
@@ -81,7 +81,7 @@ unzip "$base.zip" -d lab
 
 Check that the attestation source digest is the commit of the intended tag.
 The offline command checks the archive digest, linked metadata hashes, minimum
-release sequence (14 for rc.14), expiry against the system clock, and Ed25519
+release sequence (15 for rc.15), expiry against the system clock, and Ed25519
 signatures against compiled-in pinned keys (or an explicit `--pubkey <64-hex>`
 pin); unpinned CI builds signed with an ephemeral per-build key require either
 supplying the signed receipt's `--pubkey` or configuring `FART_TUF_ROOT_PUBKEY_HEX`
