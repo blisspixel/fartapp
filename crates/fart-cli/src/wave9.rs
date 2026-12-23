@@ -176,9 +176,106 @@ pub(super) fn run_field_cmd(
                 Err(e) => diagnostic(stderr, &format!("field mpi failed: {e}\n")),
             }
         }
+        Some("schlieren") => {
+            let mut case_name = "sod-shock-tube".to_owned();
+            let mut cells = 120usize;
+            let mut flux = RiemannFlux::Hllc;
+            let mut cmap = "cividis".to_owned();
+            let mut png: Option<OsString> = None;
+            let mut force = false;
+            let mut ascii = false;
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--case" {
+                    i += 1;
+                    let Some(c) = args.get(i).and_then(|v| v.to_str()) else {
+                        return diagnostic(stderr, "field schlieren: --case requires name\n");
+                    };
+                    case_name = c.to_owned();
+                } else if a == "--cells" {
+                    i += 1;
+                    let Some(Ok(v)) = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .map(str::parse::<usize>)
+                    else {
+                        return diagnostic(stderr, "field schlieren: --cells requires integer\n");
+                    };
+                    cells = v;
+                } else if a == "--flux" {
+                    i += 1;
+                    match args.get(i).and_then(|v| v.to_str()) {
+                        Some("hllc") => flux = RiemannFlux::Hllc,
+                        Some("rusanov") => flux = RiemannFlux::Rusanov,
+                        _ => return diagnostic(stderr, "invalid --flux; use hllc or rusanov\n"),
+                    }
+                } else if a == "--colormap" {
+                    i += 1;
+                    let Some(c) = args.get(i).and_then(|v| v.to_str()) else {
+                        return diagnostic(stderr, "field schlieren: --colormap requires name\n");
+                    };
+                    cmap = c.to_owned();
+                } else if a == "--png" {
+                    i += 1;
+                    let Some(p) = args
+                        .get(i)
+                        .filter(|p| crate::is_valid_output_path(p.as_os_str()))
+                    else {
+                        return diagnostic(
+                            stderr,
+                            "field schlieren: --png requires a valid path\n",
+                        );
+                    };
+                    png = Some(p.clone());
+                } else if a == "--force" {
+                    force = true;
+                } else if a == "--ascii" {
+                    ascii = true;
+                } else {
+                    return diagnostic(stderr, "unexpected argument for fart field schlieren\n");
+                }
+                i += 1;
+            }
+            let png_ref = png.as_deref().map(|p| (std::path::Path::new(p), force));
+            match fart_services::acoustics_lab::field_schlieren_json(
+                &case_name, cells, flux, &cmap, png_ref, ascii,
+            ) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("field schlieren failed: {e}\n")),
+            }
+        }
+        Some("replay") => {
+            let mut frames = 24usize;
+            let mut legacy_sine = false;
+            let mut i = 1;
+            while i < args.len() {
+                let a = args[i].to_str().unwrap_or("");
+                if a == "--frames" {
+                    i += 1;
+                    let Some(Ok(v)) = args
+                        .get(i)
+                        .and_then(|v| v.to_str())
+                        .map(str::parse::<usize>)
+                    else {
+                        return diagnostic(stderr, "field replay: --frames requires integer\n");
+                    };
+                    frames = v;
+                } else if a == "--legacy-sine" {
+                    legacy_sine = true;
+                } else {
+                    return diagnostic(stderr, "unexpected argument for fart field replay\n");
+                }
+                i += 1;
+            }
+            match fart_services::acoustics_lab::field_replay_json(frames, legacy_sine) {
+                Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("field replay failed: {e}\n")),
+            }
+        }
         _ => diagnostic(
             stderr,
-            "usage: fart field <benchmark|certify|abi|3d|mpi> ...\n",
+            "usage: fart field <benchmark|certify|abi|3d|mpi|schlieren|replay> ...\n",
         ),
     }
 }
@@ -253,6 +350,12 @@ pub(super) fn run_doctor_cmd(
     if crate::has_help_flag(args) {
         return output(help::DOCTOR.as_bytes(), stdout, stderr);
     }
+    if args
+        .first()
+        .is_some_and(|a| a == "--repo-check" || a == "--rust-coverage")
+    {
+        return run_doctor_repoquality(args, stdout, stderr);
+    }
     let view_arg = if args.len() == 2 && args[0] == "--view" {
         Some(args[1].to_str().unwrap_or(""))
     } else if args.len() == 1 {
@@ -272,7 +375,7 @@ pub(super) fn run_doctor_cmd(
     if !args.is_empty() {
         return diagnostic(
             stderr,
-            "usage: fart doctor [--view explorer|lab|research]\n",
+            "usage: fart doctor [--view explorer|lab|research | --repo-check | --rust-coverage FILE]\n",
         );
     }
     let doc = run_doctor_json();
@@ -284,6 +387,121 @@ pub(super) fn run_doctor_cmd(
         0
     } else {
         1
+    }
+}
+
+fn run_doctor_repoquality(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    let is_cov = args[0] == "--rust-coverage";
+    let mut profile: Option<&OsString> = None;
+    let mut root_arg: Option<&OsString> = None;
+    let mut format = "text";
+    let mut aggregate = 90.0_f64;
+    let mut package = 80.0_f64;
+    let mut i = if is_cov {
+        let Some(p) = args.get(1) else {
+            return diagnostic(stderr, "doctor --rust-coverage: missing <PROFILE.json>\n");
+        };
+        profile = Some(p);
+        2usize
+    } else {
+        1usize
+    };
+    while i < args.len() {
+        match args[i].to_str() {
+            Some("--root") => {
+                i += 1;
+                let Some(p) = args.get(i) else {
+                    return diagnostic(stderr, "doctor: --root requires directory path\n");
+                };
+                root_arg = Some(p);
+            }
+            Some("--format") if !is_cov => {
+                i += 1;
+                match args.get(i).and_then(|s| s.to_str()) {
+                    Some("text") => format = "text",
+                    Some("json") => format = "json",
+                    _ => return diagnostic(stderr, "doctor --repo-check: --format text|json\n"),
+                }
+            }
+            Some("--aggregate") if is_cov => {
+                i += 1;
+                let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
+                else {
+                    return diagnostic(stderr, "doctor --rust-coverage: invalid --aggregate\n");
+                };
+                aggregate = v;
+            }
+            Some("--package") if is_cov => {
+                i += 1;
+                let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
+                else {
+                    return diagnostic(stderr, "doctor --rust-coverage: invalid --package\n");
+                };
+                package = v;
+            }
+            _ => {
+                return diagnostic(
+                    stderr,
+                    "usage: fart doctor [--repo-check [--root PATH] [--format text|json] | --rust-coverage FILE [--root PATH] [--aggregate 90] [--package 80]]\n",
+                );
+            }
+        }
+        i += 1;
+    }
+
+    let root_pb = match root_arg {
+        Some(p) => std::path::PathBuf::from(p),
+        None => match fart_services::repoquality::find_repository_root(std::path::Path::new(".")) {
+            Ok(r) => r,
+            Err(e) => return diagnostic(stderr, &format!("doctor: {e}\n")),
+        },
+    };
+    if is_cov {
+        let p_path = std::path::Path::new(profile.unwrap().as_os_str());
+        return match fart_services::repoquality::check_rust_coverage(
+            &root_pb, p_path, aggregate, package,
+        ) {
+            Ok(res) => {
+                let code = output(res.report.as_bytes(), stdout, stderr);
+                if code != 0 {
+                    return code;
+                }
+                if res.failures.is_empty() {
+                    0
+                } else {
+                    diagnostic(
+                        stderr,
+                        &format!("Rust coverage policy failed: {}\n", res.failures.join("; ")),
+                    )
+                }
+            }
+            Err(e) => diagnostic(stderr, &format!("rust-coverage: {e}\n")),
+        };
+    }
+
+    match fart_services::repoquality::check_repository(&root_pb) {
+        Ok(res) => {
+            if format == "json" {
+                let j = fart_services::repoquality::repository_report_json(&root_pb, &res);
+                let code = output(format!("{j}\n").as_bytes(), stdout, stderr);
+                if code != 0 {
+                    return code;
+                }
+            } else {
+                let code = output(res.report.as_bytes(), stdout, stderr);
+                if code != 0 {
+                    return code;
+                }
+                if !res.failures.is_empty() {
+                    let _ = stderr.write_all(
+                        format!("repository policy failed: {}\n", res.failures.join("; "))
+                            .as_bytes(),
+                    );
+                }
+            }
+            if res.failures.is_empty() { 0 } else { 1 }
+        }
+        Err(e) => diagnostic(stderr, &format!("repository check failed: {e}\n")),
     }
 }
 

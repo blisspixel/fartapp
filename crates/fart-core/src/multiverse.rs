@@ -294,7 +294,7 @@ pub fn builtin_universes() -> Vec<UniverseSpec> {
             gravity_m_s2: 3.720_76,
             molecular_diameter_m: 3.3e-10,
             gas_label: "Martian CO2 surrogate".to_owned(),
-            nonclaim: "Ideal-gas Martian continuum approximation; omits CO2 vibrational relaxation.".to_owned(),
+            nonclaim: "Ideal-gas Martian continuum at 210 K; dispersion/attenuation via CO2 vibrational relaxation in acoustics_lab (Maurice et al. 2022).".to_owned(),
         },
         UniverseSpec {
             id: "moon-vacuum".to_owned(),

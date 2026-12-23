@@ -3,24 +3,29 @@
 //! The local experiment session is a narrow service candidate, not a general
 //! law capability boundary, ratified case identity, protocol server, or archive.
 
+pub mod acoustics_lab;
 pub mod agent_play;
 pub mod archive;
 pub mod artifact;
 pub mod ask;
+pub mod batch;
 pub mod bench;
 pub mod bench_solve;
 pub mod bench_stats;
 pub mod calc;
 pub mod capability;
+pub mod credibility;
 pub mod designer;
 pub mod dock;
 pub mod ed25519;
 pub mod ensemble;
 pub mod expansions;
 pub mod field_data;
+pub mod forensic;
 pub mod go_compat;
 mod json;
 pub mod lab10;
+pub mod missions;
 pub mod multiverse;
 mod parse;
 pub mod play;
@@ -29,6 +34,7 @@ pub mod profiles;
 pub mod propulsion;
 pub mod publish;
 pub mod quick;
+pub mod repoquality;
 mod report;
 pub mod restriction;
 pub mod scale;
@@ -37,6 +43,7 @@ pub mod vent;
 pub mod walk;
 pub mod worker;
 pub mod worksheet;
+pub mod workspace_catalog;
 pub mod worlds;
 
 use fart_core::{Transition, withdraw_fraction};

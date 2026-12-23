@@ -197,6 +197,49 @@ a solver-in-the-loop closure. Probabilistic field generation comes only after
 the narrower roles have trustworthy data, baselines, stability, and calibration
 evidence. The verified solver remains available as an authority and fallback.
 
+## Registered Wave 14 physical models
+
+Three physics and thermochemical modules shipped in Wave 14 (`#99`, `#100`,
+`#101`) and are tracked alongside the legacy solvers in the eight-factor
+NASA-STD-7009B credibility self-assessment (`#102`):
+
+- **`gas.flatus-mixture/v1`** ([`crates/fart-core/src/mixture.rs`](../crates/fart-core/src/mixture.rs)):
+  Six-species non-reacting mixture (`N2`, `CO2`, `CH4`, `H2`, `O2`, `H2O`)
+  defaulting to the Tomlin et al. (1991) volume-weighted `361:68:213` composition
+  with Suarez et al. (1997) Dirichlet/GC-TCD uncertainty bounds, Buck saturation
+  vapor pressure (`H2O`), Wilke mixture viscosity, NASA7 `cp`/`gamma`/`a`
+  thermodynamics, `1/sqrt(R*T)` discharge clock scaling, and explicit condensation/frost
+  flags at `5.5 MPa`. Literature volume shares do not calibrate transient flow rate.
+- **`valve.two-mass-fsi/v1`** ([`crates/fart-core/src/valve_fsi.rs`](../crates/fart-core/src/valve_fsi.rs)):
+  Self-oscillating six-state two-way coupled fluid-structure valve with
+  per-section Ishizaka-Flanagan midline contact (`h_i = h0/2 + x_i`), Fletcher
+  `(sigma1, sigma2)` classes, optional Starling collapsible-tube discharge law,
+  and a linearized Parlett-Reinsch/Francis Hopf onset eigenvalue analyzer
+  (`FSI-001`, `FSI-002`). Legacy sinusoidal forcing remains available via
+  opt-in `designer.driven-reed/v1` (`--legacy-sine`).
+- **`interface.wet-mucus/v1`** ([`crates/fart-core/src/wet_interface.rs`](../crates/fart-core/src/wet_interface.rs)):
+  Stage A couples Laplace + contact-line capillary bridge hysteresis/rupture and
+  regularized Reynolds squeeze-film damping directly into `valve.two-mass-fsi/v1`
+  with bit-exact zero forces when dry. Stage B provides decoupled Pilch-Erdman
+  `We_crit(Oh)` entrainment breakup screening, `DRO-001` $d^2$-law evaporation,
+  and `DRO-002` sub-3-cell continuum breakup refusal; mucosal surface rheology
+  parameters remain uncalibrated teaching defaults.
+- **`mission.escape-earth-by-nozzle/v1` & `acoustics.array-planetary/v1`**
+  ([`crates/fart-core/src/missions.rs`](../crates/fart-core/src/missions.rs),
+  [`crates/fart-core/src/acoustics_lab.rs`](../crates/fart-core/src/acoustics_lab.rs)):
+  Wave C1 (`#103`–`#106`) adds nozzle/gravity-turn orbital mission sizing,
+  What-If boundary studies, numerical schlieren/topography PNGs (`flow_viz.rs`,
+  `png_encode.rs`), DAS/CSM mic array localization (`ACO-001`), Mars CO2
+  vibrational relaxation, and bounded `sofa.hrir-table/v1` binaural tables.
+- **`rarefied.gas-dynamics/v1`, `physics.strong-gravity/v1`, & `forensic.audio-inference/v1`**
+  ([`crates/fart-core/src/rarefied.rs`](../crates/fart-core/src/rarefied.rs),
+  [`crates/fart-core/src/strong_gravity.rs`](../crates/fart-core/src/strong_gravity.rs),
+  [`crates/fart-core/src/forensic.rs`](../crates/fart-core/src/forensic.rs)):
+  Wave C2 (`#107`–`#109`, `#116`, `#118`) adds Maxwell slip / Clausing effusion /
+  seeded TPMC, Schwarzschild lapse + $1/M^2$ tidal refusal + Parker wind nozzle,
+  forensic YIN $f_0(t)$ + ABC posterior + PPC inference, and true full-profile
+  exact Riemann L1 gates for `fart field benchmark`.
+
 ## Learned-model evidence
 
 Every scientific learned model adds a versioned model card with:

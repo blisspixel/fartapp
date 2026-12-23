@@ -29,6 +29,10 @@ Play, worlds, sound & artifacts:
   calc         Exact rational units, GUM propagation, roots, intervals & fit.
   universe     Multiverse fundamental constants (c, k_B, h, G, N_A) & soundboard.
   propulsion   De Laval nozzles, normal shocks, real-gas Z & Hohmann transfers.
+  mission      Flagship Escape-Earth & What-If orbital/energy/containment series.
+  acoustics    Virtual phased mic arrays (ACO-001), SPL maps, Mars CO2 & HRTF.
+  forensic     Forensic Audio Lab parameter & uncertainty inference from WAV.
+  batch        Deterministic parallel physics batch solver & study replayer.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -50,6 +54,7 @@ Sessions, archives, agents & surfaces:
   evidence     Capture, inspect, verify, replay, or reconstruct .fartevidence.
   archive      Capture, inspect, verify, replay, migrate, or export .fart.
   ask          Compile prose into a dry-run proposal and receipt.
+  catalog      List every command grouped by workspace & user task.
   worker       Run the persistent bounded JSON-lines local Rust worker.
   mcp          Expose the MCP 2026-07-28 stdio JSON-RPC adapter.
   a2a          Inspect the A2A 1.0 Agent Card, tasks, & spectator view.
@@ -64,6 +69,7 @@ Sessions, archives, agents & surfaces:
 
 Start here:
   fart 3
+  fart catalog
   fart quick --preset reference
   fart tui --scene rp1 --width 100 --height 24
   fart doctor
@@ -287,12 +293,13 @@ a SHA-256 interpretation receipt without mutating a session or running a solver.
 ";
 
 pub(super) const MODEL: &str = "\
-Versioned model registry
+Versioned model registry & NASA-STD-7009B credibility self-assessment
 
 Usage:
   fart model list
   fart model inspect <model-id>
   fart model compare <model-a> <model-b>
+  fart model credibility [--model <id>] [--format json|csv|text]
 ";
 
 pub(super) const CAPABILITY: &str = "\
@@ -322,15 +329,19 @@ Usage:
   fart quick [--preset reference|big-butt|small-butt|squeaker|whoopee|
                        trombone|bubble-tuba|rocket-pfft|stealth-poot|1..5]
              [--mode physical|diagnostic] [--sample-rate hz]
+             [--gas flatus-mixture|flatus-dry|suarez|dry-air|air|...] [--rh 0..1]
+             [--film-um UM] [--film-viscosity PA_S]
+             [--fletcher outward|inward|sideways] [--collapsible] [--legacy-sine]
              [--distance m] [--room anechoic|tiled-bathroom|concert-hall|
                                     quiet-library|outdoor-field|mars-canyon]
              [--flyby m_s] [--azimuth-deg -90..90] [--stereo]
              [--wav out.wav] [--force] [--no-joke] [--vacuum] [--format text|json]
 
 Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
-independent physics checks, coupled two-mass valve monopole audio, optional 3D
-room reverb / retarded-time Doppler flyby / Woodworth-Schlosberg binaural stereo,
-digital peak/RMS ceilings, and read-only humor cues. No ITU-T H.872 ear exposure claim.
+independent physics checks, coupled two-way FSI two-mass valve acoustics
+(with opt-in --legacy-sine, humid flatus mixture, and thin-film mucus options),
+optional 3D room reverb / Doppler / binaural stereo, and read-only humor cues.
+No ITU-T H.872 ear exposure claim.
 ";
 
 pub(super) const BROADCAST: &str = "\
@@ -445,6 +456,9 @@ Usage:
   fart field abi
   fart field 3d [--dims nx,ny,nz] [--steps 4]
   fart field mpi [--nx 16] [--ranks 4] [--steps 6]  (in-process domain decomposition)
+  fart field schlieren [--case sod-shock-tube|uniform] [--cells 120] [--flux hllc|rusanov]
+                       [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart field replay [--frames 24] [--legacy-sine]
 ";
 
 pub(super) const SURROGATE: &str = "\
@@ -456,11 +470,13 @@ Usage:
 ";
 
 pub(super) const DOCTOR: &str = "\
-Offline Lab self-diagnosis and Explorer/Lab/Research depth views
+Offline Lab self-diagnosis, depth views, and Rust repository policy checks (#92)
 
 Usage:
   fart doctor
   fart doctor --view explorer|lab|research
+  fart doctor --repo-check [--root PATH] [--format text|json]
+  fart doctor --rust-coverage <PROFILE.json> [--root PATH] [--aggregate 90] [--package 80]
 ";
 
 pub(super) const CONFIG: &str = "\
@@ -490,9 +506,11 @@ pub(super) const TUI: &str = "\
 
 Usage:
   fart tui --dock
-  fart tui --live [--ascii] [--screen-reader]
+  fart tui --live [--ascii] [--screen-reader] [--units si|imperial]
+  fart tui --workspaces [--width 20..240] [--ascii] [--screen-reader]
   fart tui [--scene rp1|no-occurrence|chill] [--width 20..240]
            [--height 8..120] [--ascii] [--screen-reader] [--no-joke]
+           [--units si|imperial]
 ";
 
 pub(super) const ENCLOSURE: &str = "\
@@ -505,16 +523,51 @@ Usage:
 ";
 
 pub(super) const EXPAND: &str = "\
-Post-3.0 expansion packs (multiphase, extreme regimes, G5, Apocalypse)
+Post-3.0 expansion packs (multiphase, rarefied, strong-gravity, extreme regimes, G5, Apocalypse)
 
 Usage:
   fart expand bubble [--radius-mm 2.0]
   fart expand chemistry [--odor-ppm 0.05] [--hazard-ppm 0.0]
-  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|
-                    relativistic|alternate-dimensional|cosmological>
-                   [--scale 1.0]
+  fart expand pack rarefied [--kn 0.03] [--length-over-radius 1.0] [--tpmc]
+                            [--seed 42] [--preset mems-micro-orifice|mems-squeeze-film-reed|cryo-he-lhc-beamline]
+  fart expand pack strong-gravity [--mass-solar 4.3e6] [--r-over-rs 10.0] [--source-length-m 0.1]
+                                  [--local-freq-hz 200.0] [--local-duration-s 0.5]
+  fart expand pack stellar --parker [--mass-solar 1.0] [--temp-k 1.5e6] [--mu 0.6]
+  fart expand pack <orbital|planetary|plasma-mhd|stellar|relativistic|
+                    alternate-dimensional|cosmological> [--scale 1.0]
   fart expand consortium
   fart expand apocalypse <laboratory|planetary|stellar> [--energy-j 1.0]
+";
+
+pub(super) const FORENSIC: &str = "\
+Forensic Audio Lab (#109): YIN f0 contour, spectral metrics, ABC inference & PPC
+
+Usage:
+  fart forensic <FILE.wav> [--format text|json|sr] [--no-joke]
+                           [--seed U64] [--candidates 8..96]
+                           [--csv PATH] [--json-out PATH] [--force]
+";
+
+pub(super) const BATCH: &str = "\
+Deterministic parallel batch physics solver (#117)
+
+Usage:
+  fart batch [--count N] [--sampler sobol|philox]
+             [--observable t99_s|t90_s|elapsed_s|impulse_ns|log_t99_s]
+             [--mode physics|full] [--seed U64] [--threads 1..32]
+             [--block-size N] [--tolerance REL] [--cache PATH]
+             [--output PATH] [--force]
+";
+
+pub(super) const CATALOG: &str = "\
+Read-only task catalog grouped by the five user workspaces (#110)
+
+Usage:
+  fart catalog [--workspace play|bench|analyze|library|settings]
+               [--format text|json|sr]
+
+Lists all 52 commands, user presets, and desktop screen equivalents cleanly
+without altering physics or reading user state.
 ";
 
 pub(super) const VERSION: &str = "\
@@ -542,7 +595,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("model")]
         | [Some("model"), Some("list")]
         | [Some("model"), Some("inspect")]
-        | [Some("model"), Some("compare")] => Some(MODEL),
+        | [Some("model"), Some("compare")]
+        | [Some("model"), Some("credibility")] => Some(MODEL),
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("dock")] => Some(DOCK),
@@ -552,6 +606,11 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("calc")] | [Some("calc"), _] => Some(CALC),
         [Some("universe")] | [Some("universe"), _] => Some(UNIVERSE),
         [Some("propulsion")] | [Some("propulsion"), _] => Some(PROPULSION),
+        [Some("mission")] | [Some("mission"), _] => Some(MISSION),
+        [Some("acoustics")] | [Some("acoustics"), _] => Some(ACOUSTICS),
+        [Some("forensic")] => Some(FORENSIC),
+        [Some("batch")] => Some(BATCH),
+        [Some("catalog")] => Some(CATALOG),
         [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
@@ -596,7 +655,12 @@ pub(super) const DOCK: &str = "Usage: fart dock [--jsonl|--spectator]\nSelect a 
 pub(super) const BENCH: &str = "\
 Usage:
   fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH] [--force]
-  fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M] [--wav PATH] [--force]
+  fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M]
+                    [--gas NAME] [--rh 0..1] [--film-um UM] [--film-viscosity PA_S]
+                    [--fletcher outward|inward|sideways] [--legacy-sine] [--wav PATH] [--force]
+  fart bench sensitivity [--observable clock-log|clock|onset|spl|flatus-sound-speed]
+                         [--samples N] [--seed U64] [--format json|csv]
+  fart bench topography [--nx N] [--nt N] [--colormap NAME] [--png PATH] [--force] [--ascii]
   fart bench solve VOL AREA CD PRESSURE T99 [--uncertainty DT]
   fart bench bellows V0_ML VF_ML SQUEEZE_S AREA_MM2 CD GAUGE_PA [options]
   fart bench spectrum VOLUME_ML AREA_MM2 CD PRESSURE_PA | --wav PATH
@@ -641,6 +705,38 @@ Usage:
 Worlds: earth-sea-level, everest-8849m, mars-jezero, titan-surface, venus-55km, moon-vacuum, iss-cabin.
 Characters (fictional starting points): mika, tomas, priya, kofi.
 Returns deterministic JSON without mutating original runs.
+";
+
+pub(super) const MISSION: &str = "\
+Flagship Escape-Earth (#103) and What-If mission series (#104)
+
+Usage:
+  fart mission list [--format text|json|sr]
+  fart mission escape-earth [--variant cold-gas|vacuum-air|h2-rich|heated-gas|
+                             methalox|ntr-h2|lunar|silt-moonlet]
+                            [--origin earth|moon|mars|silt-moonlet]
+                            [--target orbit|escape] [--gas NAME]
+                            [--temp K] [--pressure PA] [--ambient PA]
+                            [--area-ratio R] [--stages 1..6] [--eps 0.08]
+                            [--dt 0.5] [--payload KG] [--predict KG]
+                            [--format json|text|sr] [--no-joke]
+  fart mission run <containment|15kt|planet-binding>
+                   [--body earth|moon|silt-moonlet|laboratory]
+                   [--pressure PA] [--predict VAL]
+                   [--format json|text|sr] [--no-joke]
+";
+
+pub(super) const ACOUSTICS: &str = "\
+Acoustic measurement lab (#106): mic arrays, beamforming, SPL maps & SOFA HRTF
+
+Usage:
+  fart acoustics array [--freq HZ] [--dipole-x N] [--x M] [--y M]
+                       [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart acoustics map [--world ID] [--band-hz HZ] [--grid N]
+                     [--colormap NAME] [--png PATH] [--force] [--ascii]
+  fart acoustics planetary [--world earth-standard|everest-summit|mars-jezero|
+                            titan-cryo|moon-vacuum] [--freq HZ] [--distance M]
+  fart acoustics hrtf [--sofa FILE.json] [--builtin] [--azimuth DEG] [--elevation DEG]
 ";
 
 pub(super) const DATA: &str = "\

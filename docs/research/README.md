@@ -25,6 +25,12 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 - [Inverse problem and likelihood](EXPERIMENT_DESIGN.md) derives the hidden vent experiment and tests an exact ambiguity in the solver.
 - [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
 - [Play design](PLAY_DESIGN.md) proposes challenges and a way to evaluate learning and enjoyment separately.
+- [Validation dataset plan & NASA-STD-7009B credibility](VALIDATION_PLAN.md) defines the empirical validation error equation, public dataset bounds, non-biological rig path, and eight-factor credibility self-assessment tables.
+- [Flagship Escape-Earth mission](../missions/ESCAPE_EARTH.md) and [What-If mission series](../missions/WHAT_IF.md) teach cold-gas nozzle sizing, Tsiolkovsky staging limits, thin-wall hoop stress, expansion exergy, and relativistic binding budgets.
+- [Flow visualization & Acoustic Measurement Lab](../ACOUSTICS_LAB.md) documents numerical schlieren, synced replays, pressure topography, virtual mic beamforming (`ACO-001`), Mars CO2 vibrational dispersion, and SOFA HRIR tables.
+- [Rarefied Gas Dynamics & Strong-Gravity Scales](../RAREFIED_AND_GRAVITY.md) documents Maxwell slip, Clausing effusion, seeded MolFlow-style TPMC (`#107`), Schwarzschild redshift/tidal limits, and the Parker isothermal wind nozzle (`#108`).
+- [Forensic Audio Lab](../FORENSIC_AUDIO.md) documents YIN $f_0(t)$ contour tracking, crackle detection, ABC posterior inference, dry-vs-wet comparison, identifiability bounds, and posterior predictive checks (`#109`).
+- [Parallel Batch Engine, Lazy Spectrograms & MCP Study Continuation](../BATCH_AND_STUDY.md) documents bit-identical 16-lane Goertzel kernels, projection-on-read architecture, deterministic `std::thread::scope` batching (`fart batch`, `eval_batch`), and bounded stateless MCP `study_eval` continuations (`#115`, `#117`, `#119`).
 - [Lab guide](../LAB.md) describes what ships, from the spectral estimator to the orbit and energy comparisons.
 
 ## Trace a result

@@ -1,12 +1,10 @@
 extends RefCounted
 ## Page 8: Multiverse Fundamental Constants Lab (Earth CODATA SI default),
 ## Playable real-physics soundboard (Humor changes the caption only,
-## inside the Gear Settings panel), and 3.0 Native Reference Enclosure.
-## Presentation only. Every constant, Planck scale, CERN dimensionless ledger,
-## soundboard PCM16 clip, and enclosure frame comes directly from Rust via res://enclosure.json.
-## Zero OS.execute / zero unverified subprocess execution.
+## inside the Gear Settings panel), Native Reference Enclosure, and live
+## off-atlas solves delegated directly via bounded argv to the sibling Rust core (`fart`).
 
-const SUBTAB_LABELS = ["Worlds", "Sounds", "Nozzle", "3.0 Lab"]
+const SUBTAB_LABELS = ["Constants", "Sounds", "Nozzle", "Enclosure"]
 const ALLOWED_UNIVERSES = [
 	"earth-standard",
 	"mars-jezero",
@@ -114,6 +112,10 @@ var nozzle_index := 0
 var nozzle_status := ""
 var sweep_active := false
 var sweep_index := 2
+var live_p0_scale := 1.0
+var live_nozzle_active := false
+var live_nozzle_eval := {}
+var live_nozzle_error := ""
 var launch_index := 0
 var transfer_index := 0
 var mode_index := 0
@@ -126,6 +128,7 @@ var fun_anim_active := false
 var worker_status := "Idle — select Valid Off-Grid Check or Test Invalid Input."
 var worker_detail := "Verified continuous domain: 50..200 mL · 0.5..2.0 mm² · Cd 0.6..0.9 · 350..4200 Pa."
 var worker_is_error := false
+var live_offgrid_eval := {}
 var host
 
 func setup(studio) -> bool:
@@ -263,7 +266,7 @@ func setup(studio) -> bool:
 		)
 		studio.controls["enc_noz" + str(i)].add_theme_font_size_override("font_size", 12)
 		studio.controls["enc_noz" + str(i)].accessibility_name = "Select De Laval nozzle " + _clip(raw_nlbl, 48)
-	studio._btn("enc_noz_sweep", "Shock Sweep: Off", Rect2(40, 366, 260, 32), toggle_nozzle_sweep)
+	studio._btn("enc_noz_sweep", "Shock Sweep: Off", Rect2(40, 356, 260, 28), toggle_nozzle_sweep)
 	studio.controls.enc_noz_sweep.add_theme_font_size_override("font_size", 12)
 	studio.controls.enc_noz_sweep.accessibility_name = "Toggle interactive P0/Pb normal-shock pressure sweep"
 	var sweep_slider := HSlider.new()
@@ -271,13 +274,31 @@ func setup(studio) -> bool:
 	sweep_slider.max_value = maxi(nozzle_sweep_frames.size() - 1, 1)
 	sweep_slider.step = 1
 	sweep_slider.value = sweep_index
-	sweep_slider.position = Vector2(40, 424)
-	sweep_slider.size = Vector2(260, 24)
+	sweep_slider.position = Vector2(40, 404)
+	sweep_slider.size = Vector2(260, 22)
 	sweep_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	sweep_slider.accessibility_name = "Scrub nozzle chamber-to-ambient pressure ratio P0/Pb"
 	sweep_slider.value_changed.connect(_on_sweep_slider)
 	studio.add_child(sweep_slider)
 	sliders.append(sweep_slider)
+	var live_p0_slider := HSlider.new()
+	live_p0_slider.min_value = 0.75
+	live_p0_slider.max_value = 1.55
+	live_p0_slider.step = 0.025
+	live_p0_slider.value = 1.0
+	live_p0_slider.position = Vector2(40, 452)
+	live_p0_slider.size = Vector2(260, 22)
+	live_p0_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	live_p0_slider.accessibility_name = "Adjust off-atlas chamber pressure scale P0/P0_base for live Rust solver"
+	live_p0_slider.value_changed.connect(_on_live_p0_slider)
+	studio.add_child(live_p0_slider)
+	sliders.append(live_p0_slider)
+	studio._btn("enc_noz_live", "Live 1.125x P0", Rect2(40, 482, 174, 30), run_live_nozzle_default)
+	studio.controls.enc_noz_live.add_theme_font_size_override("font_size", 12)
+	studio.controls.enc_noz_live.accessibility_name = "Solve off-atlas nozzle pressure case through live Rust CLI"
+	studio._btn("enc_noz_reset", "Atlas", Rect2(220, 482, 80, 30), reset_live_nozzle)
+	studio.controls.enc_noz_reset.add_theme_font_size_override("font_size", 12)
+	studio.controls.enc_noz_reset.accessibility_name = "Reset nozzle plate to prebaked atlas row"
 	for li in mini(launches.size(), 4):
 		var l_entry: Variant = launches[li]
 		var raw_llbl: String = str((l_entry as Dictionary).get("short_label", "Vehicle " + str(li))) if l_entry is Dictionary else ("Vehicle " + str(li))
@@ -300,7 +321,7 @@ func setup(studio) -> bool:
 		)
 		studio.controls["enc_noz_t" + str(ti)].add_theme_font_size_override("font_size", 13)
 		studio.controls["enc_noz_t" + str(ti)].accessibility_name = "Select interplanetary transfer " + _clip(raw_tlbl, 48)
-	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 464, 260, 36), copy_cli)
+	studio._btn("enc_noz_copy", "Copy CLI", Rect2(40, 520, 260, 32), copy_cli)
 
 	# Sub-tab 3: 7 3.0 Native Enclosure Modes + Off-Grid Validation + Chill comfort toggles
 	for i in MODE_LABELS.size():
@@ -342,6 +363,11 @@ func select_mode(idx: int) -> void:
 func select_nozzle(idx: int) -> void:
 	nozzle_index = clampi(idx, 0, maxi(nozzles.size() - 1, 0))
 	sweep_active = false
+	live_nozzle_active = false
+	live_nozzle_error = ""
+	live_p0_scale = 1.0
+	if sliders.size() > 1:
+		sliders[1].set_value_no_signal(1.0)
 	if host:
 		host._sync()
 
@@ -354,6 +380,8 @@ func toggle_nozzle_sweep() -> void:
 	if nozzle_sweep_frames.is_empty():
 		return
 	sweep_active = not sweep_active
+	if sweep_active:
+		live_nozzle_active = false
 	if host:
 		host._sync()
 
@@ -362,8 +390,114 @@ func _on_sweep_slider(val: float) -> void:
 		return
 	sweep_index = clampi(int(round(val)), 0, nozzle_sweep_frames.size() - 1)
 	sweep_active = true
+	live_nozzle_active = false
 	if host:
 		host._sync()
+
+func _find_rust_binary() -> String:
+	var exe_name: String = "fart.exe" if OS.get_name() == "Windows" else "fart"
+	var candidates: Array[String] = []
+	var env_bin: String = OS.get_environment("FART_BIN").strip_edges()
+	if not env_bin.is_empty():
+		candidates.append(env_bin)
+	var exe_dir: String = OS.get_executable_path().get_base_dir()
+	if not exe_dir.is_empty():
+		candidates.append(exe_dir.path_join(exe_name))
+		candidates.append(exe_dir.path_join("../cli/" + exe_name))
+		candidates.append(exe_dir.path_join("../../../cli/" + exe_name))
+	var home_dir: String = OS.get_environment("HOME").strip_edges()
+	if not home_dir.is_empty():
+		candidates.append(home_dir.path_join(".local/bin/" + exe_name))
+	var proj_dir: String = ProjectSettings.globalize_path("res://")
+	if not proj_dir.is_empty():
+		candidates.append(proj_dir.path_join("../../target/release/" + exe_name))
+		candidates.append(proj_dir.path_join("../../target/debug/" + exe_name))
+	for cand in candidates:
+		if not cand.is_empty() and FileAccess.file_exists(cand) and not DirAccess.dir_exists_absolute(cand):
+			return cand
+	return ""
+
+func _execute_rust_json(argv: PackedStringArray, expected_schema: String) -> Dictionary:
+	var bin_path: String = _find_rust_binary()
+	if bin_path.is_empty():
+		return {"_error": "Live Rust binary (`fart`) not found beside app or via FART_BIN."}
+	var output := []
+	var rc: int = OS.execute(bin_path, argv, output, false)
+	if rc != 0 or output.is_empty():
+		return {"_error": "Live Rust solver returned exit code %d." % rc}
+	var raw_text: String = str(output[0]).strip_edges()
+	if raw_text.is_empty() or raw_text.length() > 2_097_152:
+		return {"_error": "Live Rust solver returned empty or oversized JSON."}
+	var parsed: Variant = JSON.parse_string(raw_text)
+	if not (parsed is Dictionary):
+		return {"_error": "Live Rust solver returned malformed JSON."}
+	var doc: Dictionary = parsed
+	if not expected_schema.is_empty() and str(doc.get("schema", "")) != expected_schema:
+		return {"_error": "Unexpected solver schema: " + str(doc.get("schema", ""))}
+	var sha: String = str(doc.get("record_sha256", ""))
+	if sha.length() != 64:
+		return {"_error": "Live Rust response missing 64-hex record_sha256."}
+	return doc
+
+func _on_live_p0_slider(val: float) -> void:
+	live_p0_scale = clampf(val, 0.75, 1.55)
+	if absf(live_p0_scale - 1.0) < 0.005:
+		reset_live_nozzle()
+		return
+	run_live_nozzle_offatlas(live_p0_scale)
+
+func run_live_nozzle_default() -> void:
+	run_live_nozzle_offatlas(1.125 if absf(live_p0_scale - 1.0) < 0.005 else live_p0_scale)
+
+func reset_live_nozzle() -> void:
+	live_nozzle_active = false
+	live_nozzle_eval = {}
+	live_nozzle_error = ""
+	live_p0_scale = 1.0
+	if sliders.size() > 1:
+		sliders[1].set_value_no_signal(1.0)
+	if host:
+		host.status = "Returned to prebaked atlas nozzle row."
+		host._sync()
+
+func run_live_nozzle_offatlas(p0_scale: float = 1.125) -> bool:
+	var idx: int = clampi(nozzle_index, 0, maxi(nozzles.size() - 1, 0))
+	if idx >= nozzles.size() or not (nozzles[idx] is Dictionary):
+		return false
+	var base: Dictionary = nozzles[idx]
+	var sp: Dictionary = base.get("spec", {}) if base.get("spec", null) is Dictionary else {}
+	var nid: String = _safe_token(str(sp.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
+	var base_p0: float = maxf(_num(sp, "chamber_pressure_pa", 120000.0), 1000.0)
+	var scale: float = clampf(p0_scale, 0.75, 1.55)
+	if absf(scale - 1.0) < 0.005:
+		scale = 1.125
+	var target_p0: float = base_p0 * scale
+	var res: Dictionary = _execute_rust_json(
+		PackedStringArray(["propulsion", "nozzle", nid, "--chamber-pa", "%.3f" % target_p0]),
+		"fart.propulsion-nozzle/v1"
+	)
+	if res.has("_error"):
+		live_nozzle_active = false
+		live_nozzle_error = str(res._error)
+		if host:
+			host.status = live_nozzle_error
+			host._sync()
+		return false
+	live_p0_scale = scale
+	if sliders.size() > 1:
+		sliders[1].set_value_no_signal(scale)
+	sweep_active = false
+	live_nozzle_eval = res
+	live_nozzle_active = true
+	live_nozzle_error = ""
+	if host:
+		var sha: String = str(res.get("record_sha256", ""))
+		host.status = "Solved off-atlas via live Rust core (%s · SHA %s)." % [nid, sha.left(12)]
+		host._sync()
+	return true
+
+func nozzle_scope_line() -> String:
+	return "Scope: quasi-1D ideal-gas + adiabatic shock + Redlich-Kwong audit + 2-body Keplerian transfer (simulation only)."
 
 func select_launch(idx: int) -> void:
 	launch_index = clampi(idx, 0, maxi(launches.size() - 1, 0))
@@ -433,6 +567,8 @@ func active_sound() -> Dictionary:
 	return {}
 
 func active_nozzle() -> Dictionary:
+	if live_nozzle_active and not live_nozzle_eval.is_empty():
+		return live_nozzle_eval
 	if sweep_active and sweep_index >= 0 and sweep_index < nozzle_sweep_frames.size() and nozzle_sweep_frames[sweep_index] is Dictionary:
 		return nozzle_sweep_frames[sweep_index]
 	if nozzle_index >= 0 and nozzle_index < nozzles.size() and nozzles[nozzle_index] is Dictionary:
@@ -524,9 +660,22 @@ func run_offgrid_valid() -> void:
 		if host:
 			host._sync()
 		return
-	worker_is_error = false
-	worker_status = "Off-grid domain check OK (123.5 mL · 1.15 mm² · Cd 0.77 · 1450 Pa)"
-	worker_detail = "Run via CLI or worker:  fart bench 123.5 1.15 0.77 1450   |   fart worker"
+	var res: Dictionary = _execute_rust_json(
+		PackedStringArray(["bench", "123.5", "1.15", "0.77", "1450"]),
+		"fart.bench/v1"
+	)
+	if not res.has("_error"):
+		live_offgrid_eval = res
+		worker_is_error = false
+		var sha: String = str(res.get("record_sha256", ""))
+		var t99_ms: float = _num(res, "t99_s", 0.0) * 1000.0
+		worker_status = "Live Rust solve OK: t99 = %.2f ms · SHA-256 %s" % [t99_ms, sha.left(16)]
+		worker_detail = "123.5 mL · 1.15 mm² · Cd 0.77 · 1450 Pa via sibling Rust binary (`fart bench`)"
+	else:
+		live_offgrid_eval = {}
+		worker_is_error = false
+		worker_status = "Off-grid domain check OK (123.5 mL · 1.15 mm² · Cd 0.77 · 1450 Pa)"
+		worker_detail = "Run via CLI or worker:  fart bench 123.5 1.15 0.77 1450   |   fart worker"
 	if host:
 		host._sync()
 
@@ -601,7 +750,10 @@ func copy_cli() -> void:
 			var nz: Dictionary = active_nozzle()
 			var nspec: Dictionary = nz.get("spec", {}) if nz.get("spec", null) is Dictionary else {}
 			var nid: String = _safe_token(str(nspec.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
-			cmd = "fart propulsion nozzle %s" % nid
+			if live_nozzle_active:
+				cmd = "fart propulsion nozzle %s --chamber-pa %.3f" % [nid, _num(nspec, "chamber_pressure_pa", 120000.0)]
+			else:
+				cmd = "fart propulsion nozzle %s" % nid
 	else:
 		var f: Dictionary = active_frame()
 		var cli_mode: String = _safe_token(str(f.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
@@ -641,6 +793,8 @@ func control_active(id: String) -> bool:
 		if id == "enc_noz_m" + str(nozzle_view):
 			return true
 		if nozzle_view == 0:
+			if live_nozzle_active:
+				return id == "enc_noz_live"
 			if sweep_active:
 				return id == "enc_noz_sweep"
 			return id == "enc_noz" + str(nozzle_index)
@@ -668,6 +822,8 @@ func sync_controls(s) -> void:
 			btn.accessibility_name = ("Play sound preset " if s.humor else "Synthesize acoustic preset ") + _clip(label, 48)
 	s.controls.enc_snd_play.text = "Audition" if s.humor else "Synthesize"
 	s.controls.enc_snd_play.accessibility_name = "Audition the selected acoustic preset" if s.humor else "Synthesize the selected acoustic preset"
+	if s.controls.has("enc_noz_live"):
+		s.controls.enc_noz_live.text = "Live %.3fx P0" % (1.125 if absf(live_p0_scale - 1.0) < 0.005 else live_p0_scale)
 	if s.controls.has("enc_noz_sweep"):
 		if sweep_active and not nozzle_sweep_frames.is_empty():
 			var sf: Dictionary = active_nozzle()
@@ -1002,23 +1158,22 @@ func _draw_nozzle(s) -> void:
 
 	s._text(42, 198, "De Laval Aerospace Nozzles", 15, s.ink, true)
 	var pr_live: float = _num(sp, "chamber_pressure_pa", 0.0) / maxf(_num(sp, "ambient_pressure_pa", 1.0), 1e-3)
-	s._text(42, 416, "P0/Pb Shock Slider (%s)" % ("Vac" if _num(sp, "ambient_pressure_pa", 0.0) <= 0.0 else _sci(pr_live)), 12, s.accent if sweep_active else s.muted, sweep_active)
-	s._text(42, 524, "Aerospace Solver Legend", 14, s.ink, true)
-	s._text(42, 548, "• Drag P0/Pb slider to march", 12, s.muted)
-	s._text(42, 566, "  normal shock -> PM expansion", 12, s.muted)
-	s._text(42, 590, "• Bright vertical bar = standing", 12, s.muted)
-	s._text(42, 608, "  Rankine-Hugoniot normal shock", 12, s.muted)
-	s._text(42, 632, "• Rays at exit = Prandtl-Meyer", 12, s.muted)
-	s._text(42, 650, "  underexpanded expansion fan", 12, s.muted)
-	s._text(42, 676, "• Redlich-Kwong Z flags real-gas", 12, s.muted)
-	s._text(42, 694, "  departures (>2% from ideal gas)", 12, s.muted)
-	s._text(42, 724, "CLI: fart propulsion nozzle|launch", 11, s.accent, true)
+	s._text(42, 398, "P0/Pb Shock Slider (%s)" % ("Vac" if _num(sp, "ambient_pressure_pa", 0.0) <= 0.0 else _sci(pr_live)), 12, s.accent if sweep_active else s.muted, sweep_active)
+	s._text(42, 446, "Off-Atlas Live P0 Scale (%.3fx)" % live_p0_scale, 12, s.accent if live_nozzle_active else s.muted, live_nozzle_active)
+	s._text(42, 578, "Aerospace Solver Legend", 14, s.ink, true)
+	s._text(42, 602, "• Drag P0/Pb slider -> shock to PM", 12, s.muted)
+	s._text(42, 624, "• Drag P0 scale -> live Rust solve", 12, s.muted)
+	s._text(42, 646, "• Red bar = standing normal shock", 12, s.muted)
+	s._text(42, 668, "• Rays = Prandtl-Meyer expansion", 12, s.muted)
+	s._text(42, 690, "• Redlich-Kwong Z (>2% non-ideal)", 12, s.muted)
+	s._text(42, 720, "CLI: fart propulsion nozzle|launch", 11, s.accent, true)
 
 	# Top-right card: Mach-colored 33-station De Laval Cutaway + Centerline Mach/P Plot
 	s._box(348, 102, 892, 344)
-	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 60)
-	var reg_id: String = _clip(str(reg.get("id", "unknown")).to_upper(), 32)
-	s._text(372, 134, _clip(title + "   [" + reg_id + "]", 88), 17, s.ink, true)
+	var title: String = _clip(str(sp.get("display_name", "De Laval Nozzle")), 52)
+	var reg_id: String = _clip(str(reg.get("id", "unknown")).to_upper(), 28)
+	var live_tag: String = "   [LIVE RUST]" if live_nozzle_active else ""
+	s._text(372, 134, _clip(title + "   [" + reg_id + "]" + live_tag, 88), 17, s.accent if live_nozzle_active else s.ink, true)
 
 	var cut_rect := Rect2(372, 152, 538, 212)
 	s.draw_style_box(s._style(s.paper, s.faint, 10, 1), cut_rect)
@@ -1138,8 +1293,8 @@ func _draw_nozzle(s) -> void:
 	var gas_id: String = _clip(str(sp.get("gas_id", "air")), 24)
 	s._text(372, 394, "Chamber: %s Pa · %.0f K   ·   Ambient: %s Pa   ·   Gas: %s (γ=%.3f)   ·   A_e/A_t = %.2f" % [_sci(_num(sp, "chamber_pressure_pa", 0.0)), _num(sp, "chamber_temperature_k", 300.0), _sci(_num(sp, "ambient_pressure_pa", 0.0)), gas_id, _num(sp, "gamma", 1.4), _num(sp, "area_ratio", 1.0)], 12, s.ink)
 	var nid_safe: String = _safe_token(str(sp.get("id", "earth-bench-de-laval")), ALLOWED_NOZZLES, "earth-bench-de-laval")
-	var cli_str: String = "fart propulsion sweep shock-inside-bell --steps 9" if sweep_active else ("fart propulsion nozzle %s" % nid_safe)
-	s._text(372, 422, "CLI: %s   ·   SHA-256: %s" % [cli_str, _clip(str(ev.get("record_sha256", "")), 20)], 12, s.accent, true)
+	var cli_str: String = "fart propulsion sweep shock-inside-bell --steps 9" if sweep_active else ("fart propulsion nozzle %s --chamber-pa %.3f" % [nid_safe, _num(sp, "chamber_pressure_pa", 120000.0)] if live_nozzle_active else ("fart propulsion nozzle %s" % nid_safe))
+	s._text(372, 422, _clip("CLI: %s   ·   SHA-256: %s" % [cli_str, str(ev.get("record_sha256", "")).left(20)], 108), 12, s.accent, true)
 
 	# Bottom-right card: Propulsion Performance, Real-Gas Z & KSP/JPL Hohmann Bench
 	s._box(348, 464, 892, 286)
@@ -1176,7 +1331,7 @@ func _draw_nozzle(s) -> void:
 			var ok_m: bool = bool(mt.get("transfer_feasible", false))
 			s._text(372, oy, "• %s  |  Δv avail %s m/s vs Hohmann %s m/s  [%s]" % [bname, _sci(dv_av), _sci(dv_req), "FEASIBLE" if ok_m else "SHORT"], 12, s.ink if ok_m else s.accent)
 			oy += 22
-	s._text(372, 732, "Scope: quasi-1D ideal-gas + adiabatic shock + Redlich-Kwong audit + 2-body Keplerian transfer (simulation only).", 11, s.muted)
+	s._text(372, 732, nozzle_scope_line(), 11, s.muted)
 
 func _draw_ascent(s) -> void:
 	var ev: Dictionary = active_launch()
@@ -1439,14 +1594,14 @@ func _draw_enclosure(s) -> void:
 		return
 	var cli_mode: String = _safe_token(str(frame.get("cli_mode", "reference")), ALLOWED_MODES, "reference")
 
-	s._text(42, 164, "3.0 Enclosure Modes", 17, s.ink, true)
+	s._text(42, 164, "Enclosure Modes", 17, s.ink, true)
 	s._text(42, 372, "Off-Grid Validation", 16, s.ink, true)
 
-	# Top-right card: Synchronized 3.0 Native Enclosure Stage
+	# Top-right card: Synchronized Native Enclosure Stage
 	s._box(348, 102, 892, 344)
 	var mode_title: String = MODE_LABELS[mode_index]
 	var rev: int = int(clampf(_num(frame, "presentation_revision", 0.0), 0.0, 1e9))
-	s._text(372, 134, "3.0 Native Enclosure   /   %s   (rev %d)" % [mode_title, rev], 19, s.ink, true)
+	s._text(372, 134, "Native Enclosure   /   %s   (rev %d)" % [mode_title, rev], 19, s.ink, true)
 
 	var room_on: bool = bool(frame.get("spatial_room_active", false))
 	var audio_on: bool = bool(frame.get("audio_active", false)) and not chill_muted

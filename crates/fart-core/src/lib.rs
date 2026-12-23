@@ -13,6 +13,7 @@ mod numeric;
 use numeric::{product_over, sum_products_over};
 
 pub mod acoustics;
+pub mod acoustics_lab;
 pub mod ascent;
 pub mod bellows;
 pub mod blowdown;
@@ -21,21 +22,31 @@ pub mod expansions;
 pub mod field;
 pub mod field3d;
 pub mod fit;
+pub mod flow_viz;
+pub mod forensic;
 pub mod identifiability;
+pub mod missions;
+pub mod mixture;
 pub mod multiverse;
 pub mod plot_svg;
+pub mod png_encode;
 pub mod prng;
 pub mod propulsion;
 pub mod quantities;
+pub mod rarefied;
 pub mod realgas;
 pub mod restriction;
 pub mod room_acoustics;
 pub mod roots;
 pub mod rp1;
+pub mod sensitivity;
 pub mod spectrum;
 pub mod streaming;
+pub mod strong_gravity;
 pub mod timeseries;
 pub mod translation;
+pub mod valve_fsi;
+pub mod wet_interface;
 
 /// Derived SI state quantities, checked for finite positive representability.
 #[derive(Clone, Copy, Debug, PartialEq)]

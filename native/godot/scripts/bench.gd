@@ -13,6 +13,7 @@ const NAMES = ["Whisper", "Murmur", "Braaap", "Aftershock", "Thunderhead"]
 const SCIENCE_NAMES = ["Level 1 (Low)", "Level 2 (Gentle)", "Level 3 (Ref)", "Level 4 (High)", "Level 5 (Peak)"]
 const MODES = ["Experiment", "Compare", "Evidence"]
 var KEEP = Color("192629")
+var hosted_in_studio := false
 var humor_on := true
 var reduced_motion := false
 var large_text := false
@@ -64,18 +65,22 @@ func _ready() -> void:
 	add_child(speaker)
 	speaker.volume_db = -14
 	add_child(chamber)
-	chamber.position = Vector2(339, 194)
-	chamber.size = Vector2(894, 269)
-	_button("export", "Save image", Rect2(1090, 21, 146, 38), _export)
+	chamber.position = Vector2(339, 206 if hosted_in_studio else 194)
+	chamber.size = Vector2(894, 260 if hosted_in_studio else 269)
+	var top_btn_y: float = 86.0 if hosted_in_studio else 19.0
+	var top_btn_h: float = 34.0 if hosted_in_studio else 42.0
+	_button("export", "Save image", Rect2(1090, top_btn_y if hosted_in_studio else 21, 146, top_btn_h if hosted_in_studio else 38), _export)
 	for i in 3:
-		_button("mode%d" % i, MODES[i], Rect2(412 + 147 * i, 19, 139, 42), _change_mode.bind(i))
+		var mx: float = (336.0 + 138.0 * i) if hosted_in_studio else (412.0 + 147.0 * i)
+		var mw: float = 130.0 if hosted_in_studio else 139.0
+		_button("mode%d" % i, MODES[i], Rect2(mx, top_btn_y, mw, top_btn_h), _change_mode.bind(i))
 	for i in 5:
 		_button("run%d" % i, "0%d      %s" % [i + 1, NAMES[i]], Rect2(40, 164 + i * 68, 242, 58), _select.bind(i))
 	_button("pin", "Pin as baseline", Rect2(40, 554, 242, 42), _pin)
 	_button("audio", "Audio off", Rect2(40, 640, 242, 42), _toggle_sound)
 	_button("motion", "Replay speed   1×", Rect2(40, 694, 242, 40), _speed)
 	_button("play", "Replay", Rect2(354, 659, 93, 46), _play)
-	_button("copy", "Copy command", Rect2(1019, 123, 193, 40), _copy)
+	_button("copy", "Copy command", Rect2(1019, 138 if hosted_in_studio else 123, 193, 38), _copy)
 	save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	save_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	save_dialog.filters = PackedStringArray(["*.png ; PNG image"])
@@ -330,6 +335,8 @@ func _seek(t: float) -> void:
 	_sync()
 
 func _gui_input(event: InputEvent) -> void:
+	if hosted_in_studio and event is InputEventMouseButton and event.position.y < 79:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		scrubbing = event.pressed and waveform.has_point(event.position)
 	if scrubbing and (event is InputEventMouseButton or event is InputEventMouseMotion):
@@ -349,17 +356,20 @@ func _draw() -> void:
 	if records.is_empty():
 		return
 	var r: Dictionary = records[selected].report
-	draw_rect(Rect2(0, 0, 1280, 800), INK)
-	draw_texture_rect(logo, Rect2(26, 7, 65, 65), false)
-	_label(100, 48, "F.A.R.T. Lab", 25, TEXT, true)
-	_rule(0, 80, 1280)
+	if hosted_in_studio:
+		draw_rect(Rect2(0, 79, 1280, 721), INK)
+	else:
+		draw_rect(Rect2(0, 0, 1280, 800), INK)
+		draw_texture_rect(logo, Rect2(26, 7, 65, 65), false)
+		_label(100, 48, "F.A.R.T. Lab", 25, TEXT, true)
+		_rule(0, 80, 1280)
 	_label(40, 121, "Run library", 22, TEXT, true)
 	_label(40, 146, "Choose an intensity preset", 14, MUTED)
 	_rule(40, 517, 282)
 	_label(40, 542, "BASELINE     0%d   %s" % [base + 1, _run_name(base)], 13, GOLD, true)
 	_label(40, 626, "PLAYBACK", 13, MUTED, true)
 	draw_line(Vector2(316, 80), Vector2(316, 752), EDGE)
-	_box(336, 104, 900, 503)
+	_box(336, 128 if hosted_in_studio else 104, 900, 479 if hosted_in_studio else 503)
 	if mode == 0:
 		_experiment(r)
 	elif mode == 1:
@@ -376,24 +386,25 @@ func _draw() -> void:
 	_label(697, 781, "1–5  Run      Space  Replay      P  Pin      C  Compare      E  Evidence      M  Audio", 13, MUTED)
 
 func _experiment(r: Dictionary) -> void:
-	_label(359, 138, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
-	_label(358, 179, _run_name(selected), 34, TEXT, true)
+	var dy: float = 18.0 if hosted_in_studio else 0.0
+	_label(359, 138 + dy, "RUN  0%d     /     DISCHARGE" % (selected + 1), 13, TRACE, true)
+	_label(358, 179 + dy, _run_name(selected), 34, TEXT, true)
 	var proj_label := "Analytical starting-jet projection · Drag to tilt"
 	var proj_w := font.get_string_size(proj_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	_label(1218.0 - proj_w, 139, proj_label, 13, MUTED)
+	_label(1218.0 - proj_w, 139 + dy, proj_label, 13, MUTED)
 	var spd_label := "Visual replay  %.2f×   /   Audio  1×" % speed
 	var spd_w := font.get_string_size(spd_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	_label(1218.0 - spd_w, 166, spd_label, 14, GOLD)
+	_label(1218.0 - spd_w, 166 + dy, spd_label, 14, GOLD)
 	for i in range(22):
-		for j in range(7):
-			draw_circle(Vector2(365 + 40 * i, 210 + 39 * j), 1, EDGE)
+		for j in range(7 if not hosted_in_studio else 6):
+			draw_circle(Vector2(365 + 40 * i, 210 + dy + 39 * j), 1, EDGE)
 	for x in range(360, 1216, 10):
-		draw_line(Vector2(x, 471), Vector2(x, 465 if x % 50 == 0 else 468), EDGE)
-	_label(360, 495, "Nozzle exit (x = 0)", 13, MUTED)
+		draw_line(Vector2(x, 471 + dy * 0.5), Vector2(x, (465 if x % 50 == 0 else 468) + dy * 0.5), EDGE)
+	_label(360, 495 + dy * 0.4, "Nozzle exit (x = 0)", 13, MUTED)
 	var scope_label := "Reduced jet/ring projection · not 3D CFD"
 	var scope_w := font.get_string_size(scope_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	_label(1218.0 - scope_w, 495, scope_label, 13, MUTED)
-	_rule(337, 514, 1235)
+	_label(1218.0 - scope_w, 495 + dy * 0.4, scope_label, 13, MUTED)
+	_rule(337, 514 + dy * 0.3, 1235)
 	var tp_label := "4× true peak" if r.listening.has("intersample_true_peak_dbfs") else "Sample peak"
 	var tp_val: float = r.listening.get("intersample_true_peak_dbfs", r.listening.true_peak_dbfs)
 	var metrics := [
@@ -425,27 +436,30 @@ func _values(r: Dictionary) -> Array:
 	return [r.morphology.overpressure_pa, r.morphology.reservoir_volume_m3 * 1e6, r.morphology.aperture_area_m2 * 1e6, r.accurate_elapsed_s * 1000, r.oscillator.fundamental_flutter_hz, r.exterior.jet_kinetic_energy_j * 1000]
 
 func _comparison(r: Dictionary) -> void:
-	_label(364, 151, "Run comparison", 26, TEXT, true)
-	_label(364, 183, "Each preset changes multiple inputs. Differences cannot isolate a single cause.", 15, MUTED)
+	var dy: float = 16.0 if hosted_in_studio else 0.0
+	_label(364, 151 + dy, "Run comparison", 26, TEXT, true)
+	_label(364, 183 + dy, "Each preset changes multiple inputs. Differences cannot isolate a single cause.", 15, MUTED)
 	var first := _values(records[base].report)
 	var second := _values(r)
 	var titles := ["Overpressure (Pa)", "Reservoir (mL)", "Opening (mm²)", "Discharge (ms)", "Spring scale (Hz)", "Jet energy (mJ)"]
-	_label(365, 231, "QUANTITY", 13, MUTED, true)
-	_label(605, 231, "0%d   %s" % [base + 1, NAMES[base]], 16, GOLD, true)
-	_label(806, 231, "0%d   %s" % [selected + 1, NAMES[selected]], 16, TRACE, true)
-	_label(1057, 231, "CHANGE", 13, MUTED, true)
+	_label(365, 231 + dy, "QUANTITY", 13, MUTED, true)
+	_label(605, 231 + dy, "0%d   %s" % [base + 1, NAMES[base]], 16, GOLD, true)
+	_label(806, 231 + dy, "0%d   %s" % [selected + 1, NAMES[selected]], 16, TRACE, true)
+	_label(1057, 231 + dy, "CHANGE", 13, MUTED, true)
+	var step_y: float = 48.0 if hosted_in_studio else 52.0
 	for i in titles.size():
-		var y := 273 + i * 52
-		_rule(365, y - 28, 1200)
+		var y := 273 + dy + i * step_y
+		_rule(365, y - 26, 1200)
 		_label(365, y, titles[i], 16)
 		_label(605, y, "%.3f" % first[i], 17, GOLD)
 		_label(806, y, "%.3f" % second[i], 17, TRACE)
 		_label(1057, y, "%+.3f" % (second[i] - first[i]), 17)
-	_label(365, 580, "P  Pin the selected run as a baseline. Use 1–5 to switch the second column.", 14, MUTED)
+	_label(365, 588 if hosted_in_studio else 580, "P  Pin the selected run as a baseline. Use 1–5 to switch the second column.", 14, MUTED)
 
 func _evidence(r: Dictionary) -> void:
-	_label(365, 152, "Run 0%d   /   Evidence" % (selected + 1), 26, TEXT, true)
-	_label(365, 192, "fart quick --preset %d --format json" % (selected + 1), 18, TRACE)
+	var dy: float = 16.0 if hosted_in_studio else 0.0
+	_label(365, 152 + dy, "Run 0%d   /   Evidence" % (selected + 1), 26, TEXT, true)
+	_label(365, 192 + dy, "fart quick --preset %d --format json" % (selected + 1), 18, TRACE)
 	var rows := [
 		["Account", r.preset_patch.preset_id + "    /    " + r.schema],
 		["Clock", "Isothermal air surrogate, fixed opening. Time to pressure equilibrium."],
@@ -453,14 +467,15 @@ func _evidence(r: Dictionary) -> void:
 		["Spring frequency", "Coupled RK4 valve & aeroacoustic decomposition; see JSON for modes."],
 		["Audio", "Synthesized PCM, 48 kHz mono, 4× BS.1770-5 intersample true-peak checked."],
 		["Scope", "An illustrative model. No empirical biological or listening safety claim."]]
+	var row_step: float = 40.0 if hosted_in_studio else 42.0
 	for i in rows.size():
-		var y := 241 + 42 * i
-		_rule(365, y - 26, 1205)
+		var y := 241 + dy + row_step * i
+		_rule(365, y - 24, 1205)
 		_label(365, y, rows[i][0], 15, MUTED)
 		_label(582, y, rows[i][1], 15)
-	_label(365, 507, "PHYSICS + AUDIO    /    SHA-256", 12, GOLD, true)
-	_label(365, 535, r.physics_audio_digest, 15)
-	_label(365, 579, "The waveform shows 256 windows of absolute sample peaks. Time runs left to right.", 14, MUTED)
+	_label(365, 512 if hosted_in_studio else 507, "PHYSICS + AUDIO    /    SHA-256", 12, GOLD, true)
+	_label(365, 538 if hosted_in_studio else 535, r.physics_audio_digest, 15)
+	_label(365, 582 if hosted_in_studio else 579, "The waveform shows 256 windows of absolute sample peaks. Time runs left to right.", 14, MUTED)
 
 func _smoke() -> void:
 	for i in 5:

@@ -32,12 +32,13 @@ const (
 )
 
 var (
-	ErrInvalidRegistry  = errors.New("invalid assurance registry")
-	ErrUnknownInvariant = errors.New("unknown assurance invariant")
-	idPattern           = regexp.MustCompile(`^[A-Z]{2,8}-[0-9]{3}$`)
-	tokenPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]{0,95}$`)
-	checkNamePattern    = regexp.MustCompile(`^(Test|Fuzz)[A-Z0-9_][A-Za-z0-9_]{0,119}$`)
-	milestonePattern    = regexp.MustCompile(`^v[0-9]{1,2}\.[0-9]{1,2}$`)
+	ErrInvalidRegistry   = errors.New("invalid assurance registry")
+	ErrUnknownInvariant  = errors.New("unknown assurance invariant")
+	idPattern            = regexp.MustCompile(`^[A-Z]{2,8}-[0-9]{3}$`)
+	tokenPattern         = regexp.MustCompile(`^[a-z][a-z0-9-]{0,95}$`)
+	checkNamePattern     = regexp.MustCompile(`^(Test|Fuzz)[A-Z0-9_][A-Za-z0-9_]{0,119}$`)
+	rustCheckNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,119}$`)
+	milestonePattern     = regexp.MustCompile(`^v[0-9]{1,2}\.[0-9]{1,2}$`)
 )
 
 //go:embed registry.json
@@ -173,10 +174,9 @@ func validateInvariant(value Invariant, checks map[string]Check, tolerances map[
 	localDeclarations := make(map[string]bool)
 	for _, check := range value.Checks {
 		declaration := check.File + ":" + check.Name
-		if !tokenPattern.MatchString(check.ID) || !ValidRepositoryPath(check.File) || !strings.HasSuffix(check.File, "_test.go") ||
-			check.Package != "./"+path.Dir(check.File) || !checkNamePattern.MatchString(check.Name) ||
-			localChecks[check.ID] || localDeclarations[declaration] {
-			return errors.New("invalid or duplicate Go check reference")
+		if !tokenPattern.MatchString(check.ID) || !ValidRepositoryPath(check.File) ||
+			!validCheckReference(check) || localChecks[check.ID] || localDeclarations[declaration] {
+			return errors.New("invalid or duplicate check reference")
 		}
 		if previous, exists := checks[check.ID]; exists && previous != check {
 			return errors.New("one check ID has conflicting declarations")
@@ -196,6 +196,18 @@ func validateInvariant(value Invariant, checks map[string]Check, tolerances map[
 		seenBenchmarks[reference.ID] = true
 	}
 	return nil
+}
+
+func validCheckReference(check Check) bool {
+	if strings.HasSuffix(check.File, "_test.go") {
+		return check.Package == "./"+path.Dir(check.File) && checkNamePattern.MatchString(check.Name)
+	}
+	if strings.HasSuffix(check.File, ".rs") {
+		parts := strings.Split(check.File, "/")
+		return len(parts) >= 4 && parts[0] == "crates" && parts[2] == "tests" &&
+			check.Package == "crate:"+parts[1] && rustCheckNamePattern.MatchString(check.Name)
+	}
+	return false
 }
 
 func validateReferences(references []EvidenceReference, required bool) error {

@@ -116,15 +116,15 @@ fn propulsion_launch_transfer_and_sweep_cli_roundtrip() {
 
 #[test]
 fn mcp_18_tools_worker_worksheet_and_ask_unification() {
-    // 1. MCP tools/list exposes all 18 read-only tools and each new tool executes cleanly.
+    // 1. MCP tools/list exposes all 20 read-only tools and each new tool executes cleanly.
     let list_req = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
     let list_resp: Value =
         serde_json::from_str(&fart_services::agent_play::handle_mcp_jsonrpc(list_req)).unwrap();
     let tools = list_resp["result"]["tools"].as_array().unwrap();
     assert_eq!(
         tools.len(),
-        18,
-        "expected 18 MCP tools, got {}",
+        27,
+        "expected 27 MCP tools, got {}",
         tools.len()
     );
 

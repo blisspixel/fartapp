@@ -15,7 +15,7 @@ use crate::roots::brent_dekker;
 /// Extended species properties for Peng-Robinson EOS and NASA7 `c_p(T)/R`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RealGasSpecies {
-    /// Stable wire identifier (`"air"`, `"nitrogen-n2"`, `"helium-he"`, `"methane-ch4"`, `"hydrogen-h2"`, `"co2"`, `"lox-o2"`, `"methalox-exhaust"`, `"sf6"`).
+    /// Stable wire identifier (`"air"`, `"nitrogen-n2"`, `"helium-he"`, `"methane-ch4"`, `"hydrogen-h2"`, `"co2"`, `"lox-o2"`, `"methalox-exhaust"`, `"sf6"`, `"h2o"`).
     pub id: String,
     /// Human-readable display label.
     pub display_name: String,
@@ -107,7 +107,7 @@ impl RealGasSpecies {
     }
 }
 
-/// Curated catalog of 9 gases with Pitzer acentric factors and NIST/NASA Glenn 7-term `c_p(T)/R`.
+/// Curated catalog of 10 gases with Pitzer acentric factors and NIST/NASA Glenn 7-term `c_p(T)/R`.
 pub fn builtin_real_gas_species() -> Vec<RealGasSpecies> {
     vec![
         RealGasSpecies {
@@ -282,6 +282,30 @@ pub fn builtin_real_gas_species() -> Vec<RealGasSpecies> {
             // Matches NIST c_p(298 K)/R ~ 11.67 -> gamma ~ 1.094, rising to ~18 at 1000 K
             nasa_low: [1.860_5, 4.568_0e-2, -4.782_0e-5, 2.110_0e-8, -3.150_0e-12],
             nasa_high: [14.62, 3.45e-3, -1.25e-6, 2.0e-10, -1.1e-14],
+        },
+        RealGasSpecies {
+            id: "h2o".to_owned(),
+            display_name: "Water Vapor (H2O)".to_owned(),
+            molar_mass_kg_mol: 0.018_015_28,
+            critical_temperature_k: 647.096,
+            critical_pressure_pa: 22_064_000.0,
+            acentric_factor: 0.344,
+            reference_gamma: 1.328,
+            // McBride, Gordon & Reno (1993) / GRI-Mech 3.0 NASA7 coefficients
+            nasa_low: [
+                4.198_640_56,
+                -2.036_434_10e-3,
+                6.520_402_11e-6,
+                -5.487_970_62e-9,
+                1.771_978_17e-12,
+            ],
+            nasa_high: [
+                3.033_992_49,
+                2.176_918_04e-3,
+                -1.640_725_18e-7,
+                -9.704_198_70e-11,
+                1.682_009_92e-14,
+            ],
         },
     ]
 }

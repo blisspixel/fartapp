@@ -12,6 +12,7 @@ benchmarks occupy a separate namespace; shared IDs do not establish equivalence.
 | ID | Lifecycle | Owner responsibility | Milestone | Invariant |
 | --- | --- | --- | --- | --- |
 | [ACC-001](#acc-001) | design-candidate | account-contract | v0.8 | Every enabled projection cites one authoritative Lab account without inventing causal structure |
+| [ACO-001](#aco-001) | executable-candidate | rust-acoustics-lab | v0.13 | Virtual microphone array recovers analytical monopole and dipole pressure levels, phase, distance law, and directivity and localizes the source within Rayleigh diffraction resolution |
 | [ART-001](#art-001) | design-candidate | artifact-contract | v0.15 | Spatial artifacts declare projection, distortion, and loss |
 | [CAP-001](#cap-001) | executable-candidate | go-capability-oracles | v0.8 | Capability reports keep current fields distinct and do not present them as one universal algebra |
 | [CAP-002](#cap-002) | executable-candidate | go-capability-oracles | v0.8 | Evaluated requires one profile-validated outcome; not evaluated exposes no outcome |
@@ -29,6 +30,10 @@ benchmarks occupy a separate namespace; shared IDs do not establish equivalence.
 | [CMP-001](#cmp-001) | design-candidate | compute-contract | v0.8 | Backend choice cannot silently change laws, rules, equations, or precision class |
 | [CMP-002](#cmp-002) | design-candidate | compute-contract | v0.17 | Accelerated results preserve certified observables within tolerance |
 | [DET-001](#det-001) | design-candidate | identity-contract | v0.8 | Presentation streams cannot change physical identity |
+| [DRO-001](#dro-001) | executable-candidate | rust-wet-interface | v0.10 | Isolated droplet evaporation reproduces the analytic d-squared shrinkage slope and exact latent heat transfer budget |
+| [DRO-002](#dro-002) | executable-candidate | rust-wet-interface | v0.10 | Droplet count estimation explicitly refuses unresolved droplets spanning fewer than three grid cells |
+| [FSI-001](#fsi-001) | executable-candidate | rust-valve-fsi-solver | v0.10 | With flow off, free two-mass interface decay recovers coupled damped normal-mode frequencies and logarithmic decrement |
+| [FSI-002](#fsi-002) | executable-candidate | rust-valve-fsi-solver | v0.10 | Below linearized Hopf instability onset, the coupled interface exhibits passive decay with zero self-excited growth and closes both mass and fluid-structure-wet energy ledgers |
 | [ID-001](#id-001) | design-candidate | identity-contract | v0.9 | Replay presents a record and never claims recurrence |
 | [ID-002](#id-002) | design-candidate | identity-contract | v0.9 | Re-enactment receives a fresh record nonce without inventing a source-law identity change |
 | [JSON-001](#json-001) | executable-candidate | strict-json-adapters | v0.8 | Strict JSON adapters reject ambiguous, malformed, or over-budget documents before typed decoding |
@@ -73,6 +78,35 @@ None declared; this evidence remains open.
 Separate verification benchmarks:
 
 No relationship declared.
+
+## ACO-001
+
+Virtual microphone array recovers analytical monopole and dipole pressure levels, phase, distance law, and directivity and localizes the source within Rayleigh diffraction resolution
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-acoustics-lab`. Milestone: `v0.13`.
+
+Applicability: Free-field harmonic monopole/dipole analytical array radiation and Delay-and-Sum / CSM beamforming in crates/fart-core/src/acoustics\_lab.rs.
+
+Tolerance profile `aco-analytic-v0alpha1`: Relative pressure magnitude below 1e-12, phase error below 1e-9 rad, localization error below 0.5\*Rayleigh resolution.
+
+Open direction: Extend verification to reverberant multi-source CLEAN-SC deconvolution and measured SOFA datasets
+
+Declared Go checks:
+
+- `aco-001-check-01`: `aco_001_array_recovers_monopole_and_dipole_fields` in [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/acoustics_lab.rs](../crates/fart-core/src/acoustics_lab.rs): Free-field complex monopole/dipole phasor synthesizer and DAS/CSM beamformers.
+- [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs): Analytical 1/r level, -k\*r phase, dipole cos(theta) directivity, and source localization test.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave15_acoustics_lab.rs](../crates/fart-core/tests/wave15_acoustics_lab.rs): Off-axis 90-degree dipole mic returns near-zero pressure and singular sub-millimetre distances are refused.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:ACO-001`, `partial-support`: Analytical free-field monopole and dipole array check; physical calibrated test-stand array measurements remain open.
 
 ## ART-001
 
@@ -601,6 +635,122 @@ None declared; this evidence remains open.
 Separate verification benchmarks:
 
 No relationship declared.
+
+## DRO-001
+
+Isolated droplet evaporation reproduces the analytic d-squared shrinkage slope and exact latent heat transfer budget
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-wet-interface`. Milestone: `v0.10`.
+
+Applicability: Stage B isolated single-droplet d-squared evaporation closure in crates/fart-core/src/wet\_interface.rs.
+
+Tolerance profile `wet-numerical-v0alpha1`: Relative d-squared error and latent energy residual below 1e-12; strict sub-3-cell droplet count refusal.
+
+Open direction: Couple droplet evaporation and two-way vapor shielding into 3D multiphase transport
+
+Declared Go checks:
+
+- `dro-001-check-01`: `dro_001_isolated_evaporation_matches_d2_law` in [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/wet_interface.rs](../crates/fart-core/src/wet_interface.rs): Isolated d-squared evaporation solver and latent energy mass conservation check.
+- [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs): Analytic d0^2 - K\*t parity and enthalpy budget verification.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs): Negative droplet diameters, unclosed mass-to-latent-heat accounting, or non-finite inputs are rejected.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:DRO-001`, `partial-support`: Ideal isolated d-squared droplet check without spray shielding or convective Sherwood enhancement.
+
+## DRO-002
+
+Droplet count estimation explicitly refuses unresolved droplets spanning fewer than three grid cells
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-wet-interface`. Milestone: `v0.10`.
+
+Applicability: Stage B Eulerian/Lagrangian resolution gate in crates/fart-core/src/wet\_interface.rs preventing numerical three-cell peak artifacts.
+
+Tolerance profile `wet-numerical-v0alpha1`: Relative d-squared error and latent energy residual below 1e-12; strict sub-3-cell droplet count refusal.
+
+Open direction: Add multi-grid parcel count convergence under AMR refinement
+
+Declared Go checks:
+
+- `dro-002-check-01`: `dro_002_breakup_refuses_below_three_cells` in [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/wet_interface.rs](../crates/fart-core/src/wet_interface.rs): Grid resolution threshold d\_32 / dx &gt;= 3.0 gate returning explicit refusal when under-resolved.
+- [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs): Positive acceptance &gt;= 3 cells and negative withholding &lt; 3 cells.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave14_wet_interface.rs](../crates/fart-core/tests/wave14_wet_interface.rs): Sub-3-cell droplet diameters withhold fabricated counts cleanly with DRO-002 refusal verdict.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:DRO-002`, `partial-support`: Gate check withholding under-resolved droplet counts; full multi-grid multiphase breakup convergence remains open.
+
+## FSI-001
+
+With flow off, free two-mass interface decay recovers coupled damped normal-mode frequencies and logarithmic decrement
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-valve-fsi-solver`. Milestone: `v0.10`.
+
+Applicability: Zero-overpressure free-decay regime of the lumped two-mass Ishizaka-Flanagan interface in crates/fart-core/src/valve\_fsi.rs.
+
+Tolerance profile `fsi-numerical-v0alpha1`: Free-decay frequency within 1 Hz, logarithmic decrement within 0.03, energy balance residual below 1e-9 J, and mass residual below 1e-12 kg within declared timestep refinement.
+
+Open direction: Extend contact-phase implicit midpoint MMS and calibrate against a non-biological elastomer rig
+
+Declared Go checks:
+
+- `fsi-001-check-01`: `fsi_001_free_decay_matches_coupled_modes` in [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/valve_fsi.rs](../crates/fart-core/src/valve_fsi.rs): Coupled 6-state RK4 solver and normal-mode coupling implementation.
+- [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs): Zero-flow free decay frequency, logarithmic decrement, and Designer 1.354763 ratio verification.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs): Unstable timesteps or incorrect spring/damping matrices violate coupled normal-mode eigenfrequencies or energy conservation.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:FSI-001`, `partial-support`: Lumped free-decay verification; full continuum elastomer validation remains open.
+
+## FSI-002
+
+Below linearized Hopf instability onset, the coupled interface exhibits passive decay with zero self-excited growth and closes both mass and fluid-structure-wet energy ledgers
+
+Lifecycle: `executable-candidate`. Owner responsibility: `rust-valve-fsi-solver`. Milestone: `v0.10`.
+
+Applicability: Sub-onset and transient blowdown regimes in crates/fart-core/src/valve\_fsi.rs; dry contact or wet mucus thin-film interface.
+
+Tolerance profile `fsi-numerical-v0alpha1`: Free-decay frequency within 1 Hz, logarithmic decrement within 0.03, energy balance residual below 1e-9 J, and mass residual below 1e-12 kg within declared timestep refinement.
+
+Open direction: Quantitative comparison of Hopf threshold pressure against non-biological bench experiments
+
+Declared Go checks:
+
+- `fsi-002-check-01`: `fsi_002_below_onset_passivity_and_energy_ledger` in [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs), package `crate:fart-core`.
+
+Evidence references:
+
+- [crates/fart-core/src/valve_fsi.rs](../crates/fart-core/src/valve_fsi.rs): Parlett-Reinsch Hessenberg-QR linearized equilibrium stability analyzer and coupled mass/energy conservation tracking.
+- [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs): Sub-onset negative max Re(lambda) passivity check, amplitude decay, mass ledger closure, and energy ledger verification.
+
+Counterexample references:
+
+- [crates/fart-core/tests/wave14_valve_fsi.rs](../crates/fart-core/tests/wave14_valve_fsi.rs): Unbounded oscillation below computed onset pressure or non-closing energy/mass ledgers fail the gate.
+
+Separate verification benchmarks:
+
+- `verification-benchmark:FSI-002`, `partial-support`: Lumped equilibrium linearized onset and transient energy/mass closure; physical rig comparison remains open.
 
 ## ID-001
 

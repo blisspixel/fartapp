@@ -885,7 +885,7 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Export a native Godot application for Linux, Windows and macOS.
 - [x] Compare five retained runs, inspect provenance, scrub the sample envelope, play opt-in sound and save a PNG.
-- [ ] Validate the [selected live Rust integration](#live-desktop-decision) directly inside the running desktop client for arbitrary off-grid parameter editing (currently `fart worker`, `scripts/benchmark_worker.py`, and the pure-Rust `fart-gdext` facade are verified independently, while Godot `Page 8` reads prebaked `enclosure.json` and runs local range validation).
+- [x] Validate the [selected live Rust integration](#live-desktop-decision) directly inside the running desktop client for arbitrary off-grid parameter editing (`native/godot/scripts/enclosure.gd` now invokes the live Rust `fart` binary via `OS.execute` without shell for off-atlas De Laval `P0` chamber-pressure nozzle solves and off-grid bench evaluations, refusing cleanly with explicit binary-discovery guidance when absent and verified in headless `_smoke()` across desktop platforms in `#94`).
 - [ ] Test native accessibility with assistive technology, high contrast, large text and reduced motion on each operating system.
 - [x] Demonstrate a no-occurrence case, a tiled chamber, Chill Mode and source-linked captions in the running app (`native/godot/scripts/enclosure.gd`, verified in `_smoke()` across all 5 desktop targets).
 - [ ] Ship platform signing and notarization with platform-specific installers.
@@ -935,6 +935,27 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Add laboratory, planetary, and stellar source energy-budget gates vs
   gravitational binding energy (`fart expand apocalypse`) before any consequence claim.
+- [x] **Orbital Flight & What-If missions (`#103`, `#104`):** `mission.escape-earth-by-nozzle/v1`
+  and What-If containment / 15 kt / planet-binding challenges (`fart mission`,
+  [docs/missions/ESCAPE_EARTH.md](docs/missions/ESCAPE_EARTH.md),
+  [docs/missions/WHAT_IF.md](docs/missions/WHAT_IF.md)).
+- [x] **Test-stand flow visualization & Acoustic Lab (`#105`, `#106`):** pure-Rust
+  numerical schlieren/shadowgraph/PNG (`fart field schlieren`), synced replay
+  overlays (`fart field replay`), space-time pressure topography (`fart bench topography`),
+  virtual mic arrays (`ACO-001`), 1/3-octave SPL maps, Mars CO2 relaxation, and
+  SOFA HRIR tables (`fart acoustics`, [docs/ACOUSTICS_LAB.md](docs/ACOUSTICS_LAB.md)).
+- [x] **Rarefied dynamics, Strong Gravity, Forensic Audio & L1 Field Gates (`#107`, `#108`, `#109`, `#116`, `#118`):**
+  Maxwell slip + Clausing effusion + seeded TPMC + MEMS/cryo presets
+  (`fart expand pack rarefied`), Schwarzschild clock/audio redshift + tidal refusal +
+  Parker coronal wind (`fart expand pack strong-gravity`, `stellar --parker`,
+  [docs/RAREFIED_AND_GRAVITY.md](docs/RAREFIED_AND_GRAVITY.md)), Forensic Audio Lab
+  (`fart forensic`, [docs/FORENSIC_AUDIO.md](docs/FORENSIC_AUDIO.md)), and true
+  full-profile exact Riemann Sod & axisymmetric refinement L1 gates (`GAS-003`).
+- [x] **100x Batch Engine, Lazy 16-Lane Goertzel, Full Rust-Only Gate Matrix & MCP Studies (`#114`, `#115`, `#116`, `#117`, `#119`):**
+  16-lane bit-identical Goertzel spectrogram + projection-on-read deferring unused
+  display spectra, deterministic parallel `fart batch` + worker `eval_batch`, bounded
+  stateless MCP `study_eval` continuations ([docs/BATCH_AND_STUDY.md](docs/BATCH_AND_STUDY.md)),
+  and complete perturbation-tested verification gate matrix across all 10 Rust-only families.
 
 ## Definition of done
 
@@ -944,7 +965,7 @@ story branches, and passes native terminal tests on all supported systems.
   mutants do not survive.
 - Numerical work states applicable axioms, rules or equations, assumptions,
   units and dimensions where defined, validity, tolerances, verification, and
-  validation status.
+  validation status (see [validation dataset plan & model credibility](docs/research/VALIDATION_PLAN.md)).
 - New presentation consumes the authoritative Lab account.
 - New narrative claims cite context-scoped retained claims and cannot modify
   the authoritative Lab account.

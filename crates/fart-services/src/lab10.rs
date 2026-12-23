@@ -56,6 +56,9 @@ pub fn field_benchmark_json(name: &str, flux: RiemannFlux) -> Result<String, Str
         "min_density": r.min_density,
         "min_pressure": r.min_pressure,
         "l1_error": r.l1_error,
+        "error_metric_kind": r.error_metric_kind,
+        "l1_pressure_error": r.l1_pressure_error,
+        "peak_overpressure": r.peak_overpressure,
         "passed": r.passed
     })
     .to_string())
@@ -209,7 +212,15 @@ Go deeper: fart doctor --view lab | fart doctor --view research\n",
             )
         }
         DepthView::Lab => rep.to_text(),
-        DepthView::Research => format!("{}\n", rep.to_json()),
+        DepthView::Research => {
+            let mut val: Value = serde_json::from_str(&rep.to_json()).map_err(|e| e.to_string())?;
+            if let Ok(cred) = crate::credibility::credibility_table_json(None)
+                && let Some(obj) = val.as_object_mut()
+            {
+                obj.insert("credibility_table".to_owned(), cred);
+            }
+            format!("{val}\n")
+        }
     })
 }
 
@@ -288,8 +299,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "model",
-            "list inspect compare",
-            "List, inspect, or compare versioned models.",
+            "list inspect compare credibility",
+            "List, inspect, compare, or audit NASA-STD-7009B model credibility.",
         ),
         (
             "capability",
@@ -303,8 +314,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "bench",
-            "design solve bellows spectrum fit worksheet missions stats",
-            "Solve custom puffs, valves, moving-boundary bellows, spectra, identifiability fits, worksheets, and CSV stats.",
+            "design solve bellows spectrum fit worksheet missions stats sensitivity topography",
+            "Solve custom puffs, FSI valves, moving-boundary bellows, spectra, identifiability fits, Sobol sensitivity, valve pressure topography, and CSV stats.",
         ),
         ("dock", "", "Investigate the missing docking signal."),
         (
@@ -370,8 +381,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "field",
-            "benchmark certify abi 3d mpi",
-            "Run verified 1D/axisymmetric/3D/MPI FV and quadrature checks.",
+            "benchmark certify abi 3d mpi schlieren replay",
+            "Run verified 1D/axisymmetric/3D/MPI FV, numerical schlieren, replay overlays, and quadrature checks.",
         ),
         (
             "surrogate",
@@ -432,6 +443,31 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "propulsion",
             "list nozzle sweep mission launch transfer realgas",
             "De Laval nozzles, normal shocks, P0/Pb sweeps, multi-stage ascent, Lambert porkchop transfers, and Peng-Robinson/Redlich-Kwong real-gas EOS.",
+        ),
+        (
+            "mission",
+            "list escape-earth run",
+            "Run the flagship Escape-Earth nozzle sizing mission and What-If laboratory series.",
+        ),
+        (
+            "acoustics",
+            "array map planetary hrtf",
+            "Virtual phased microphone arrays (ACO-001), 1/3-octave SPL maps, Mars CO2 relaxation propagation, and SOFA HRIR binaural renders.",
+        ),
+        (
+            "forensic",
+            "--format --no-joke --seed --candidates --csv --json-out --force",
+            "Forensic Audio Lab parameter & uncertainty inference from a bounded 16-bit WAV file.",
+        ),
+        (
+            "batch",
+            "--count --sampler --observable --mode --seed --threads --block-size --tolerance --cache --output --force",
+            "Deterministic parallel physics batch solver and cache-resumed study replayer (#117).",
+        ),
+        (
+            "catalog",
+            "--workspace --format",
+            "Read-only five-workspace task catalog across CLI, TUI, and desktop (#110).",
         ),
         (
             "report",

@@ -13,7 +13,7 @@ import (
 
 func TestBuiltInRetainsOriginalInvariantIdentitiesAndCandidateScopes(t *testing.T) {
 	registry := mustRegistry(t)
-	want := strings.Fields("CLI-001 CLI-002 CLI-003 CLI-004 ONT-001 CAP-001 CAP-002 CAP-003 CAP-004 CAP-005 CAP-006 CAP-007 CAP-008 SCN-001 SCN-002 SCN-003 SCN-004 JSON-001 PHY-001 OBS-001 ACC-001 PHY-002 PHY-003 PHY-004 PHY-005 CLI-005 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002")
+	want := strings.Fields("CLI-001 CLI-002 CLI-003 CLI-004 ONT-001 CAP-001 CAP-002 CAP-003 CAP-004 CAP-005 CAP-006 CAP-007 CAP-008 SCN-001 SCN-002 SCN-003 SCN-004 JSON-001 PHY-001 OBS-001 ACC-001 PHY-002 PHY-003 PHY-004 PHY-005 CLI-005 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002 FSI-001 FSI-002 DRO-001 DRO-002 ACO-001")
 	slices.Sort(want)
 	var got []string
 	planned, executable := 0, 0
@@ -25,7 +25,7 @@ func TestBuiltInRetainsOriginalInvariantIdentitiesAndCandidateScopes(t *testing.
 			executable++
 		}
 	}
-	if !slices.Equal(got, want) || planned != 11 || executable != 23 {
+	if !slices.Equal(got, want) || planned != 11 || executable != 28 {
 		t.Fatalf("identity or lifecycle drift: %v; design=%d executable=%d", got, planned, executable)
 	}
 	for _, id := range strings.Fields("OBS-001 ACC-001 PHY-003 ID-001 ID-002 DET-001 SURF-001 ART-001 LOC-001 CMP-001 CMP-002") {
@@ -178,6 +178,26 @@ func TestParseRejectsFalseLifecycleAndBrokenSemanticReferences(t *testing.T) {
 		{"escaping counterexample", func(d *document) { d.Invariants[0].Counterexamples[0].Path = "/outside" }},
 		{"package mismatch", func(d *document) { d.Invariants[0].Checks[0].Package = "./internal/other" }},
 		{"non-test file", func(d *document) { d.Invariants[0].Checks[0].File = "internal/cli/main.go" }},
+		{"malformed rust crate ref", func(d *document) {
+			d.Invariants[0].Checks[0].Package = "crate:"
+			d.Invariants[0].Checks[0].File = "crates/fart-core/tests/wave14_valve_fsi.rs"
+			d.Invariants[0].Checks[0].Name = "fsi_001_free_decay_matches_coupled_modes"
+		}},
+		{"rust non-test src file", func(d *document) {
+			d.Invariants[0].Checks[0].Package = "crate:fart-core"
+			d.Invariants[0].Checks[0].File = "crates/fart-core/src/valve_fsi.rs"
+			d.Invariants[0].Checks[0].Name = "fsi_001_free_decay_matches_coupled_modes"
+		}},
+		{"rust out-of-crate file", func(d *document) {
+			d.Invariants[0].Checks[0].Package = "crate:fart-core"
+			d.Invariants[0].Checks[0].File = "crates/fart-cli/tests/designer.rs"
+			d.Invariants[0].Checks[0].Name = "modes_and_separate_clocks"
+		}},
+		{"rust camelCase check name rejected", func(d *document) {
+			d.Invariants[0].Checks[0].Package = "crate:fart-core"
+			d.Invariants[0].Checks[0].File = "crates/fart-core/tests/wave14_valve_fsi.rs"
+			d.Invariants[0].Checks[0].Name = "TestNotSnakeCase"
+		}},
 		{"test pattern", func(d *document) { d.Invariants[0].Checks[0].Name = "Test.*" }},
 		{"shell check ID", func(d *document) { d.Invariants[0].Checks[0].ID = "run; arbitrary" }},
 		{"duplicate check", func(d *document) { d.Invariants[0].Checks = append(d.Invariants[0].Checks, d.Invariants[0].Checks[0]) }},
@@ -224,7 +244,7 @@ func TestParseRejectsFalseLifecycleAndBrokenSemanticReferences(t *testing.T) {
 }
 
 func TestPortableSourcePathGrammar(t *testing.T) {
-	for _, value := range []string{"a", "docs/QUALITY.md", "internal/example_test.go", "testdata/v0alpha1/a-b_c.json"} {
+	for _, value := range []string{"a", "docs/QUALITY.md", "internal/example_test.go", "testdata/v0alpha1/a-b_c.json", "crates/fart-core/tests/wave14_valve_fsi.rs"} {
 		if !ValidRepositoryPath(value) {
 			t.Fatalf("valid path refused: %s", value)
 		}
@@ -240,7 +260,7 @@ func TestRenderingsExposeMetadataWithoutExecutionOrNamespacePromotion(t *testing
 	registry := mustRegistry(t)
 	data, err := registry.ListJSON()
 	var report listReport
-	if err != nil || json.Unmarshal(data, &report) != nil || report.Schema != ListSchema || report.RegistrySchema != Schema || report.EvidenceStatus != "not-executed" || report.ApplicabilityStatus != "not-evaluated" || len(report.Invariants) != 34 {
+	if err != nil || json.Unmarshal(data, &report) != nil || report.Schema != ListSchema || report.RegistrySchema != Schema || report.EvidenceStatus != "not-executed" || report.ApplicabilityStatus != "not-evaluated" || len(report.Invariants) != 39 {
 		t.Fatalf("invalid list report: %v", err)
 	}
 	if bytes.HasSuffix(data, []byte("\n")) {

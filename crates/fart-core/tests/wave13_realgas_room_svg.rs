@@ -21,7 +21,7 @@ use fart_core::room_acoustics::{
 
 #[test]
 fn peng_robinson_nasa7_joule_thomson_and_coupled_realgas_nozzle_match_textbook() {
-    assert_eq!(builtin_real_gas_species().len(), 9);
+    assert_eq!(builtin_real_gas_species().len(), 10);
 
     // 1. Air at ambient 293.15 K, 1 atm: Z ~ 0.9996, gamma ~ 1.40, a ~ 343 m/s, mu_JT > 0 (cools)
     let air = find_real_gas_species("air").unwrap();

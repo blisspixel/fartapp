@@ -12,6 +12,7 @@ use fart_domain::Closure;
 use fart_domain::blowdown::AccuracyOptions;
 use fart_domain::restriction::{Area, AreaCompliance, AreaLaw, DischargeCoefficient};
 use serde_json::{Value, json};
+use serde_json_canonicalizer::to_string as to_canonical_json;
 use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -72,7 +73,8 @@ pub struct Capture {
 
 // Centered, zero-padded Hann slices, 32 ms at 48 kHz. Goertzel evaluates
 // exactly the first 64 positive DFT bins. One-sided coherent amplitude.
-fn spectrum(pcm: &[u8]) -> Vec<u8> {
+/// Reference scalar Goertzel spectrogram kernel (`96 x 64` u8 cells).
+pub fn spectrum_scalar_reference(pcm: &[u8]) -> Vec<u8> {
     const N: usize = 1536;
     let samples: Vec<_> = pcm
         .as_chunks::<2>()
@@ -111,6 +113,67 @@ fn spectrum(pcm: &[u8]) -> Vec<u8> {
         }
     }
     result
+}
+
+/// 16-lane interleaved Goertzel spectrogram (`96 x 64` u8 cells), preserving
+/// exact IEEE-754 operation ordering per bin while reducing pass count by 16x (#115).
+pub fn spectrum_16lane(pcm: &[u8]) -> Vec<u8> {
+    const N: usize = 1536;
+    let samples: Vec<f64> = pcm
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| f64::from(i16::from_le_bytes(*p)) / 32768.)
+        .collect();
+    let mut result = Vec::with_capacity(96 * 64);
+    if samples.is_empty() {
+        result.resize(96 * 64, 0);
+        return result;
+    }
+    let window: Vec<f64> = (0..N)
+        .map(|i| 0.5 - 0.5 * (TAU * i as f64 / N as f64).cos())
+        .collect();
+    let mut coeffs = [0.0_f64; 64];
+    for (k, slot) in coeffs.iter_mut().enumerate() {
+        *slot = 2.0 * (TAU * (k + 1) as f64 / N as f64).cos();
+    }
+    let mut values = [0.0_f64; N];
+    for frame in 0..96 {
+        let center = frame * (samples.len() - 1) / 95;
+        values.fill(0.0);
+        for (i, v) in values.iter_mut().enumerate() {
+            if let Some(j) = (center + i).checked_sub(N / 2)
+                && let Some(s) = samples.get(j)
+            {
+                *v = s * window[i];
+            }
+        }
+        for group in coeffs.as_chunks::<16>().0 {
+            let mut a = [0.0_f64; 16];
+            let mut b = [0.0_f64; 16];
+            for &v in &values {
+                for m in 0..16 {
+                    let next = v + group[m] * a[m] - b[m];
+                    b[m] = a[m];
+                    a[m] = next;
+                }
+            }
+            for m in 0..16 {
+                let c = group[m];
+                let amp = (a[m] * a[m] + b[m] * b[m] - c * a[m] * b[m])
+                    .max(0.0)
+                    .sqrt()
+                    * 4.0
+                    / N as f64;
+                result.push((20.0 * amp.log10() + 80.0).round().clamp(0.0, 80.0) as u8);
+            }
+        }
+    }
+    result
+}
+
+fn spectrum(pcm: &[u8]) -> Vec<u8> {
+    spectrum_16lane(pcm)
 }
 
 // Equivalent kick only. No atmosphere transfer, exhaust or biological model.
@@ -178,7 +241,7 @@ fn simulate([volume, opening, cd, pressure]: [f64; 4]) -> Result<Solution, Strin
 
 /// Solve one case with volume (mL), fixed aperture (mm²), Cd and gauge pressure (Pa).
 pub fn capture([volume, opening, cd, pressure]: [f64; 4]) -> Result<Capture, String> {
-    capture_inner([volume, opening, cd, pressure], None, None)
+    capture_inner([volume, opening, cd, pressure], None, true, None)
 }
 
 /// Typed live-bench summary for terminal UI and desktop bridges (no JSON reparsing needed).
@@ -212,11 +275,17 @@ pub struct BenchSummary {
 
 /// Evaluate a cancellable live-bench point and return typed metrics without
 /// requiring callers like `fart-tui` to depend on `serde_json`.
+/// Uses `include_spectrum = false` so the display spectrogram is deferred until read.
 pub fn summarize_cancellable(
     req: &BenchRequest,
     cancel: Option<&AtomicBool>,
 ) -> Result<BenchSummary, String> {
-    let cap = capture_cancellable(req, cancel)?;
+    let cap = capture_with_options(
+        [req.volume_ml, req.area_mm2, req.cd, req.overpressure_pa],
+        Some(req.run_id),
+        false,
+        cancel,
+    )?;
     let doc: Value = serde_json::from_str(&cap.report).map_err(|e| e.to_string())?;
     let elapsed_s = doc["elapsed_s"].as_f64().ok_or("missing elapsed_s")?;
     let t99_s = doc["t99_s"].as_f64().ok_or("missing t99_s")?;
@@ -263,16 +332,103 @@ pub fn summarize_cancellable(
     })
 }
 
+/// Physics-only scalar bench row (~0.2-1.5 ms, skipping WAV encoding and spectrogram)
+/// used by `fart batch`, worker `eval_batch`, and MCP `study_eval` (#117, #119).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchScalarRow {
+    /// Chamber volume (mL).
+    pub volume_ml: f64,
+    /// Opening area (mm²).
+    pub area_mm2: f64,
+    /// Discharge coefficient.
+    pub cd: f64,
+    /// Gauge overpressure (Pa).
+    pub overpressure_pa: f64,
+    /// 90% excess-mass blowdown duration (s).
+    pub t90_s: f64,
+    /// 99% excess-mass blowdown duration (s).
+    pub t99_s: f64,
+    /// Full blowdown equalization time (s).
+    pub elapsed_s: f64,
+    /// Releasable excess mass (kg).
+    pub excess_kg: f64,
+    /// Recoil impulse (N*s).
+    pub impulse_ns: f64,
+    /// Mass conservation residual (kg).
+    pub mass_residual_kg: f64,
+    /// Lower damped coupled-valve modal frequency (Hz).
+    pub lower_damped_hz: f64,
+    /// Canonical input key digest for row-level cache reuse.
+    pub input_digest: String,
+}
+
+/// Evaluate physics scalars only (no audio synthesis or Goertzel spectrogram).
+pub fn solve_bench_scalars(
+    [volume, opening, cd, pressure]: [f64; 4],
+) -> Result<BenchScalarRow, String> {
+    let Solution {
+        source,
+        run,
+        quality: _,
+        times,
+    } = simulate([volume, opening, cd, pressure])?;
+    let mu = source.valve_mass_kg.max(1e-7);
+    let w1 = (source.stiffness_k1_n_m / mu).sqrt();
+    let w2 = (source.stiffness_k2_n_m / mu).sqrt();
+    let c1 = 2.0 * source.damping_ratio * w1 * mu;
+    let c2 = 2.0 * source.damping_ratio * w2 * mu;
+    let modes = fart_core::acoustics::compute_coupled_modes(
+        mu,
+        source.stiffness_k1_n_m,
+        source.stiffness_k2_n_m,
+        source.coupling_stiffness_n_m,
+        c1,
+        c2,
+    );
+    let canon = to_canonical_json(&json!({
+        "volume_ml": volume,
+        "area_mm2": opening,
+        "cd": cd,
+        "overpressure_pa": pressure,
+    }))
+    .map_err(|_| "canonicalize bench input failed".to_owned())?;
+    Ok(BenchScalarRow {
+        volume_ml: volume,
+        area_mm2: opening,
+        cd,
+        overpressure_pa: pressure,
+        t90_s: times.t_90_s.ok_or("missing t90")?,
+        t99_s: times.t_99_s.ok_or("missing t99")?,
+        elapsed_s: run.elapsed_s,
+        excess_kg: times.releasable_excess_mass_kg,
+        impulse_ns: run.recoil_impulse_n_s.abs(),
+        mass_residual_kg: run.ledgers.mass_residual_kg,
+        lower_damped_hz: modes.lower_damped_hz,
+        input_digest: sha256_hex(canon.as_bytes()),
+    })
+}
+
 /// Cancellable live-bench evaluation (`run_id` echoed in JSON provenance when provided).
 pub fn capture_cancellable(
     req: &BenchRequest,
     cancel: Option<&AtomicBool>,
 ) -> Result<Capture, String> {
-    capture_inner(
+    capture_with_options(
         [req.volume_ml, req.area_mm2, req.cd, req.overpressure_pa],
         Some(req.run_id),
+        true,
         cancel,
     )
+}
+
+/// Evaluate one bench setting with explicit projection-on-read control for `spectrum_dbfs_plus_80`.
+pub fn capture_with_options(
+    inputs: [f64; 4],
+    run_id: Option<u64>,
+    include_spectrum: bool,
+    cancel: Option<&AtomicBool>,
+) -> Result<Capture, String> {
+    capture_inner(inputs, run_id, include_spectrum, cancel)
 }
 
 fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), String> {
@@ -285,6 +441,7 @@ fn check_cancelled(cancel: Option<&AtomicBool>) -> Result<(), String> {
 fn capture_inner(
     [volume, opening, cd, pressure]: [f64; 4],
     run_id: Option<u64>,
+    include_spectrum: bool,
     cancel: Option<&AtomicBool>,
 ) -> Result<Capture, String> {
     check_cancelled(cancel)?;
@@ -346,7 +503,13 @@ fn capture_inner(
             "lower_modal_damping_ratio":audio.modes.lower_modal_damping_ratio,
             "upper_modal_damping_ratio":audio.modes.upper_modal_damping_ratio
         },
-        "wav_sha256":sha256_hex(&audio.wav_bytes),"spectrum_dbfs_plus_80":spectrum(&audio.wav_bytes[44..])});
+        "wav_sha256":sha256_hex(&audio.wav_bytes)});
+    if include_spectrum && let Some(obj) = record.as_object_mut() {
+        obj.insert(
+            "spectrum_dbfs_plus_80".to_owned(),
+            json!(spectrum(&audio.wav_bytes[44..])),
+        );
+    }
     record["record_sha256"] = json!(sha256_hex(record.to_string().as_bytes()));
     record["fictional_orbit"] = json!({"mu_m3_s2":0.001,"launch_radius_m":20,"body_radius_m":10,"cases":flights,
         "assist_m_s":0.005,"assisted":assisted});
@@ -733,6 +896,84 @@ pub fn missions() -> Result<String, String> {
         }
     }
     Ok(json!({"schema":"fart.bench.missions/v1","axes":axes,"rows":rows,"last":last,"photo":photo,"alibi":alibi}).to_string())
+}
+
+/// Evaluate seeded Sobol first-order/total-order indices and Kucherenko-Song DGSM screening (`#102`).
+pub fn sobol_sensitivity_json(
+    observable_name: &str,
+    base_samples_n: usize,
+    seed: u64,
+) -> Result<String, String> {
+    let obs = fart_core::sensitivity::SobolObservable::parse(observable_name)?;
+    let rep = fart_core::sensitivity::analyze_builtin_sobol(obs, base_samples_n, seed)?;
+    let rows: Vec<Value> = rep
+        .indices
+        .iter()
+        .map(|e| {
+            json!({
+                "parameter": e.parameter,
+                "first_order_s": e.first_order_s,
+                "first_order_ci_95": [e.first_order_ci_95.0, e.first_order_ci_95.1],
+                "total_order_st": e.total_order_st,
+                "total_order_ci_95": [e.total_order_ci_95.0, e.total_order_ci_95.1],
+                "interaction_st_minus_s": e.interaction_st_minus_s,
+                "dgsm_nu": e.dgsm_nu,
+                "dgsm_upper_bound": e.dgsm_upper_bound
+            })
+        })
+        .collect();
+    Ok(json!({
+        "schema": "fart.sobol-sensitivity/v1",
+        "observable": rep.observable,
+        "unit": rep.unit,
+        "base_samples_n": rep.base_samples_n,
+        "total_evaluations": rep.total_evaluations,
+        "seed": rep.seed,
+        "mean": rep.mean,
+        "variance": rep.variance,
+        "sum_first_order": rep.sum_first_order,
+        "sum_total_order": rep.sum_total_order,
+        "indices": rows,
+        "identifiability_note": rep.identifiability_note
+    })
+    .to_string())
+}
+
+/// Render Sobol global sensitivity indices in CSV format.
+pub fn sobol_sensitivity_csv(
+    observable_name: &str,
+    base_samples_n: usize,
+    seed: u64,
+) -> Result<String, String> {
+    let obs = fart_core::sensitivity::SobolObservable::parse(observable_name)?;
+    let rep = fart_core::sensitivity::analyze_builtin_sobol(obs, base_samples_n, seed)?;
+    let mut out = format!(
+        "# observable={},unit={},N={},total_evals={},seed={},mean={:.6e},variance={:.6e}\n\
+         parameter,first_order_s,ci95_s_lo,ci95_s_hi,total_order_st,ci95_st_lo,ci95_st_hi,interaction_st_minus_s,dgsm_nu,dgsm_upper_bound\n",
+        rep.observable,
+        rep.unit,
+        rep.base_samples_n,
+        rep.total_evaluations,
+        rep.seed,
+        rep.mean,
+        rep.variance
+    );
+    for e in &rep.indices {
+        out.push_str(&format!(
+            "{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6e},{:.6e}\n",
+            e.parameter,
+            e.first_order_s,
+            e.first_order_ci_95.0,
+            e.first_order_ci_95.1,
+            e.total_order_st,
+            e.total_order_ci_95.0,
+            e.total_order_ci_95.1,
+            e.interaction_st_minus_s,
+            e.dgsm_nu,
+            e.dgsm_upper_bound
+        ));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
