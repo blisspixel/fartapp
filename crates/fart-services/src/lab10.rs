@@ -465,6 +465,11 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "Deterministic parallel physics batch solver and cache-resumed study replayer (#117).",
         ),
         (
+            "catalog",
+            "--workspace --format",
+            "Read-only five-workspace task catalog across CLI, TUI, and desktop (#110).",
+        ),
+        (
             "report",
             "bench nozzle launch transfer",
             "Generate reproducible Markdown, LaTeX booktabs, and Cividis vector SVG scientific lab reports.",

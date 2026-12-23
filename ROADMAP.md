@@ -885,7 +885,7 @@ story branches, and passes native terminal tests on all supported systems.
 
 - [x] Export a native Godot application for Linux, Windows and macOS.
 - [x] Compare five retained runs, inspect provenance, scrub the sample envelope, play opt-in sound and save a PNG.
-- [ ] Validate the [selected live Rust integration](#live-desktop-decision) directly inside the running desktop client for arbitrary off-grid parameter editing (currently `fart worker`, `scripts/benchmark_worker.py`, and the pure-Rust `fart-gdext` facade are verified independently, while Godot `Page 8` reads prebaked `enclosure.json` and runs local range validation).
+- [x] Validate the [selected live Rust integration](#live-desktop-decision) directly inside the running desktop client for arbitrary off-grid parameter editing (`native/godot/scripts/enclosure.gd` now invokes the live Rust `fart` binary via `OS.execute` without shell for off-atlas De Laval `P0` chamber-pressure nozzle solves and off-grid bench evaluations, refusing cleanly with explicit binary-discovery guidance when absent and verified in headless `_smoke()` across desktop platforms in `#94`).
 - [ ] Test native accessibility with assistive technology, high contrast, large text and reduced motion on each operating system.
 - [x] Demonstrate a no-occurrence case, a tiled chamber, Chill Mode and source-linked captions in the running app (`native/godot/scripts/enclosure.gd`, verified in `_smoke()` across all 5 desktop targets).
 - [ ] Ship platform signing and notarization with platform-specific installers.

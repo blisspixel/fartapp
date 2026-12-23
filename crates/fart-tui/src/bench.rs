@@ -5,6 +5,10 @@ use fart_services::multiverse::{builtin_universe_count, universe_overlay_line};
 use fart_services::profiles::{ViewDepth, builtin_world_profiles};
 use fart_services::propulsion::{builtin_nozzle_count, nozzle_overlay_line};
 use fart_services::quick::{AcousticPreset, QuickRunReport, QuickRunRequest, run_quick};
+use fart_services::workspace_catalog::{
+    DisplayUnits, WorkspaceId, entries as catalog_entries, find_user_preset,
+    format_bench_inputs_for_display,
+};
 use std::io::{self, BufRead, Read, Write};
 
 #[derive(Clone, Copy)]
@@ -22,6 +26,18 @@ pub fn session(
     unicode: bool,
     color: bool,
 ) -> io::Result<()> {
+    session_with_units(input, out, reader, unicode, color, DisplayUnits::Si)
+}
+
+/// Run an Enter-driven bench with explicit initial display-only units (`Si` or `Imperial`).
+pub fn session_with_units(
+    input: &mut dyn Read,
+    out: &mut dyn Write,
+    reader: bool,
+    unicode: bool,
+    color: bool,
+    initial_units: DisplayUnits,
+) -> io::Result<()> {
     let mut input = io::BufReader::new(input);
     let mut records: Vec<Option<QuickRunReport>> = (0..5).map(|_| None).collect();
     let mut level = 3u8;
@@ -30,6 +46,9 @@ pub fn session(
     let mut baseline: Option<(BaselineKind, f64, f64)> = None;
     let mut details = false;
     let mut depth = ViewDepth::Lab;
+    let mut display_units = initial_units;
+    let mut active_preset: Option<&'static str> = None;
+    let mut show_workspace_help = false;
     let worlds = builtin_world_profiles();
     let mut world_idx = 0usize;
     let universe_count = builtin_universe_count();
@@ -105,16 +124,21 @@ pub fn session(
         };
         let world = &worlds[world_idx];
         let depth_tag = depth.as_str().to_ascii_uppercase();
+        let unit_tag = match display_units {
+            DisplayUnits::Si => "SI",
+            DisplayUnits::Imperial => "IMPERIAL",
+        };
+        let preset_tag = active_preset.unwrap_or("custom");
         if let Some(ref summary) = custom {
             writeln!(
                 out,
-                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{}   [{depth_tag} | {}]",
+                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     CUSTOM #{}   [{depth_tag} | {} | {unit_tag} | preset:{preset_tag}]",
                 summary.run_id, world.id
             )?;
         } else {
             writeln!(
                 out,
-                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     RUN 0{level}      [{depth_tag} | {}]",
+                "{accent}F.A.R.T. LAB   /   DISCHARGE BENCH{reset}     RUN 0{level}      [{depth_tag} | {} | {unit_tag} | preset:{preset_tag}]",
                 world.id
             )?;
         }
@@ -178,13 +202,21 @@ pub fn session(
                 render_sparkline(spark_ref, unicode)
             )?;
         }
+        let (vol_disp, area_disp, _cd_disp, press_disp) = format_bench_inputs_for_display(
+            volume_ml,
+            area_mm2,
+            cd,
+            overpressure_pa,
+            display_units,
+        )
+        .map_err(io::Error::other)?;
         writeln!(
             out,
             "Discharge     {ms:9.3} ms    Spring scale  {hz:7.2} Hz"
         )?;
         writeln!(
             out,
-            "Overpressure  {overpressure_pa:9.0} Pa    Opening       {area_mm2:7.2} mm2"
+            "Overpressure  {press_disp:<17} Volume {vol_disp:<11} Opening {area_disp}"
         )?;
         if let Some((kind, duration, frequency)) = baseline {
             let label = match kind {
@@ -229,9 +261,33 @@ pub fn session(
         {
             writeln!(out, "De Laval      {line}")?;
         }
+        if show_workspace_help {
+            writeln!(out, "Workspaces & CLI equivalents (fart catalog):")?;
+            for ws in WorkspaceId::ALL {
+                let sample = catalog_entries()
+                    .iter()
+                    .filter(|e| e.workspace == ws)
+                    .take(3)
+                    .map(|e| e.command)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(
+                    out,
+                    "  - {}: {} [{}]  |  fart catalog --workspace {}",
+                    ws.title(),
+                    sample,
+                    ws.as_str(),
+                    ws.as_str()
+                )?;
+            }
+            writeln!(
+                out,
+                "  Presets: preset player|student|biologist|propulsion|educator|researcher|accessible"
+            )?;
+        }
         writeln!(
             out,
-            "1-5 select   set V A Cd Pa   d depth   w world   u universe   n nozzle   p pin   c clear   i inspect   ? help   q quit"
+            "1-5 select   set V A Cd Pa   d depth   m units   preset <id>   w world   u universe   n nozzle   p pin   c clear   i inspect   ? help   q quit"
         )?;
         write!(out, "{notice}> ")?;
         out.flush()?;
@@ -287,6 +343,7 @@ pub fn session(
                 }
             }
             ["d"] | ["depth"] => {
+                show_workspace_help = false;
                 depth = match depth {
                     ViewDepth::Explorer => ViewDepth::Lab,
                     ViewDepth::Lab => ViewDepth::Research,
@@ -297,6 +354,34 @@ pub fn session(
                     ViewDepth::Lab => "Depth: Lab (linked metrics). ",
                     ViewDepth::Research => "Depth: Research (full residuals & SHA). ",
                 };
+            }
+            ["m"] | ["units"] => {
+                show_workspace_help = false;
+                display_units = match display_units {
+                    DisplayUnits::Si => DisplayUnits::Imperial,
+                    DisplayUnits::Imperial => DisplayUnits::Si,
+                };
+                notice = match display_units {
+                    DisplayUnits::Si => "Display units: SI (exports and solver remain SI). ",
+                    DisplayUnits::Imperial => {
+                        "Display units: Imperial labels (exports and solver remain SI). "
+                    }
+                };
+            }
+            ["preset", name] => {
+                show_workspace_help = false;
+                if let Some(p) = find_user_preset(name) {
+                    active_preset = Some(p.id);
+                    if let Some(v) = ViewDepth::parse(p.depth) {
+                        depth = v;
+                    }
+                    if p.units == "si" {
+                        display_units = DisplayUnits::Si;
+                    }
+                    notice = "Applied preset (workspace/depth/units only; digest unchanged). ";
+                } else {
+                    notice = "Unknown preset; use player|student|biologist|propulsion|educator|researcher|accessible. ";
+                }
             }
             ["w"] | ["world"] => {
                 world_idx = (world_idx + 1) % worlds.len();
@@ -349,7 +434,8 @@ pub fn session(
                 };
             }
             ["?"] | ["help"] => {
-                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, w world, u universe, n nozzle, p pin, c clear, i inspect, q quit. ";
+                show_workspace_help = !show_workspace_help;
+                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, m units, preset <id>, w world, u universe, n nozzle, p pin, c clear, i inspect, q quit. ";
             }
             _ => notice = "Choose a listed command. ",
         }

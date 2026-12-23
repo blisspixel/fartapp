@@ -3,7 +3,49 @@ extends Control
 
 const Library = preload("res://scripts/bench.gd")
 const ResponseMap = preload("res://scripts/response_map.gd")
-const TABS = ["Lab", "Flight", "Pier 9", "Inference", "Relay"]
+const WORKSPACES = [
+	{"id": "play", "label": "Play & Missions", "pages": [
+		{"label": "Flight", "page": 1, "enc_sub": -1},
+		{"label": "Pier 9", "page": 2, "enc_sub": -1},
+		{"label": "Relay", "page": 4, "enc_sub": -1},
+	]},
+	{"id": "bench", "label": "Lab & Bench", "pages": [
+		{"label": "Discharge", "page": 0, "enc_sub": -1},
+		{"label": "Designer", "page": 7, "enc_sub": -1},
+		{"label": "Constants & Nozzle", "page": 8, "enc_sub": 0},
+	]},
+	{"id": "analyze", "label": "Analyze", "pages": [
+		{"label": "Inference", "page": 3, "enc_sub": -1},
+		{"label": "Scale", "page": 6, "enc_sub": -1},
+	]},
+	{"id": "library", "label": "Library & Cases", "pages": [
+		{"label": "Replays", "page": 5, "enc_sub": -1},
+		{"label": "Enclosure Modes", "page": 8, "enc_sub": 3},
+	]},
+	{"id": "settings", "label": "Settings", "pages": []},
+]
+const DESTINATIONS = [
+	{"ws": 0, "page": 1, "enc_sub": -1},
+	{"ws": 0, "page": 2, "enc_sub": -1},
+	{"ws": 0, "page": 4, "enc_sub": -1},
+	{"ws": 1, "page": 0, "enc_sub": -1},
+	{"ws": 1, "page": 7, "enc_sub": -1},
+	{"ws": 1, "page": 8, "enc_sub": 0},
+	{"ws": 2, "page": 3, "enc_sub": -1},
+	{"ws": 2, "page": 6, "enc_sub": -1},
+	{"ws": 3, "page": 5, "enc_sub": -1},
+	{"ws": 3, "page": 8, "enc_sub": 3},
+]
+const USER_PRESETS = [
+	{"id": "custom", "label": "Custom", "ws": -1, "page": -1, "enc_sub": -1, "depth": -1, "humor": -1, "imperial": -1},
+	{"id": "player", "label": "Player", "ws": 0, "page": 1, "enc_sub": -1, "depth": 0, "humor": 1, "imperial": 0},
+	{"id": "student", "label": "Student", "ws": 1, "page": 0, "enc_sub": -1, "depth": 1, "humor": 1, "imperial": 0},
+	{"id": "lab-pro", "label": "Lab Pro", "ws": 1, "page": 7, "enc_sub": -1, "depth": 2, "humor": 0, "imperial": 0},
+	{"id": "propulsion", "label": "Propulsion", "ws": 1, "page": 8, "enc_sub": 2, "depth": 2, "humor": 0, "imperial": 0},
+	{"id": "educator", "label": "Educator", "ws": 0, "page": 1, "enc_sub": -1, "depth": 1, "humor": 0, "imperial": 0},
+	{"id": "researcher", "label": "Researcher", "ws": 2, "page": 3, "enc_sub": -1, "depth": 2, "humor": 0, "imperial": 0},
+	{"id": "accessible", "label": "Accessible", "ws": 1, "page": 0, "enc_sub": -1, "depth": 1, "humor": -1, "imperial": 0},
+]
 const THEMES = ["System", "Light", "Dark", "High Contrast"]
 const DEPTHS = ["Explorer", "Lab", "Research"]
 const TASKS = ["Free play", "Last call", "Photo finish", "Perfect alibi"]
@@ -24,12 +66,23 @@ var humor := true
 var cmap_index := 0
 var reduced_motion := false
 var large_text := false
+var use_imperial := false
+var user_preset := 0
 var depth_mode := 1
 var settings_open := false
 var settings_panel := Panel.new()
 var settings_title := Label.new()
 var settings_sub := Label.new()
 var settings_controls := {}
+var palette_open := false
+var palette_panel := Panel.new()
+var palette_title := Label.new()
+var palette_search := LineEdit.new()
+var palette_list := ItemList.new()
+var palette_status := Label.new()
+var palette_controls := {}
+var palette_actions := []
+var palette_filtered := []
 var gear_icon: ImageTexture
 var sample_table := ItemList.new()
 var page := 0
@@ -115,7 +168,11 @@ func _ready() -> void:
 		reduced_motion = bool(config.get_value("lab", "reduced_motion", false))
 		large_text = bool(config.get_value("lab", "large_text", false))
 		depth_mode = clampi(int(config.get_value("lab", "depth", 1)), 0, 2)
+		use_imperial = bool(config.get_value("lab", "imperial_units", false))
+		user_preset = clampi(int(config.get_value("lab", "preset", 0)), 0, USER_PRESETS.size() - 1)
 	response.rebuild(cmap_index, data.axes)
+	library.hosted_in_studio = true
+	library.mouse_filter = Control.MOUSE_FILTER_PASS
 	library.visible = false
 	library.chamber.reduced_motion = reduced_motion
 	add_child(library)
@@ -124,23 +181,38 @@ func _ready() -> void:
 	first.volume_db = -14
 	add_child(speaker)
 	speaker.volume_db = -14
-	for i in TABS.size():
-		_btn("tab" + str(i), TABS[i], Rect2(228 + i * 76, 20, 73, 38), _page.bind(i))
-	_btn("scale", "Scale", Rect2(610, 20, 58, 38), _page.bind(6))
-	_btn("library", "Replays", Rect2(672, 20, 76, 38), _page.bind(5))
-	_btn("designer", "Designer", Rect2(752, 20, 82, 38), _page.bind(7))
-	_btn("enclosure", "Worlds", Rect2(838, 20, 86, 38), _page.bind(8))
-	controls.enclosure.accessibility_name = "Open Worlds: constants, sound bench, nozzle, and 3.0 enclosure"
-	controls.enclosure.tooltip_text = "Worlds: fundamental constants (Earth SI default), the sound bench, the nozzle lab, and the 3.0 enclosure."
-	_btn("depth", "Depth: Lab", Rect2(936, 20, 148, 38), _depth_next)
+	var ws_rects := [
+		Rect2(222, 10, 134, 30),
+		Rect2(362, 10, 114, 30),
+		Rect2(482, 10, 86, 30),
+		Rect2(574, 10, 132, 30),
+		Rect2(712, 10, 84, 30),
+	]
+	for i in WORKSPACES.size():
+		_btn("ws" + str(i), WORKSPACES[i].label, ws_rects[i], _select_workspace.bind(i))
+		controls["ws" + str(i)].add_theme_font_size_override("font_size", 13)
+		controls["ws" + str(i)].accessibility_name = "Workspace " + str(WORKSPACES[i].label)
+	_btn("palette", "Search (Ctrl+K)", Rect2(812, 10, 132, 30), _toggle_palette)
+	controls.palette.add_theme_font_size_override("font_size", 13)
+	controls.palette.accessibility_name = "Open Command Palette (Ctrl+K)"
+	controls.palette.tooltip_text = "Search any screen, mission, preset, or CLI command (Ctrl+K / Cmd+K)."
+	_btn("depth", "Depth: Lab", Rect2(952, 10, 146, 30), _depth_next)
+	controls.depth.add_theme_font_size_override("font_size", 13)
 	controls.depth.accessibility_name = "Cycle workbench depth between Explorer, Lab, and Research"
 	controls.depth.tooltip_text = "Switch between Explorer, Lab, and Research on the same pinned run (D)."
-	_btn("settings", "", Rect2(1194, 20, 44, 38), _toggle_settings)
+	_btn("settings", "", Rect2(1196, 10, 44, 30), _toggle_settings)
 	controls.settings.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.settings.accessibility_name = "Settings"
-	controls.settings.tooltip_text = "Lab Settings: Theme, Humor & Fun Mode, Scientific Colormap, Reduced Motion, Depth."
+	controls.settings.tooltip_text = "Lab Settings: Theme, Humor, Colormap, Motion, Text Scale, Depth, Display Units, Presets."
+	var sub_rects := [
+		Rect2(222, 44, 146, 26),
+		Rect2(374, 44, 146, 26),
+		Rect2(526, 44, 166, 26),
+	]
+	for si in 3:
+		_btn("sub" + str(si), "", sub_rects[si], _select_subpage.bind(si))
+		controls["sub" + str(si)].add_theme_font_size_override("font_size", 12)
 	_btn("assist", "", Rect2(731, 104, 222, 42), _assist)
-	_btn("back", "Back to lab", Rect2(913, 21, 151, 38), _page.bind(0))
 	for i in 4:
 		var slider := HSlider.new()
 		slider.position = Vector2(46, 200 + 86 * i)
@@ -202,6 +274,7 @@ func _ready() -> void:
 	if not enclosure.setup(self):
 		return
 	_setup_settings_panel()
+	_setup_palette_panel()
 	_palette()
 	_refresh()
 	if "--film" in OS.get_cmdline_user_args():
@@ -210,10 +283,10 @@ func _ready() -> void:
 		_smoke.call_deferred()
 
 func _setup_settings_panel() -> void:
-	# Added last so the floating Settings drawer renders above all underlying buttons.
-	# Humor & Fun Mode lives exclusively inside this Gear Settings panel (never on the top menu row).
-	settings_panel.position = Vector2(886, 68)
-	settings_panel.size = Vector2(354, 436)
+	# Added near last so the floating Settings drawer renders above all underlying buttons.
+	# Humor & Fun Mode and Display Units live exclusively inside Settings (never changing solver/CSV/CLI).
+	settings_panel.position = Vector2(868, 68)
+	settings_panel.size = Vector2(372, 494)
 	settings_panel.visible = false
 	settings_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	settings_title.text = "Lab Settings"
@@ -222,24 +295,203 @@ func _setup_settings_panel() -> void:
 	settings_title.add_theme_font_size_override("font_size", 17)
 	settings_title.add_theme_font_override("font", bold)
 	settings_panel.add_child(settings_title)
-	settings_sub.text = "Theme, humor & motion · Physics unchanged"
-	settings_sub.position = Vector2(20, 39)
-	settings_sub.size = Vector2(314, 20)
+	settings_sub.text = "Theme, units, presets · Physics & JSON invariant"
+	settings_sub.position = Vector2(20, 38)
+	settings_sub.size = Vector2(332, 20)
 	settings_sub.add_theme_font_size_override("font_size", 12)
 	settings_panel.add_child(settings_sub)
-	_settings_btn("set_theme", "", Rect2(20, 68, 314, 38), _theme_next, "Cycle System, Light, Dark, or WCAG AAA High Contrast theme")
-	_settings_btn("set_humor", "", Rect2(20, 114, 314, 38), _jokes, "Toggle optional humor in titles and cues. Physics and audio stay the same.")
-	_settings_btn("set_cmap", "", Rect2(20, 160, 314, 38), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
-	_settings_btn("set_motion", "", Rect2(20, 206, 314, 38), _motion_toggle, "Reduce decorative motion speed")
-	_settings_btn("set_text", "", Rect2(20, 252, 314, 38), _text_scale_toggle, "Toggle large accessible text scale (+12%) without altering physics")
-	_settings_btn("set_depth", "", Rect2(20, 298, 314, 38), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
-	_settings_btn("set_worlds", "Multiverse, Sounds & Nozzle  ->", Rect2(20, 344, 314, 38), _open_worlds_from_settings, "Open Worlds: constants (Earth SI default), the sound bench, and the nozzle lab.")
-	_settings_btn("set_close", "Done", Rect2(246, 392, 88, 32), _close_settings, "Close settings drawer")
+	_settings_btn("set_theme", "", Rect2(20, 64, 332, 36), _theme_next, "Cycle System, Light, Dark, or WCAG AAA High Contrast theme")
+	_settings_btn("set_humor", "", Rect2(20, 106, 332, 36), _jokes, "Toggle optional humor in titles and cues. Physics and audio stay the same.")
+	_settings_btn("set_cmap", "", Rect2(20, 148, 332, 36), _cmap_next, "Cycle perceptually uniform scientific colormap (Cividis is CVD-safe)")
+	_settings_btn("set_motion", "", Rect2(20, 190, 332, 36), _motion_toggle, "Reduce decorative motion speed")
+	_settings_btn("set_text", "", Rect2(20, 232, 332, 36), _text_scale_toggle, "Toggle large accessible text scale (+12%) without altering physics")
+	_settings_btn("set_depth", "", Rect2(20, 274, 332, 36), _depth_next, "Cycle Explorer, Lab, and Research depth without altering the run")
+	_settings_btn("set_units", "", Rect2(20, 316, 332, 36), _units_toggle, "Toggle SI vs Imperial display labels (exports, JSON & CLI remain SI)")
+	_settings_btn("set_preset", "", Rect2(20, 358, 332, 36), _preset_next, "Cycle user starting presets (workspace, depth, humor, units only)")
+	_settings_btn("set_keys", "Command Palette & Shortcuts  (Ctrl+K)", Rect2(20, 400, 332, 36), _open_palette_from_settings, "Search every screen, action, mission, setting, and CLI equivalent")
+	_settings_btn("set_close", "Done", Rect2(264, 448, 88, 32), _close_settings, "Close settings drawer")
 	add_child(settings_panel)
 
-func _open_worlds_from_settings() -> void:
+func _setup_palette_panel() -> void:
+	palette_panel.position = Vector2(240, 96)
+	palette_panel.size = Vector2(800, 520)
+	palette_panel.visible = false
+	palette_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	palette_title.text = "Command Palette & Quick Jump  (Ctrl+K / Cmd+K)"
+	palette_title.position = Vector2(22, 16)
+	palette_title.size = Vector2(560, 26)
+	palette_title.add_theme_font_size_override("font_size", 17)
+	palette_title.add_theme_font_override("font", bold)
+	palette_panel.add_child(palette_title)
+	palette_search.position = Vector2(22, 50)
+	palette_search.size = Vector2(756, 36)
+	palette_search.placeholder_text = "Filter screens, missions, presets, or CLI commands (aliases: Worlds, 3.0 Lab, Nozzle, Forensic)..."
+	palette_search.accessibility_name = "Filter command palette entries"
+	palette_search.text_changed.connect(_on_palette_search_changed)
+	palette_panel.add_child(palette_search)
+	palette_list.position = Vector2(22, 98)
+	palette_list.size = Vector2(756, 344)
+	palette_list.allow_reselect = true
+	palette_list.accessibility_name = "Filtered command palette destinations"
+	palette_list.add_theme_font_size_override("font_size", 13)
+	palette_list.item_activated.connect(_run_palette_item)
+	palette_panel.add_child(palette_list)
+	palette_status.text = "Up/Down select · Enter open · CLI equivalent shown & copyable"
+	palette_status.position = Vector2(22, 456)
+	palette_status.size = Vector2(450, 24)
+	palette_status.add_theme_font_size_override("font_size", 12)
+	palette_panel.add_child(palette_status)
+	var pal_defs := [
+		["pal_go", "Open (Enter)", Rect2(486, 458, 108, 36), _run_selected_palette],
+		["pal_copy", "Copy CLI", Rect2(602, 458, 94, 36), _copy_palette_cli],
+		["pal_close", "Close", Rect2(704, 458, 74, 36), _close_palette],
+	]
+	for pd in pal_defs:
+		var pb := Button.new()
+		pb.text = pd[1]
+		pb.position = pd[2].position
+		pb.size = pd[2].size
+		pb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		pb.add_theme_font_size_override("font_size", 13)
+		pb.pressed.connect(pd[3])
+		palette_controls[pd[0]] = pb
+		palette_panel.add_child(pb)
+	_build_palette_catalog()
+	_rebuild_palette_items("")
+	add_child(palette_panel)
+
+func _open_palette_from_settings() -> void:
 	_close_settings()
-	_page(8)
+	_toggle_palette()
+
+func _toggle_palette() -> void:
+	if palette_open:
+		_close_palette()
+		return
+	settings_open = false
+	palette_open = true
+	palette_search.text = ""
+	_rebuild_palette_items("")
+	_sync()
+	if DisplayServer.get_name() != "headless":
+		palette_search.grab_focus()
+
+func _close_palette() -> void:
+	if palette_open:
+		palette_open = false
+		_sync()
+
+func _build_palette_catalog() -> void:
+	palette_actions = [
+		{"ws": "Play & Missions", "title": "Flight (Transfer Orbit)", "alias": "orbit courier flight", "cli": "fart mission escape-earth", "kind": "page", "page": 1, "arg": -1},
+		{"ws": "Play & Missions", "title": "Pier 9 (Guided Case)", "alias": "dock pier9 case mystery", "cli": "fart dock", "kind": "page", "page": 2, "arg": -1},
+		{"ws": "Play & Missions", "title": "Relay (Silent Logic)", "alias": "relay modulo five", "cli": "fart capability inspect conformance.relation.atemporal@v0alpha1", "kind": "page", "page": 4, "arg": -1},
+		{"ws": "Play & Missions", "title": "Cycle Mission (Last call / Photo finish / Perfect alibi)", "alias": "mission task goal", "cli": "fart bench missions", "kind": "mission", "page": 0, "arg": -1},
+		{"ws": "Lab & Bench", "title": "Discharge Bench", "alias": "lab discharge puff slider", "cli": _command() if not current.is_empty() else "fart bench 100 1 0.8 930", "kind": "page", "page": 0, "arg": -1},
+		{"ws": "Lab & Bench", "title": "Response Map (Equitime Contours)", "alias": "map contours iso", "cli": "fart bench sensitivity", "kind": "map", "page": 0, "arg": -1},
+		{"ws": "Lab & Bench", "title": "Valve Designer (Human / Robot / Alien / Rocket)", "alias": "designer valve fsi", "cli": "fart bench design", "kind": "page", "page": 7, "arg": -1},
+		{"ws": "Lab & Bench", "title": "Constants (Multiverse / Worlds)", "alias": "worlds constants multiverse codata", "cli": "fart universe eval earth-standard", "kind": "enc", "page": 8, "arg": 0},
+		{"ws": "Lab & Bench", "title": "Soundboard & Planetary Voices", "alias": "sounds soundboard voices", "cli": "fart universe soundboard", "kind": "enc", "page": 8, "arg": 1},
+		{"ws": "Lab & Bench", "title": "De Laval Nozzle, Ascent & Porkchop", "alias": "nozzle shock ascent porkchop propulsion", "cli": "fart propulsion nozzle shock-inside-bell", "kind": "enc", "page": 8, "arg": 2},
+		{"ws": "Lab & Bench", "title": "Solve Off-Atlas Nozzle P0 Live (Rust)", "alias": "offgrid off-atlas live solve", "cli": "fart propulsion nozzle shock-inside-bell --chamber-pa 6075000.000", "kind": "live_nozzle", "page": 8, "arg": 2},
+		{"ws": "Analyze", "title": "Inference (Four-Run Confounding)", "alias": "inference fit causal analysis", "cli": "fart bench fit", "kind": "page", "page": 3, "arg": -1},
+		{"ws": "Analyze", "title": "Scale (Orders of Magnitude)", "alias": "scale joules binding", "cli": "fart mission run planet-binding", "kind": "page", "page": 6, "arg": -1},
+		{"ws": "Analyze", "title": "Research Sample Table & Residuals", "alias": "research sample table residuals worksheet forensic acoustics", "cli": "fart doctor --view research", "kind": "research", "page": 0, "arg": 2},
+		{"ws": "Library & Cases", "title": "Replays (Experiment / Compare / Evidence)", "alias": "replays archive library", "cli": "fart quick --preset 3 --format json", "kind": "page", "page": 5, "arg": -1},
+		{"ws": "Library & Cases", "title": "Enclosure Modes & Off-Grid Check (ex-3.0 Lab)", "alias": "3.0 lab enclosure no-occurrence chill broadcast", "cli": "fart enclosure inspect --mode reference", "kind": "enc", "page": 8, "arg": 3},
+		{"ws": "Settings", "title": "Toggle Display Units (SI <-> Imperial)", "alias": "units imperial si fl oz in2 psi", "cli": "fart calc convert 930 Pa_g psi_g", "kind": "units", "page": -1, "arg": -1},
+		{"ws": "Settings", "title": "Toggle Humor & Fun Mode", "alias": "humor no-joke serious", "cli": "fart quick --no-joke", "kind": "humor", "page": -1, "arg": -1},
+		{"ws": "Settings", "title": "Cycle Theme (System / Light / Dark / High Contrast)", "alias": "theme dark high contrast", "cli": "fart doctor", "kind": "theme", "page": -1, "arg": -1},
+	]
+	for pi in range(1, USER_PRESETS.size()):
+		var p: Dictionary = USER_PRESETS[pi]
+		palette_actions.append({
+			"ws": "Settings",
+			"title": "Preset: " + str(p.label),
+			"alias": "preset " + str(p.id),
+			"cli": "fart catalog --format json",
+			"kind": "preset",
+			"page": -1,
+			"arg": pi,
+		})
+
+func _on_palette_search_changed(new_text: String) -> void:
+	_rebuild_palette_items(new_text)
+
+func _rebuild_palette_items(query: String) -> void:
+	palette_list.clear()
+	palette_filtered.clear()
+	var q: String = query.strip_edges().to_lower()
+	for idx in palette_actions.size():
+		var item: Dictionary = palette_actions[idx]
+		var hay := (str(item.ws) + " " + str(item.title) + " " + str(item.alias) + " " + str(item.cli)).to_lower()
+		if q.is_empty() or hay.contains(q):
+			palette_filtered.append(item)
+			palette_list.add_item("[%s]  %s   ·   CLI: %s" % [item.ws, item.title, item.cli])
+	if palette_list.get_item_count() > 0:
+		palette_list.select(0, true)
+
+func _selected_palette_entry() -> Dictionary:
+	if palette_filtered.is_empty():
+		return {}
+	var sel := palette_list.get_selected_items()
+	var row_i: int = int(sel[0]) if sel.size() > 0 else 0
+	if row_i >= 0 and row_i < palette_filtered.size():
+		return palette_filtered[row_i]
+	return {}
+
+func _run_selected_palette() -> void:
+	var sel := palette_list.get_selected_items()
+	var row_i: int = int(sel[0]) if sel.size() > 0 else 0
+	_run_palette_item(row_i)
+
+func _run_palette_item(row_idx: int) -> void:
+	if row_idx < 0 or row_idx >= palette_filtered.size():
+		return
+	var item: Dictionary = palette_filtered[row_idx]
+	_close_palette()
+	match str(item.kind):
+		"page":
+			_page(int(item.page))
+		"enc":
+			enclosure.select_subtab(int(item.arg))
+			_page(8)
+		"mission":
+			_page(0)
+			_mission()
+		"map":
+			_page(0)
+			if not map_mode:
+				_map()
+		"research":
+			depth_mode = 2
+			_page(0)
+			_populate_sample_table()
+			_preferences()
+			_sync()
+		"live_nozzle":
+			enclosure.select_subtab(2)
+			enclosure.select_nozzle_view(0)
+			_page(8)
+			enclosure.run_live_nozzle_offatlas(1.125)
+		"units":
+			_units_toggle()
+		"humor":
+			_jokes()
+		"theme":
+			_theme_next()
+		"preset":
+			_apply_preset(int(item.arg))
+
+func _copy_palette_cli() -> void:
+	var item: Dictionary = _selected_palette_entry()
+	if item.is_empty():
+		return
+	var cli: String = str(item.cli)
+	DisplayServer.clipboard_set(cli)
+	status = cli + "   copied"
+	palette_status.text = "Copied: " + cli
+	queue_redraw()
 
 func _gear_icon(col: Color) -> ImageTexture:
 	# Procedural anti-aliased 8-tooth vector gear icon (zero Unicode font dependency across OSes).
@@ -315,6 +567,18 @@ func _palette() -> void:
 	settings_panel.add_theme_stylebox_override("panel", _style(panel, muted, 12, 1))
 	settings_title.add_theme_color_override("font_color", ink)
 	settings_sub.add_theme_color_override("font_color", muted)
+	palette_panel.add_theme_stylebox_override("panel", _style(panel, accent, 12, 2))
+	palette_title.add_theme_color_override("font_color", ink)
+	palette_status.add_theme_color_override("font_color", muted)
+	palette_search.add_theme_stylebox_override("normal", _style(paper, faint, 8, 1))
+	palette_search.add_theme_stylebox_override("focus", _style(paper, accent, 8, 2))
+	palette_search.add_theme_color_override("font_color", ink)
+	palette_search.add_theme_color_override("font_placeholder_color", muted)
+	palette_list.add_theme_stylebox_override("panel", _style(paper, faint, 8, 1))
+	palette_list.add_theme_stylebox_override("selected", _style(soft, accent, 6, 1))
+	palette_list.add_theme_stylebox_override("selected_focus", _style(soft, accent, 6, 2))
+	palette_list.add_theme_color_override("font_color", ink)
+	palette_list.add_theme_color_override("font_selected_color", ink)
 	sample_table.add_theme_stylebox_override("panel", _style(paper, faint, 8, 1))
 	sample_table.add_theme_stylebox_override("selected", _style(soft, accent, 6, 1))
 	sample_table.add_theme_stylebox_override("selected_focus", _style(soft, accent, 6, 2))
@@ -430,6 +694,8 @@ func _preferences() -> void:
 	config.set_value("lab", "reduced_motion", reduced_motion)
 	config.set_value("lab", "large_text", large_text)
 	config.set_value("lab", "depth", depth_mode)
+	config.set_value("lab", "imperial_units", use_imperial)
+	config.set_value("lab", "preset", user_preset)
 	config.save(PROFILE)
 
 func _jokes() -> void:
@@ -437,8 +703,103 @@ func _jokes() -> void:
 	_preferences()
 	_sync()
 
+func _units_toggle() -> void:
+	use_imperial = not use_imperial
+	_update_knob_labels()
+	_preferences()
+	_sync()
+
+func _preset_next() -> void:
+	var next_i: int = (user_preset + 1) % USER_PRESETS.size()
+	if next_i == 0:
+		next_i = 1
+	_apply_preset(next_i)
+
+func _apply_preset(idx: int) -> void:
+	var p_idx: int = clampi(idx, 0, USER_PRESETS.size() - 1)
+	user_preset = p_idx
+	var p: Dictionary = USER_PRESETS[p_idx]
+	# Never override theme, reduced_motion, or large_text (accessibility settings preserved).
+	if int(p.depth) >= 0:
+		depth_mode = clampi(int(p.depth), 0, 2)
+		if depth_mode == 2:
+			_populate_sample_table()
+	if int(p.humor) >= 0:
+		humor = int(p.humor) == 1
+	if int(p.imperial) >= 0:
+		use_imperial = int(p.imperial) == 1
+	_update_knob_labels()
+	if int(p.page) >= 0:
+		if int(p.enc_sub) >= 0:
+			enclosure.select_subtab(int(p.enc_sub))
+		_page(int(p.page))
+	else:
+		_sync()
+	status = "Preset %s applied (workspace, depth, humor, units only; physics digest unchanged)." % str(p.label)
+	_preferences()
+	_sync()
+
+func _active_workspace() -> int:
+	if page in [1, 2, 4]:
+		return 0
+	if page in [0, 7] or (page == 8 and enclosure.subtab < 3):
+		return 1
+	if page in [3, 6]:
+		return 2
+	if page == 5 or (page == 8 and enclosure.subtab == 3):
+		return 3
+	return 1
+
+func _active_dest_index() -> int:
+	for di in DESTINATIONS.size():
+		var d: Dictionary = DESTINATIONS[di]
+		if int(d.page) != page:
+			continue
+		if int(d.enc_sub) == -1:
+			return di
+		if int(d.enc_sub) == 3 and enclosure.subtab == 3:
+			return di
+		if int(d.enc_sub) == 0 and enclosure.subtab < 3:
+			return di
+	return 0
+
+func _activate_dest(d: Dictionary) -> void:
+	if int(d.page) == 8:
+		if int(d.enc_sub) == 3:
+			enclosure.select_subtab(3)
+		elif enclosure.subtab >= 3:
+			enclosure.select_subtab(0)
+	_page(int(d.page))
+
+func _f6_step(delta: int) -> void:
+	var cur_i: int = _active_dest_index()
+	var next_i: int = posmod(cur_i + delta, DESTINATIONS.size())
+	_activate_dest(DESTINATIONS[next_i])
+
+func _cycle_workspace(delta: int) -> void:
+	var cur_ws: int = _active_workspace()
+	var next_ws: int = posmod(cur_ws + delta, 4)
+	_select_workspace(next_ws)
+
+func _select_workspace(ws_idx: int) -> void:
+	if ws_idx == 4:
+		_toggle_settings()
+		return
+	var pages_arr: Array = WORKSPACES[clampi(ws_idx, 0, 3)].pages
+	if pages_arr.is_empty():
+		return
+	# If already in this workspace, keep current page; otherwise open first page of workspace.
+	if _active_workspace() != ws_idx:
+		_activate_dest(pages_arr[0])
+
+func _select_subpage(sub_idx: int) -> void:
+	var pages_arr: Array = WORKSPACES[_active_workspace()].pages
+	if sub_idx >= 0 and sub_idx < pages_arr.size():
+		_activate_dest(pages_arr[sub_idx])
+
 func _page(next: int) -> void:
 	settings_open = false
+	palette_open = false
 	speaker.stop()
 	_cancel_pair()
 	library.speaker.stop()
@@ -458,18 +819,34 @@ func _page(next: int) -> void:
 	phase = 0.0 if page == 1 else 0.43
 	_sync()
 
+func _sync_focus_order() -> void:
+	var chain: Array[Control] = []
+	for id in ["ws0", "ws1", "ws2", "ws3", "ws4", "palette", "depth", "settings", "sub0", "sub1", "sub2"]:
+		if controls.has(id) and controls[id].visible:
+			chain.append(controls[id])
+	for ci in chain.size():
+		var cur_c: Control = chain[ci]
+		cur_c.focus_next = chain[ci + 1].get_path() if ci + 1 < chain.size() else NodePath()
+		cur_c.focus_previous = chain[ci - 1].get_path() if ci > 0 else NodePath()
+	if page == 5 and not chain.is_empty() and library.buttons.has("mode0"):
+		var last_nav: Control = chain[chain.size() - 1]
+		var first_lib: Control = library.buttons.mode0
+		last_nav.focus_next = first_lib.get_path()
+		first_lib.focus_previous = last_nav.get_path()
+
 func _sync() -> void:
 	controls.pulse.text = "Stop" if designer.active else "Pulse"
 	for slider in designer.sliders:
 		slider.visible = page == 7
-	for slider in enclosure.sliders:
-		slider.visible = page == 8 and enclosure.slider_visible()
+	for si in enclosure.sliders.size():
+		enclosure.sliders[si].visible = page == 8 and enclosure.slider_visible()
 	controls.map.text = "Show traces" if map_mode else "Response map"
 	controls.assist.text = "Engine   +5 mm/s" if assisted else "Engine   Off"
 	controls.settings.text = "×" if settings_open else ""
 	controls.settings.icon = null if settings_open else gear_icon
 	controls.depth.text = "Depth: " + DEPTHS[depth_mode]
-	settings_panel.visible = settings_open and page != 5
+	settings_panel.visible = settings_open
+	palette_panel.visible = palette_open
 	sample_table.visible = page == 0 and depth_mode == 2 and not map_mode
 	settings_controls.set_theme.text = "Theme:   " + THEMES[scheme]
 	settings_controls.set_humor.text = "Humor & Fun Mode:   " + ("On" if humor else "Off")
@@ -477,6 +854,8 @@ func _sync() -> void:
 	settings_controls.set_motion.text = "Reduced motion:   " + ("On" if reduced_motion else "Off")
 	settings_controls.set_text.text = "Large text (+12%):   " + ("On" if large_text else "Off")
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
+	settings_controls.set_units.text = "Units:   " + ("Imperial (exports SI)" if use_imperial else "SI (mL, mm², Pa)")
+	settings_controls.set_preset.text = "Preset:   " + str(USER_PRESETS[user_preset].label)
 	library.humor_on = humor
 	library.reduced_motion = reduced_motion
 	library.large_text = large_text
@@ -487,13 +866,36 @@ func _sync() -> void:
 		var is_close: bool = sid == "set_close"
 		var s_fill := ink if is_close else soft
 		var s_text := paper if is_close else ink
-		sb.add_theme_font_size_override("font_size", _eff_px(14))
+		sb.add_theme_font_size_override("font_size", _eff_px(13))
 		sb.add_theme_stylebox_override("normal", _style(s_fill, s_fill if is_close else faint))
 		sb.add_theme_stylebox_override("hover", _style(s_fill, muted))
 		sb.add_theme_stylebox_override("pressed", _style(s_fill, ink))
 		sb.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 9, 2))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			sb.add_theme_color_override(state, s_text)
+	for pid in palette_controls:
+		var pb: Button = palette_controls[pid]
+		var is_go: bool = pid == "pal_go"
+		var p_fill := ink if is_go else soft
+		var p_text := paper if is_go else ink
+		pb.add_theme_font_size_override("font_size", _eff_px(13))
+		pb.add_theme_stylebox_override("normal", _style(p_fill, p_fill if is_go else faint))
+		pb.add_theme_stylebox_override("hover", _style(p_fill, muted))
+		pb.add_theme_stylebox_override("pressed", _style(p_fill, ink))
+		pb.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 8, 2))
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			pb.add_theme_color_override(state, p_text)
+	var cur_ws: int = _active_workspace()
+	var ws_pages: Array = WORKSPACES[cur_ws].pages
+	for si in 3:
+		var sub_btn: Button = controls["sub" + str(si)]
+		if si < ws_pages.size():
+			var d: Dictionary = ws_pages[si]
+			sub_btn.text = str(d.label)
+			sub_btn.accessibility_name = "%s -> %s" % [WORKSPACES[cur_ws].label, d.label]
+			sub_btn.visible = true
+		else:
+			sub_btn.visible = false
 	enclosure.sync_controls(self)
 	designer.sync_controls(self)
 	controls.play.text = "Pause" if running else ("Resume" if scored and phase < 1 else ("Launch" if page == 1 else ("Run" if mission == 0 else "Test")))
@@ -512,35 +914,42 @@ func _sync() -> void:
 		slider.visible = page < 2
 	for id in controls:
 		var b: Button = controls[id]
-		var nav: bool = id.begins_with("tab") or id in ["settings", "library", "scale", "designer", "enclosure"]
-		b.visible = (
-			(nav and page != 5)
-			or (page == 5 and id == "back")
-			or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
-			or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
-			or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
-			or (page == 0 and id in ["task", "hint", "map", "pair", "depth"])
-			or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
-			or (page == 1 and id in ["lighter", "heavier", "assist"])
-			or (page == 2 and id in ["left", "right"] and obs.choices.size() > 0)
-			or (page in [2, 4] and id == "again")
-			or (page == 3 and id in ["study", "reveal"])
-			or (page == 4 and id.begins_with("switch"))
-		)
+		var top_nav: bool = id.begins_with("ws") or id in ["palette", "depth", "settings"]
+		var sub_nav: bool = id.begins_with("sub") and b.visible
+		if not sub_nav and not id.begins_with("sub"):
+			b.visible = (
+				top_nav
+				or (page == 7 and (id.begins_with("form") or id in ["pulse", "designcopy", "sound", "evidence"]))
+				or (page == 8 and id.begins_with("enc_") and enclosure.control_visible(id))
+				or (page < 2 and id in ["pin", "restore", "undo", "reset", "copy", "csv", "play", "sound"])
+				or (page == 0 and id in ["task", "hint", "map", "pair"])
+				or (page == 0 and depth_mode == 2 and not map_mode and id == "worksheet")
+				or (page == 1 and id in ["lighter", "heavier", "assist"])
+				or (page == 2 and id in ["left", "right"] and obs.choices.size() > 0)
+				or (page in [2, 4] and id == "again")
+				or (page == 3 and id in ["study", "reveal"])
+				or (page == 4 and id.begins_with("switch"))
+			)
 		if not b.visible:
 			continue
 		var is_preset: bool = id.begins_with("form") and designer.pick == designer.PRESETS[int(id.substr(4))]
 		var is_enc_active: bool = page == 8 and id.begins_with("enc_") and enclosure.control_active(id)
-		var active: bool = id == "tab" + str(page) or (id == "scale" and page == 6) or (id == "designer" and page == 7) or (id == "enclosure" and page == 8) or (id == "settings" and settings_open) or is_preset or is_enc_active
+		var is_sub_active: bool = false
+		if sub_nav:
+			var d_sub: Dictionary = ws_pages[int(str(id).substr(3))]
+			is_sub_active = (int(d_sub.page) == page) and (int(d_sub.enc_sub) == -1 or (int(d_sub.enc_sub) == 3 and enclosure.subtab == 3) or (int(d_sub.enc_sub) == 0 and enclosure.subtab < 3))
+		var is_ws_active: bool = (id == "ws" + str(cur_ws)) or (id == "ws4" and settings_open)
+		var active: bool = is_ws_active or is_sub_active or (id == "settings" and settings_open) or (id == "palette" and palette_open) or is_preset or is_enc_active
 		var primary: bool = id in ["play", "reveal", "pulse"]
-		var fill := ink if primary else (soft if active else (paper if nav else panel))
+		var fill := ink if primary else (soft if active else (paper if (top_nav or sub_nav) else panel))
 		var text := paper if primary else ink
-		b.add_theme_stylebox_override("normal", _style(fill, fill if nav or primary else faint))
+		b.add_theme_stylebox_override("normal", _style(fill, fill if (top_nav and not active) or primary else (accent if is_sub_active or is_ws_active else faint)))
 		b.add_theme_stylebox_override("hover", _style(fill, muted))
 		b.add_theme_stylebox_override("pressed", _style(fill, ink))
 		b.add_theme_stylebox_override("focus", _style(Color.TRANSPARENT, accent, 9, 2))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			b.add_theme_color_override(state, text)
+	_sync_focus_order()
 	queue_redraw()
 
 func _record(indices: Array) -> Dictionary:
@@ -549,14 +958,38 @@ func _record(indices: Array) -> Dictionary:
 		offset = offset * data.axes[i].size() + int(indices[i])
 	return data.runs[offset]
 
+func _fmt_bench_value(i: int, val: float) -> String:
+	if not use_imperial:
+		return UNITS[i] % val
+	match i:
+		0: return "%.2f fl oz" % (val * (16000000.0 / 473176473.0))
+		1: return "%.5f in²" % (val / 645.16)
+		2: return "%.2f Cd" % val
+		_: return "%.3f psi (g)" % (val * (1290320000.0 / 8896443230521.0))
+
+func _fmt_axis_bound(i: int, val: float) -> String:
+	if not use_imperial:
+		return str(val)
+	match i:
+		0: return "%.1f fl oz" % (val * (16000000.0 / 473176473.0))
+		1: return "%.4f in²" % (val / 645.16)
+		2: return "%.2f" % val
+		_: return "%.3f psi" % (val * (1290320000.0 / 8896443230521.0))
+
+func _update_knob_labels() -> void:
+	if data.is_empty():
+		return
+	for i in 4:
+		knobs[i].tooltip_text = LABELS[i] + "   " + _fmt_bench_value(i, float(data.axes[i][pick[i]]))
+		knobs[i].accessibility_name = knobs[i].tooltip_text
+
 func _refresh() -> void:
 	current = _record(pick)
 	reference = _record(pin)
 	_check_mission()
 	for i in 4:
 		knobs[i].set_value_no_signal(pick[i])
-		knobs[i].tooltip_text = LABELS[i] + "   " + UNITS[i] % data.axes[i][pick[i]]
-		knobs[i].accessibility_name = knobs[i].tooltip_text
+	_update_knob_labels()
 	duration = maxf(maxf(current.elapsed_s, reference.elapsed_s), current.samples / 48000.0)
 	_populate_sample_table()
 	_render_audio()
@@ -780,6 +1213,11 @@ func _won() -> bool:
 func _input(event: InputEvent) -> void:
 	if library.save_dialog.visible or file.visible:
 		return
+	if palette_open and event is InputEventMouseButton and event.pressed:
+		if not palette_panel.get_rect().has_point(event.position) and not controls.palette.get_rect().has_point(event.position):
+			_close_palette()
+			get_viewport().set_input_as_handled()
+		return
 	if settings_open and event is InputEventMouseButton and event.pressed:
 		if not settings_panel.get_rect().has_point(event.position) and not controls.settings.get_rect().has_point(event.position):
 			_close_settings()
@@ -787,7 +1225,40 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	if (event.ctrl_pressed or event.meta_pressed) and not event.alt_pressed:
+		match event.keycode:
+			KEY_K:
+				_toggle_palette()
+				get_viewport().set_input_as_handled()
+			KEY_PAGEDOWN:
+				_cycle_workspace(1)
+				get_viewport().set_input_as_handled()
+			KEY_PAGEUP:
+				_cycle_workspace(-1)
+				get_viewport().set_input_as_handled()
+		return
 	if event.ctrl_pressed or event.meta_pressed or event.alt_pressed:
+		return
+	if palette_open:
+		match event.keycode:
+			KEY_ESCAPE:
+				_close_palette()
+				get_viewport().set_input_as_handled()
+			KEY_UP:
+				var sel := palette_list.get_selected_items()
+				var cur_row: int = int(sel[0]) if sel.size() > 0 else 0
+				if palette_list.get_item_count() > 0:
+					palette_list.select(maxi(0, cur_row - 1), true)
+				get_viewport().set_input_as_handled()
+			KEY_DOWN:
+				var sel := palette_list.get_selected_items()
+				var cur_row: int = int(sel[0]) if sel.size() > 0 else -1
+				if palette_list.get_item_count() > 0:
+					palette_list.select(mini(palette_list.get_item_count() - 1, cur_row + 1), true)
+				get_viewport().set_input_as_handled()
+			KEY_ENTER, KEY_KP_ENTER:
+				_run_selected_palette()
+				get_viewport().set_input_as_handled()
 		return
 	if settings_open:
 		if event.keycode == KEY_ESCAPE:
@@ -800,7 +1271,7 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_D and focus is ItemList:
 		return
 	if event.keycode == KEY_F6:
-		_page((page + 1) % 9)
+		_f6_step(-1 if event.shift_pressed else 1)
 	elif page == 7:
 		match event.keycode:
 			KEY_SPACE: designer.play()
@@ -972,11 +1443,17 @@ func _line(x: float, y: float, end: float) -> void:
 	draw_line(Vector2(x, y), Vector2(end, y), faint, 1)
 
 func _draw() -> void:
-	if current.is_empty() or page == 5:
+	if current.is_empty():
+		return
+	if page == 5:
+		draw_rect(Rect2(0, 0, 1280, 78), paper)
+		draw_texture_rect(logo, Rect2(35, 14, 48, 48), false)
+		_text(94, 44, "F.A.R.T. Lab", 21, ink, true)
+		_line(0, 78, 1280)
 		return
 	draw_rect(Rect2(0, 0, 1280, 800), paper)
-	draw_texture_rect(logo, Rect2(35, 15, 48, 48), false)
-	_text(94, 47, "F.A.R.T. Lab", 22, ink, true)
+	draw_texture_rect(logo, Rect2(35, 14, 48, 48), false)
+	_text(94, 44, "F.A.R.T. Lab", 21, ink, true)
 	_line(0, 78, 1280)
 	if page == 7:
 		designer.draw(self)
@@ -1007,16 +1484,18 @@ func _sidebar() -> void:
 	for i in 4:
 		var y := 188 + i * 86
 		_text(44, y, LABELS[i], 15, muted)
-		var label: String = UNITS[i] % data.axes[i][pick[i]]
+		var label: String = _fmt_bench_value(i, float(data.axes[i][pick[i]]))
 		_text(290 - bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(16)).x, y, label, 16, ink, true)
-		_text(44, y + 54, str(data.axes[i][0]), 12, muted)
-		var high := str(data.axes[i][-1])
+		_text(44, y + 54, _fmt_axis_bound(i, float(data.axes[i][0])), 12, muted)
+		var high := _fmt_axis_bound(i, float(data.axes[i][-1]))
 		_text(290 - font.get_string_size(high, HORIZONTAL_ALIGNMENT_LEFT, -1, _eff_px(12)).x, y + 54, high, 12, muted)
 	_line(42, 520, 294)
 	var pin_txt: String = (
-		"Pin %d mL · %.2f mm² · %.2f · %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+		"Pin %s · %s · %s" % [_fmt_bench_value(0, float(reference.volume_ml)), _fmt_bench_value(1, float(reference.area_mm2)), _fmt_bench_value(3, float(reference.overpressure_pa))]
+		if use_imperial else
+		("Pin %d mL · %.2f mm² · %.2f · %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
 		if large_text
-		else "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa]
+		else "Pin   %d mL  /  %.2f mm²  /  %.2f  /  %d Pa" % [reference.volume_ml, reference.area_mm2, reference.cd, reference.overpressure_pa])
 	)
 	_text(43, 545, pin_txt, 11 if large_text else 13, muted)
 	_line(42, 670, 294)
@@ -1658,8 +2137,61 @@ func _smoke() -> void:
 	for i in 4:
 		designer.preset(i)
 		_expect(designer.motion.size() > 0, "designer preset %d motion non-empty" % i)
-	# Verify Gear Settings icon & Page 8: Multiverse Constants (Earth SI default), Playable Soundboard (Humor ON/OFF), and 3.0 Native Enclosure.
+	# Verify Gear Settings icon & Page 8: Multiverse Constants (Earth SI default), Playable Soundboard (Humor ON/OFF), and Native Enclosure.
 	_expect(controls.settings.icon != null and controls.settings.text == "", "settings uses gear icon without top-row humor button")
+	# Verify #110: 5 workspaces in fixed order, internal label renamed, Replays keeps nav visible, F6 matches visual order, Command Palette, Units & Presets invariance.
+	_expect(enclosure.SUBTAB_LABELS == ["Constants", "Sounds", "Nozzle", "Enclosure"], "enclosure subtabs renamed without milestone 3.0 label")
+	_expect(not settings_controls.has("set_worlds") and settings_controls.has("set_units") and settings_controls.has("set_preset"), "settings removes duplicate Worlds jump and includes units + presets")
+	for wi in 5:
+		_expect(controls["ws" + str(wi)].visible, "workspace ws%d visible on page %d" % [wi, page])
+	_page(5)
+	for wi in 5:
+		_expect(controls["ws" + str(wi)].visible, "workspace ws%d stays visible on Replays page" % wi)
+	var nav_order := []
+	var cur_focus: Control = controls.ws0
+	for _step in 12:
+		nav_order.append(cur_focus)
+		if cur_focus.focus_next.is_empty():
+			break
+		var next_node := cur_focus.get_node_or_null(cur_focus.focus_next)
+		if next_node is Control and controls.values().has(next_node):
+			cur_focus = next_node
+		else:
+			break
+	_expect(nav_order.size() >= 8 and nav_order[0] == controls.ws0 and nav_order[4] == controls.ws4 and nav_order[7] == controls.settings, "Tab focus chain matches left-to-right visual header order")
+	var f6_pages := []
+	_activate_dest(DESTINATIONS[0])
+	for _fi in DESTINATIONS.size():
+		f6_pages.append(page)
+		_f6_step(1)
+	_expect(f6_pages == [1, 2, 4, 0, 7, 8, 3, 6, 5, 8], "F6 cycles workspaces/pages in exact left-to-right visual order")
+	_expect(_active_dest_index() == 0, "F6 returns to starting destination after full visual cycle")
+	_toggle_palette()
+	_expect(palette_open and palette_panel.visible, "command palette opens")
+	_rebuild_palette_items("nozzle")
+	_expect(palette_filtered.size() >= 2, "command palette filters nozzle actions")
+	_close_palette()
+	_expect(not palette_open and not palette_panel.visible, "command palette closes")
+	# Units & Presets invariance check: SI vs Imperial and User Presets never alter digest, CLI, CSV, or accessibility settings.
+	_page(0)
+	var si_sha: String = current.record_sha256
+	var si_csv: String = _csv()
+	var si_cmd: String = _command()
+	_units_toggle()
+	_expect(use_imperial and current.record_sha256 == si_sha and _csv() == si_csv and _command() == si_cmd, "imperial display toggle preserves digest, CSV samples, and SI CLI")
+	_expect(_fmt_bench_value(0, 100.0).contains("fl oz") and _fmt_bench_value(3, 930.0).contains("psi"), "imperial display explicitly labels fl oz and psi")
+	_units_toggle()
+	_expect(not use_imperial, "imperial toggles back to SI")
+	large_text = true
+	reduced_motion = true
+	_apply_preset(4) # propulsion: Lab & Bench -> Nozzle, Research depth, Humor off
+	_expect(large_text and reduced_motion and current.record_sha256 == si_sha, "preset never overrides accessibility preferences or solver digest")
+	_expect(depth_mode == 2 and not humor and page == 8 and enclosure.subtab == 2, "propulsion preset sets workspace, nozzle, research depth, and humor off")
+	large_text = false
+	reduced_motion = false
+	humor = true
+	depth_mode = 1
+	user_preset = 0
 	_page(8)
 	await get_tree().process_frame
 	_expect(enclosure.modes.size() == 7 and enclosure.worlds.size() == 7 and enclosure.universes.size() >= 8 and enclosure.soundboard_presets.size() == 6 and enclosure.voices.size() == 5 and enclosure.nozzles.size() == 8, "enclosure bundle loaded modes, worlds, universes, soundboard, voices, and nozzles")
@@ -1752,6 +2284,25 @@ func _smoke() -> void:
 	_expect(not enclosure.worker_is_error, "valid off-grid request accepted")
 	enclosure.run_offgrid_invalid()
 	_expect(enclosure.worker_is_error and enclosure.worker_detail.contains("volume_ml"), "invalid off-grid request produces field explanation")
+	# Verify #94: Live off-atlas solve on the Nozzle plate through the Rust solver binary.
+	var rust_bin: String = enclosure._find_rust_binary()
+	_expect(not rust_bin.is_empty(), "live Rust binary (`fart`) found for #94 off-atlas solve")
+	if not rust_bin.is_empty():
+		enclosure.select_subtab(2)
+		enclosure.select_nozzle(1)
+		await get_tree().process_frame
+		var prebaked_sha: String = str(enclosure.active_nozzle().get("record_sha256", ""))
+		var prebaked_mdot: float = enclosure._num(enclosure.active_nozzle().get("performance", {}), "mass_flow_kg_s", 0.0)
+		var live_ok: bool = enclosure.run_live_nozzle_offatlas(1.125)
+		await get_tree().process_frame
+		_expect(live_ok and enclosure.live_nozzle_active, "live off-atlas nozzle solve succeeded through Rust core")
+		var live_sha: String = str(enclosure.active_nozzle().get("record_sha256", ""))
+		var live_mdot: float = enclosure._num(enclosure.active_nozzle().get("performance", {}), "mass_flow_kg_s", 0.0)
+		_expect(live_sha.length() == 64 and live_sha != prebaked_sha, "live off-atlas nozzle solve produced distinct Rust digest")
+		_expect(absf(live_mdot - prebaked_mdot) > 1e-6, "live off-atlas nozzle solve updated mass flow from Rust solver")
+		_expect(enclosure.nozzle_scope_line().contains("simulation only"), "live nozzle plate keeps simulation-only scope line")
+		enclosure.reset_live_nozzle()
+		_expect(not enclosure.live_nozzle_active, "nozzle resets back to prebaked atlas cleanly")
 	enclosure.select_subtab(0)
 	await _capture("Enclosure")
 	_page(5)
