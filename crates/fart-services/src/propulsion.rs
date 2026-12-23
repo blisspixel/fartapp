@@ -374,26 +374,47 @@ pub fn builtin_nozzle_count() -> usize {
     builtin_nozzle_scenarios().len()
 }
 
-/// Format a concise one-line TUI summary for built-in De Laval nozzle scenario `index`.
-pub fn nozzle_overlay_line(index: usize) -> Option<String> {
-    let list = builtin_nozzle_scenarios();
-    let ns = list.get(index)?;
-    let nev = solve_de_laval_nozzle(ns).ok()?;
+fn format_nozzle_overlay(id: &str, chamber_pa: f64, nev: &NozzleEvaluation) -> String {
     let z_str = nev
         .real_gas_chamber
         .as_ref()
         .map(|rg| format!(" Z={:.3}", rg.compressibility_z))
         .unwrap_or_default();
-    Some(format!(
-        "{} [{}] Me={:.2}  Isp={:.1} s  c*={:.0} m/s  CF={:.2}{}",
-        ns.id,
+    format!(
+        "{id} [{}] P0={:.0} Pa  Me={:.2}  Isp={:.1} s  c*={:.0} m/s  CF={:.2}  F={:.1} N{z_str}",
         nev.regime.as_str(),
+        chamber_pa,
         nev.exit_mach,
         nev.specific_impulse_s,
         nev.characteristic_velocity_c_star_m_s,
         nev.thrust_coefficient_cf,
-        z_str
-    ))
+        nev.thrust_n
+    )
+}
+
+/// Format a concise one-line TUI summary for built-in De Laval nozzle scenario `index`.
+pub fn nozzle_overlay_line(index: usize) -> Option<String> {
+    let list = builtin_nozzle_scenarios();
+    let ns = list.get(index)?;
+    let nev = solve_de_laval_nozzle(ns).ok()?;
+    Some(format_nozzle_overlay(&ns.id, ns.chamber_pressure_pa, &nev))
+}
+
+/// Solve an explicit nozzle scenario at overridden chamber stagnation pressure `chamber_pa` (Pa)
+/// and return a concise one-line TUI summary (`fart_services` backed, bounded).
+pub fn nozzle_pressure_overlay_line(scenario_id: &str, chamber_pa: f64) -> Result<String, String> {
+    if !chamber_pa.is_finite() || !(100.0..=1e9).contains(&chamber_pa) {
+        return Err("chamber pressure must be finite in [100, 1e9] Pa".to_owned());
+    }
+    let base = find_nozzle_scenario(scenario_id)
+        .ok_or_else(|| format!("unknown nozzle scenario '{}'", sanitize_token(scenario_id)))?;
+    let spec = NozzleOverrides {
+        chamber_pressure_pa: Some(chamber_pa),
+        ..NozzleOverrides::default()
+    }
+    .apply_to(&base)?;
+    let nev = solve_de_laval_nozzle(&spec)?;
+    Ok(format_nozzle_overlay(&base.id, chamber_pa, &nev))
 }
 
 /// List curated nozzle scenarios, real-gas species, and orbital transfer bodies.

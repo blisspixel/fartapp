@@ -107,10 +107,14 @@ Profile real workloads before adding another language or compute backend.
   units, input errors and provenance (`BenchRequest`, `capture_cancellable`,
   `summarize_cancellable`). Exercise intermediate settings through the
   CLI and terminal (`set V A Cd Pa`). Retain the 784 solved settings as regression cases.
-- [ ] Prototype one off-grid edit through Godot and Rust via GDExtension. Compare
+- [x] Prototype one off-grid edit through Godot and Rust via GDExtension. Compare
   it with an isolated local Rust worker on the same hardware and inputs. Use the
   current offline grid as a latency and replay baseline. Test rapid edits, invalid
   inputs, interrupted work and recovery. Keep simulation work off the UI thread.
+  (`fart-gdext` `NativeEnclosureBridge::eval_offgrid_bench_json` and
+  `fart data worker-bench --compare-gdext` verified bit-identical SHA-256 parity
+  and ~3 ms steady-state latency alongside Godot's async background `Thread`
+  `Live Solve` on Discharge; live 3-way timings in [docs/PERFORMANCE_BUDGETS.md](docs/PERFORMANCE_BUDGETS.md).)
 - [ ] Build the same research panel in Rust using [egui](https://github.com/emilk/egui)
   and [egui_plot](https://docs.rs/egui_plot/latest/egui_plot/). Compare it with
   Godot on the same linked plots, sample table, accessibility tasks and export.

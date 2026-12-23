@@ -1,9 +1,17 @@
 //! Interactive comparison of retained quick runs and live off-grid bench settings.
 //! No terminal mode changes.
 use crate::render_sparkline;
-use fart_services::multiverse::{builtin_universe_count, universe_overlay_line};
+use fart_services::missions::{
+    builtin_escape_overlay_count, builtin_whatif_overlay_count, escape_overlay_line,
+    whatif_overlay_line,
+};
+use fart_services::multiverse::{
+    builtin_gas_overlay_count, builtin_universe_count, gas_overlay_line, universe_overlay_line,
+};
 use fart_services::profiles::{ViewDepth, builtin_world_profiles};
-use fart_services::propulsion::{builtin_nozzle_count, nozzle_overlay_line};
+use fart_services::propulsion::{
+    builtin_nozzle_count, nozzle_overlay_line, nozzle_pressure_overlay_line,
+};
 use fart_services::quick::{AcousticPreset, QuickRunReport, QuickRunRequest, run_quick};
 use fart_services::workspace_catalog::{
     DisplayUnits, WorkspaceId, entries as catalog_entries, find_user_preset,
@@ -55,6 +63,13 @@ pub fn session_with_units(
     let mut universe_idx: Option<usize> = None;
     let nozzle_count = builtin_nozzle_count();
     let mut nozzle_idx: Option<usize> = None;
+    let escape_count = builtin_escape_overlay_count();
+    let mut escape_idx: Option<usize> = None;
+    let whatif_count = builtin_whatif_overlay_count();
+    let mut whatif_idx: Option<usize> = None;
+    let gas_count = builtin_gas_overlay_count();
+    let mut gas_idx: Option<usize> = None;
+    let mut live_nozzle_line: Option<String> = None;
     let mut notice = "";
     let mut turns = 0usize;
     const MAX_SESSION_TURNS: usize = 512;
@@ -261,6 +276,24 @@ pub fn session_with_units(
         {
             writeln!(out, "De Laval      {line}")?;
         }
+        if let Some(ref line) = live_nozzle_line {
+            writeln!(out, "Live nozzle   {line}")?;
+        }
+        if let Some(ei) = escape_idx
+            && let Some(line) = escape_overlay_line(ei)
+        {
+            writeln!(out, "Escape Earth  {line}")?;
+        }
+        if let Some(ki) = whatif_idx
+            && let Some(line) = whatif_overlay_line(ki)
+        {
+            writeln!(out, "What-If       {line}")?;
+        }
+        if let Some(gi) = gas_idx
+            && let Some(line) = gas_overlay_line(gi)
+        {
+            writeln!(out, "Gas voice     {line}")?;
+        }
         if show_workspace_help {
             writeln!(out, "Workspaces & CLI equivalents (fart catalog):")?;
             for ws in WorkspaceId::ALL {
@@ -284,10 +317,14 @@ pub fn session_with_units(
                 out,
                 "  Presets: preset player|student|biologist|propulsion|educator|researcher|accessible"
             )?;
+            writeln!(
+                out,
+                "  Wave 14-18 overlays: e escape | k whatif | g gas | nozzle <id> <chamber_pa>"
+            )?;
         }
         writeln!(
             out,
-            "1-5 select   set V A Cd Pa   d depth   m units   preset <id>   w world   u universe   n nozzle   p pin   c clear   i inspect   ? help   q quit"
+            "1-5 select   set V A Cd Pa   d depth   m units   preset <id>   w world   u univ   n nozzle   nozzle <id> <pa>   e esc   k whatif   g gas   p pin   c clear   i inspect   ? help   q quit"
         )?;
         write!(out, "{notice}> ")?;
         out.flush()?;
@@ -405,10 +442,63 @@ pub fn session_with_units(
                     Some(k) if k + 1 < nozzle_count => Some(k + 1),
                     Some(_) => None,
                 };
+                if nozzle_idx.is_none() {
+                    live_nozzle_line = None;
+                }
                 notice = if nozzle_idx.is_some() {
                     "Cycled De Laval nozzle overlay. "
                 } else {
                     "Hid De Laval nozzle overlay. "
+                };
+            }
+            ["nozzle", id, pa_str] => match pa_str.parse::<f64>() {
+                Ok(pa) => match nozzle_pressure_overlay_line(id, pa) {
+                    Ok(line) => {
+                        live_nozzle_line = Some(line);
+                        notice = "Evaluated live nozzle P0 overlay. ";
+                    }
+                    Err(_) => {
+                        notice = "Invalid nozzle id or P0 (100..1e9 Pa); try nozzle shock-inside-bell 6075000. ";
+                    }
+                },
+                Err(_) => {
+                    notice = "Usage: nozzle <scenario-id> <chamber_pa>. ";
+                }
+            },
+            ["e"] | ["escape"] => {
+                escape_idx = match escape_idx {
+                    None => Some(0),
+                    Some(k) if k + 1 < escape_count => Some(k + 1),
+                    Some(_) => None,
+                };
+                notice = if escape_idx.is_some() {
+                    "Cycled Escape-Earth overlay. "
+                } else {
+                    "Hid Escape-Earth overlay. "
+                };
+            }
+            ["k"] | ["whatif"] => {
+                whatif_idx = match whatif_idx {
+                    None => Some(0),
+                    Some(k) if k + 1 < whatif_count => Some(k + 1),
+                    Some(_) => None,
+                };
+                notice = if whatif_idx.is_some() {
+                    "Cycled What-If budget overlay. "
+                } else {
+                    "Hid What-If budget overlay. "
+                };
+            }
+            ["g"] | ["gas"] => {
+                gas_idx = match gas_idx {
+                    None => Some(0),
+                    Some(k) if k + 1 < gas_count => Some(k + 1),
+                    Some(_) => None,
+                };
+                notice = if gas_idx.is_some() {
+                    "Cycled 5-gas voice overlay. "
+                } else {
+                    "Hid 5-gas voice overlay. "
                 };
             }
             ["p"] | ["pin"] => {
@@ -435,7 +525,7 @@ pub fn session_with_units(
             }
             ["?"] | ["help"] => {
                 show_workspace_help = !show_workspace_help;
-                notice = "Commands: 1..5 preset, set V A Cd Pa, d depth, m units, preset <id>, w world, u universe, n nozzle, p pin, c clear, i inspect, q quit. ";
+                notice = "Commands: 1..5, set V A Cd Pa, d depth, m units, preset <id>, w world, u univ, n/nozzle, e/k/g overlays, p pin, c clear, i inspect, q quit. ";
             }
             _ => notice = "Choose a listed command. ",
         }

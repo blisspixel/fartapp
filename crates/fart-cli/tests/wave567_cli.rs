@@ -508,13 +508,34 @@ fn wave7_laptop_million_row_streaming_scale_worker_bench_and_tui_depth_work() {
     assert_eq!(sdoc["serial_reference_check"]["counts_exact"], true);
     assert_eq!(sdoc["serial_reference_check"]["peaks_exact"], true);
 
-    // 2. Local Rust worker latency benchmark + cancellation verification
+    // 2. Local Rust worker latency benchmark + cancellation verification + --compare-gdext parity
     let (cw, ow, ew) = run_cli(&["data", "worker-bench", "--iterations", "4"], b"");
     assert_eq!(cw, 0, "worker-bench failed: {ew}");
     let wdoc: Value = serde_json::from_str(&ow).unwrap();
     assert_eq!(wdoc["iterations"], 4);
     assert_eq!(wdoc["cancellation_verified"], true);
     assert!(wdoc["cold_start_ms"].as_f64().unwrap() >= 0.0);
+
+    let (cg, og, eg) = run_cli(
+        &[
+            "data",
+            "worker-bench",
+            "--iterations",
+            "3",
+            "--compare-gdext",
+        ],
+        b"",
+    );
+    assert_eq!(cg, 0, "worker-bench --compare-gdext failed: {eg}");
+    let gdoc: Value = serde_json::from_str(&og).unwrap();
+    assert_eq!(gdoc["iterations"], 3);
+    assert_eq!(gdoc["compare_gdext"]["iterations"], 3);
+    assert_eq!(gdoc["compare_gdext"]["gdext_payload_parity"], true);
+    assert_eq!(
+        gdoc["cold_record_sha256"],
+        gdoc["compare_gdext"]["gdext_cold_record_sha256"]
+    );
+    assert!(gdoc["compare_gdext"]["gdext_median_ms"].as_f64().unwrap() >= 0.0);
 
     // 3. Live TUI depth (`d`) and world (`w`) cycling
     let (ctui, otui, etui) = run_cli(&["tui", "--live", "--ascii"], b"p\nd\nd\nw\nw\nq\n");

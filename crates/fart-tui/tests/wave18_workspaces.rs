@@ -149,3 +149,59 @@ fn display_units_and_user_presets_preserve_physics_digest_invariance() {
         "sr --no-joke leaked Humor cue"
     );
 }
+
+#[test]
+fn wave14_18_overlays_and_custom_nozzle_pressure_work_and_preserve_digest() {
+    let mut base_out = Vec::new();
+    session_with_units(
+        &mut &b"q\n"[..],
+        &mut base_out,
+        false,
+        false,
+        false,
+        DisplayUnits::Si,
+    )
+    .expect("base session");
+    let base_txt = String::from_utf8(base_out).unwrap();
+    let base_model_line = base_txt
+        .lines()
+        .find(|l| l.starts_with("Model only"))
+        .expect("base model line")
+        .to_owned();
+
+    let mut ov_out = Vec::new();
+    session_with_units(
+        &mut &b"e\ne\nk\nk\ng\ng\nnozzle shock-inside-bell 6075000\nnozzle bad-id 500000\n?\nq\n"[..],
+        &mut ov_out,
+        false,
+        false,
+        false,
+        DisplayUnits::Si,
+    )
+    .expect("overlay session");
+    let ov_txt = String::from_utf8(ov_out).unwrap();
+    assert!(ov_txt.contains("Escape Earth  cold-gas"));
+    assert!(ov_txt.contains("Escape Earth  methalox"));
+    assert!(ov_txt.contains("What-If       containment:"));
+    assert!(ov_txt.contains("What-If       15kt:"));
+    assert!(ov_txt.contains("Gas voice     air"));
+    assert!(ov_txt.contains("Gas voice     helium-he"));
+    assert!(ov_txt.contains("Live nozzle   shock-inside-bell"));
+    assert!(ov_txt.contains("P0=6075000 Pa"));
+    assert!(ov_txt.contains("Invalid nozzle id or P0"));
+    assert!(
+        ov_txt.contains(
+            "Wave 14-18 overlays: e escape | k whatif | g gas | nozzle <id> <chamber_pa>"
+        )
+    );
+
+    // All overlays are read-only projections; bench Model only physics SHA remains bit-identical.
+    let ov_model_lines: Vec<&str> = ov_txt
+        .lines()
+        .filter(|l| l.starts_with("Model only"))
+        .collect();
+    assert!(!ov_model_lines.is_empty());
+    for line in ov_model_lines {
+        assert_eq!(line, base_model_line);
+    }
+}

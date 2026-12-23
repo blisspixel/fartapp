@@ -867,8 +867,62 @@ fn run_data_scale(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Wr
     }
 }
 
+fn extract_json_string_field<'a>(doc: &'a str, key: &str) -> Option<&'a str> {
+    let needle = format!("\"{key}\":\"");
+    let (_, tail) = doc.split_once(&needle)?;
+    let (val, _) = tail.split_once('"')?;
+    Some(val)
+}
+
+fn benchmark_in_process_gdext(
+    iterations: usize,
+    expected_cold_sha: Option<&str>,
+) -> Result<String, String> {
+    let n = iterations.clamp(1, 2000);
+    let cold_t0 = std::time::Instant::now();
+    let cold_json =
+        fart_gdext::NativeEnclosureBridge::eval_offgrid_bench_json(1, 123.5, 1.15, 0.77, 1_045.0)?;
+    let gdext_cold_ms = cold_t0.elapsed().as_secs_f64() * 1000.0;
+    let cold_sha = extract_json_string_field(&cold_json, "record_sha256")
+        .ok_or_else(|| "gdext eval missing record_sha256".to_owned())?
+        .to_owned();
+    let parity = expected_cold_sha.is_some_and(|w| w == cold_sha);
+    if !parity {
+        return Err("gdext payload SHA-256 diverged from worker cold_record_sha256".to_owned());
+    }
+
+    let mut latencies_ms = Vec::with_capacity(n);
+    for i in 0..n {
+        let frac = (i as f64) / (n.max(1) as f64);
+        let t0 = std::time::Instant::now();
+        let _ = fart_gdext::NativeEnclosureBridge::eval_offgrid_bench_json(
+            (i as u64) + 2,
+            60.0 + 130.0 * frac,
+            0.6 + 1.3 * frac,
+            0.65 + 0.2 * frac,
+            500.0 + 2_500.0 * frac,
+        )?;
+        latencies_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    latencies_ms.sort_by(f64::total_cmp);
+    let median_ms = latencies_ms[latencies_ms.len() / 2];
+    let p95_idx = (((latencies_ms.len() as f64) * 0.95).ceil() as usize).saturating_sub(1);
+    let p95_ms = latencies_ms[p95_idx.min(latencies_ms.len() - 1)];
+    let max_ms = *latencies_ms.last().unwrap_or(&median_ms);
+    let raw_list = latencies_ms
+        .iter()
+        .map(|v| format!("{v:.6}"))
+        .collect::<Vec<_>>()
+        .join(",");
+
+    Ok(format!(
+        "\"compare_gdext\":{{\"iterations\":{n},\"gdext_cold_ms\":{gdext_cold_ms:.6},\"gdext_median_ms\":{median_ms:.6},\"gdext_p95_ms\":{p95_ms:.6},\"gdext_max_ms\":{max_ms:.6},\"gdext_cold_record_sha256\":\"{cold_sha}\",\"gdext_payload_parity\":{parity},\"raw_latencies_ms\":[{raw_list}]}}"
+    ))
+}
+
 fn run_data_worker_bench(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
     let mut iterations = 10usize;
+    let mut compare_gdext = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].to_str() {
@@ -883,12 +937,34 @@ fn run_data_worker_bench(args: &[OsString], stdout: &mut dyn Write, stderr: &mut
                     None => return diagnostic(stderr, "data worker-bench: invalid --iterations\n"),
                 }
             }
+            Some("--compare-gdext") => {
+                compare_gdext = true;
+            }
             _ => return diagnostic(stderr, "data worker-bench: unexpected option\n"),
         }
         i += 1;
     }
     match benchmark_bench_worker(iterations) {
-        Ok(json) => output(format!("{json}\n").as_bytes(), stdout, stderr),
+        Ok(json) => {
+            if !compare_gdext {
+                return output(format!("{json}\n").as_bytes(), stdout, stderr);
+            }
+            let expected_sha = extract_json_string_field(&json, "cold_record_sha256");
+            match benchmark_in_process_gdext(iterations, expected_sha) {
+                Ok(cmp_fragment) => {
+                    let trimmed = json.trim_end();
+                    let Some(prefix) = trimmed.strip_suffix('}') else {
+                        return diagnostic(stderr, "data worker-bench: malformed base JSON\n");
+                    };
+                    let combined = format!("{prefix},{cmp_fragment}}}\n");
+                    output(combined.as_bytes(), stdout, stderr)
+                }
+                Err(e) => diagnostic(
+                    stderr,
+                    &format!("data worker-bench --compare-gdext failed: {e}\n"),
+                ),
+            }
+        }
         Err(e) => diagnostic(stderr, &format!("data worker-bench failed: {e}\n")),
     }
 }
