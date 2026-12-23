@@ -7,9 +7,9 @@ use std::path::Path;
 
 pub use fart_core::acoustics::{AcousticPreset, AudioRenderMode, DEFAULT_SAMPLE_RATE_HZ};
 use fart_core::acoustics::{
-    AeroacousticDecomposition, CoupledModalDiagnostics, InterfaceOscillatorSummary,
-    MechanicalEnergyLedger, PresetPatch, ReducedExteriorPlume, SafeListeningReceipt,
-    SourceMorphology, synthesize_procedural_audio,
+    AeroacousticDecomposition, CoupledModalDiagnostics, CoupledSynthesisOptions,
+    InterfaceOscillatorSummary, MechanicalEnergyLedger, PresetPatch, ReducedExteriorPlume,
+    SafeListeningReceipt, SourceMorphology, synthesize_coupled_traced,
 };
 use fart_core::blowdown::{simulate_accurate, simulate_legacy};
 use fart_core::diagnostics::{
@@ -17,9 +17,16 @@ use fart_core::diagnostics::{
     compute_flow_regime, compute_physical_milestones, predict_legacy_clock_error,
     run_independent_physics_audit,
 };
+use fart_core::mixture::{
+    FlatusMixtureSpec, check_expansion_condensation, evaluate_flatus_mixture,
+};
 use fart_core::room_acoustics::{
     RoomRenderReport, apply_doppler_flyby, apply_room_acoustics, binaural_pan_stereo,
     encode_wav_pcm16_stereo_with_mode, find_room_preset,
+};
+use fart_core::valve_fsi::{FletcherClass, StarlingTubeLaw};
+use fart_core::wet_interface::{
+    WetFilmParams, compute_wet_film_groups, evaluate_entrainment_breakup,
 };
 use fart_domain::blowdown::AccuracyOptions;
 use serde_json::{Value, json};
@@ -64,6 +71,20 @@ pub struct QuickRunRequest {
     pub azimuth_deg: f64,
     /// Emit 2-channel Woodworth-Schlosberg binaural stereo PCM16 WAV when true.
     pub stereo: bool,
+    /// Optional gas profile preset (`flatus-mixture`, `flatus-dry`, `suarez`, `dry-air`, `air`, etc.).
+    pub gas_profile: Option<String>,
+    /// Optional source relative humidity override `phi in [0, 1]`.
+    pub relative_humidity: Option<f64>,
+    /// Wet mucosal/liquid film thickness on each surface in micrometres (`0.0` = bit-exact dry).
+    pub film_thickness_um: f64,
+    /// Wet film dynamic viscosity in Pa*s (`0.012` teaching default when wet).
+    pub film_viscosity_pa_s: f64,
+    /// Fletcher `(sigma1, sigma2)` valve orientation class (`sideways`, `outward`, `inward`).
+    pub fletcher_class: String,
+    /// Enable optional Starling collapsible-outlet tube law.
+    pub collapsible_outlet: bool,
+    /// Opt-in legacy sinusoidal forced drive (`designer.driven-reed/v1`) instead of coupled FSI.
+    pub legacy_sine: bool,
 }
 
 impl Default for QuickRunRequest {
@@ -79,6 +100,13 @@ impl Default for QuickRunRequest {
             flyby_speed_m_s: None,
             azimuth_deg: 0.0,
             stereo: false,
+            gas_profile: None,
+            relative_humidity: None,
+            film_thickness_um: 0.0,
+            film_viscosity_pa_s: 0.012,
+            fletcher_class: "sideways".to_owned(),
+            collapsible_outlet: false,
+            legacy_sine: false,
         }
     }
 }
@@ -126,6 +154,10 @@ pub struct QuickRunReport {
     pub humor: HumorCue,
     /// Optional physical room reverb, Doppler flyby, and binaural stereo diagnostics.
     pub room_acoustics: Option<RoomRenderReport>,
+    /// Multi-component humid gas mixture telemetry when selected (`--gas` / `--rh`).
+    pub gas_mixture: Option<Value>,
+    /// Stage A & B wet mucus interface telemetry when `film_thickness_um > 0`.
+    pub wet_interface: Option<Value>,
     /// Normalized physical mass-flow discharge curve sampled from the blowdown
     /// solution (peak = 1.0) for diagnostic sparkline rendering.
     pub flow_sparkline_samples: Vec<f64>,
@@ -169,12 +201,73 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
             ));
         }
     }
+    if !(req.film_thickness_um.is_finite() && req.film_thickness_um >= 0.0) {
+        return Err("film_thickness_um must be finite and >= 0".to_owned());
+    }
+    if !(req.film_viscosity_pa_s.is_finite() && req.film_viscosity_pa_s >= 0.0) {
+        return Err("film_viscosity_pa_s must be finite and >= 0".to_owned());
+    }
+    let fletcher = FletcherClass::parse(&req.fletcher_class)?;
+
     let (mut morphology, preset_patch) = req.preset.build();
     morphology.observer_distance_m = req.observer_distance_m;
     if req.vacuum {
         morphology.ambient_pressure_pa = 0.0;
         morphology.ambient_density_kg_m3 = 0.0;
     }
+
+    let gas_mixture = if req.gas_profile.is_some() || req.relative_humidity.is_some() {
+        let name = req.gas_profile.as_deref().unwrap_or("dry-air");
+        let mut spec = FlatusMixtureSpec::from_preset_name(name)?;
+        if let Some(rh) = req.relative_humidity {
+            spec.relative_humidity = rh;
+        }
+        spec.pressure_pa = morphology.ambient_pressure_pa.max(1.0) + morphology.overpressure_pa;
+        let st = evaluate_flatus_mixture(&spec)?;
+        let cond = check_expansion_condensation(&spec, morphology.ambient_pressure_pa.max(1.0))?;
+        morphology.gas_constant_j_kg_k = st.specific_gas_constant_j_kg_k;
+        morphology.gamma = st.gamma;
+        morphology.dynamic_viscosity_pa_s = st.dynamic_viscosity_pa_s;
+        if !req.vacuum {
+            morphology.ambient_temperature_k = st.temperature_k;
+            morphology.ambient_density_kg_m3 = morphology.ambient_pressure_pa
+                / (st.specific_gas_constant_j_kg_k * st.temperature_k);
+        }
+        Some(json!({
+            "profile_id": st.profile_id,
+            "provenance": st.provenance,
+            "scope_notice": st.scope_notice,
+            "temperature_k": st.temperature_k,
+            "relative_humidity": st.relative_humidity,
+            "molar_mass_g_mol": st.molar_mass_g_mol,
+            "specific_gas_constant_j_kg_k": st.specific_gas_constant_j_kg_k,
+            "gamma": st.gamma,
+            "sound_speed_m_s": st.sound_speed_m_s,
+            "dynamic_viscosity_pa_s": st.dynamic_viscosity_pa_s,
+            "isothermal_clock_factor_s_m": st.isothermal_clock_factor_s_m,
+            "relative_clock_vs_dry_air_310k": st.relative_clock_vs_dry_air_310k,
+            "mole_fractions": st.mole_fractions.as_map(),
+            "condensation_check": {
+                "isentropic_exit_temperature_k": cond.isentropic_exit_temperature_k,
+                "h2o_condensation_flagged": cond.h2o_condensation_flagged,
+                "co2_frost_flagged": cond.co2_frost_flagged,
+                "single_phase_valid": cond.single_phase_valid,
+                "regime_notice": cond.regime_notice
+            }
+        }))
+    } else {
+        None
+    };
+
+    let wet_film = if req.film_thickness_um > 0.0 {
+        let mut wf = WetFilmParams::mucosal_teaching_default(0.005, 0.002);
+        wf.film_thickness_m = req.film_thickness_um * 1.0e-6;
+        wf.film_viscosity_pa_s = req.film_viscosity_pa_s;
+        wf.rupture_gap_m = 6.0 * wf.film_thickness_m;
+        wf
+    } else {
+        WetFilmParams::dry()
+    };
 
     let blow_cfg = morphology.to_blowdown_config()?;
     let legacy = simulate_legacy(&blow_cfg).map_err(|e| format!("legacy blowdown failed: {e}"))?;
@@ -186,8 +279,76 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         predict_legacy_clock_error(&blow_cfg, blow_cfg.max_withdrawal_fraction_per_step());
     let milestones = compute_physical_milestones(&blow_cfg, &accurate.samples);
     let physics_audit = run_independent_physics_audit(&blow_cfg, &legacy, Some(&accurate));
-    let flow_regime = compute_flow_regime(&blow_cfg, &accurate, 1.81e-5, [0.6, 0.9]);
-    let audio = synthesize_procedural_audio(&morphology, req.audio_mode, req.sample_rate_hz)?;
+    let flow_regime = compute_flow_regime(
+        &blow_cfg,
+        &accurate,
+        morphology.dynamic_viscosity_pa_s,
+        [0.6, 0.9],
+    );
+    let legacy_freq = if req.legacy_sine {
+        let mu = morphology.valve_mass_kg.max(1e-7);
+        Some((morphology.stiffness_k1_n_m / mu).sqrt() / std::f64::consts::TAU)
+    } else {
+        None
+    };
+    let coupled_opts = CoupledSynthesisOptions {
+        fletcher_class: fletcher,
+        wet_film,
+        starling_tube: if req.collapsible_outlet {
+            Some(StarlingTubeLaw::default())
+        } else {
+            None
+        },
+        legacy_sine_hz: legacy_freq,
+        ..Default::default()
+    };
+    let audio = synthesize_coupled_traced(
+        &morphology,
+        req.audio_mode,
+        req.sample_rate_hz,
+        &coupled_opts,
+        |_, _, _| {},
+    )?;
+
+    let wet_interface = if !wet_film.is_dry() {
+        let peak_u = accurate
+            .samples
+            .iter()
+            .map(|s| s.exit_speed_m_per_s)
+            .fold(0.0_f64, f64::max);
+        let rho_g = morphology.ambient_density_kg_m3.max(1.0);
+        let l_char = 0.001_f64;
+        let groups = compute_wet_film_groups(
+            &wet_film,
+            0.05,
+            std::f64::consts::TAU * audio.modes.lower_undamped_hz,
+            morphology.ambient_pressure_pa.max(1.0),
+            rho_g,
+            peak_u,
+            l_char,
+        );
+        let scr = evaluate_entrainment_breakup(&wet_film, rho_g, peak_u, l_char)?;
+        Some(json!({
+            "film_thickness_um": wet_film.film_thickness_m * 1.0e6,
+            "film_viscosity_pa_s": wet_film.film_viscosity_pa_s,
+            "surface_tension_n_m": wet_film.surface_tension_n_m,
+            "groups": {
+                "capillary_number": groups.capillary_number,
+                "squeeze_number": groups.squeeze_number,
+                "ohnesorge_number": groups.ohnesorge_number,
+                "weber_number": groups.weber_number,
+                "laplace_to_line_ratio": groups.laplace_to_line_ratio
+            },
+            "entrainment_screening": {
+                "critical_weber_number": scr.critical_weber_number,
+                "breakup_probability": scr.breakup_probability,
+                "regime_label": scr.regime_label,
+                "nonclaim": scr.nonclaim
+            }
+        }))
+    } else {
+        None
+    };
 
     let post_active = req.room_preset.is_some() || req.flyby_speed_m_s.is_some() || req.stereo;
     let fs = audio.listening.sample_rate_hz;
@@ -266,10 +427,13 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
     let core_payload = json!({
         "preset_patch": patch_json(&preset_patch),
         "morphology": morphology_json(&morphology),
+        "gas_mixture": &gas_mixture,
+        "wet_interface": &wet_interface,
         "accurate_elapsed_s": accurate.elapsed_s,
         "legacy_elapsed_s": legacy.elapsed_s,
         "exterior": exterior_json(&audio.exterior),
         "oscillator": oscillator_json(&audio.oscillator),
+        "mechanical_ledger": mechanical_ledger_json(&audio.mechanical_ledger),
         "listening": listening_json(&final_listening),
         "wav_sha256": &wav_sha256
     });
@@ -307,6 +471,8 @@ pub fn run_quick(req: &QuickRunRequest) -> Result<QuickRunReport, String> {
         wav_bytes: final_wav_bytes,
         humor,
         room_acoustics,
+        gas_mixture,
+        wet_interface,
         flow_sparkline_samples,
     })
 }
@@ -427,6 +593,8 @@ impl QuickRunReport {
                 "binaural_itd_ms": r.binaural_itd_ms,
                 "channels": r.channels
             })),
+            "gas_mixture": self.gas_mixture,
+            "wet_interface": self.wet_interface,
             "physics_audio_digest": self.physics_audio_digest,
             "wav_sha256": self.wav_sha256,
             "humor": {
@@ -495,10 +663,36 @@ impl QuickRunReport {
             out.push_str("  Radiation:          vacuum silence (no acoustic medium)\n");
         } else {
             out.push_str(&format!(
-                "  Spring scale:       {:.1} Hz; modeled {:.1} dB SPL at {:.2} m\n",
+                "  Spring scale:       {:.1} Hz ({}); modeled {:.1} dB SPL at {:.2} m\n",
                 self.oscillator.fundamental_flutter_hz,
+                self.oscillator.stability_verdict,
                 self.oscillator.estimated_spl_db.unwrap_or(0.0),
                 self.oscillator.observer_distance_m
+            ));
+            if let Some(pth) = self.oscillator.onset_pressure_pa {
+                out.push_str(&format!(
+                    "  Hopf onset:         {pth:.1} Pa ({})\n",
+                    self.oscillator.bifurcation_type
+                ));
+            }
+        }
+        if let Some(ref g) = self.gas_mixture {
+            out.push_str(&format!(
+                "  Gas mixture:        {} (M={:.2} g/mol, a={:.1} m/s, gam={:.3})\n",
+                g["profile_id"].as_str().unwrap_or("mixture"),
+                g["molar_mass_g_mol"].as_f64().unwrap_or(0.0),
+                g["sound_speed_m_s"].as_f64().unwrap_or(0.0),
+                g["gamma"].as_f64().unwrap_or(0.0)
+            ));
+        }
+        if let Some(ref w) = self.wet_interface {
+            out.push_str(&format!(
+                "  Wet mucus film:     {:.1} um (breakup={}, D_film={:.2e} J)\n",
+                w["film_thickness_um"].as_f64().unwrap_or(0.0),
+                w["entrainment_screening"]["regime_label"]
+                    .as_str()
+                    .unwrap_or("n/a"),
+                self.mechanical_ledger.film_dissipation_j
             ));
         }
         out.push_str(&format!(
@@ -584,7 +778,12 @@ fn oscillator_json(o: &InterfaceOscillatorSummary) -> Value {
         "structural_dissipation_j": o.structural_dissipation_j,
         "fluid_dissipation_j": o.fluid_dissipation_j,
         "net_cycle_energy_j": o.net_cycle_energy_j,
-        "self_oscillation_detected": o.self_oscillation_detected,
+        "onset_pressure_pa": o.onset_pressure_pa,
+        "onset_frequency_hz": o.onset_frequency_hz,
+        "stability_verdict": o.stability_verdict,
+        "limit_cycle_amplitude_m": o.limit_cycle_amplitude_m,
+        "bifurcation_type": o.bifurcation_type,
+        "fletcher_class": o.fletcher_class,
         "vacuum_silence": o.vacuum_silence,
         "silence_reason": o.silence_reason,
         "observer_distance_m": o.observer_distance_m,
@@ -615,6 +814,8 @@ fn mechanical_ledger_json(m: &MechanicalEnergyLedger) -> Value {
         "drive_work_j": m.drive_work_j,
         "viscous_dissipation_j": m.viscous_dissipation_j,
         "contact_dissipation_j": m.contact_dissipation_j,
+        "film_dissipation_j": m.film_dissipation_j,
+        "adhesion_work_j": m.adhesion_work_j,
         "energy_balance_residual_j": m.energy_balance_residual_j
     })
 }

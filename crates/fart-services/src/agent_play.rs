@@ -817,7 +817,9 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                 {"name": "propulsion_launch", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"vehicle":{"type":"string"},"pitch_kick_deg":{"type":"number"},"target_altitude_m":{"type":"number"}}}, "description": "Simulate a multi-stage gravity-turn RK4 rocket ascent with US76/Mars atmosphere, Max-Q telemetry, stage separation, and closed loss ledger"},
                 {"name": "propulsion_transfer", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"from":{"type":"string"},"to":{"type":"string"},"tof_days":{"type":"number"},"transfer_angle_deg":{"type":"number"}}}, "description": "Solve a patched-conic universal-variable Lambert interplanetary transfer (C3, Oberth burns) and 9x9 porkchop delta-v grid"},
                 {"name": "bench_bellows", "inputSchema":{"type":"object","additionalProperties":false,"required":["volume_ml","area_mm2","overpressure_pa"],"properties":{"volume_ml":{"type":"number"},"final_volume_ml":{"type":"number"},"squeeze_s":{"type":"number"},"area_mm2":{"type":"number"},"compliance_mm2_per_kpa":{"type":"number"},"max_area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"},"closure":{"type":"string"},"trajectory":{"type":"string"},"max_duration_s":{"type":"number"},"steps":{"type":"integer"},"verify":{"type":"boolean"}}}, "description": "Run a moving-boundary bellows chamber discharge with boundary work accounting and optional N-vs-2N discretization verification"},
-                {"name": "bench_spectrum", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Synthesize a calibrated bench acoustic discharge and compute exact Parseval-verified radix-2 FFT spectral metrics"}
+                {"name": "bench_spectrum", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"volume_ml":{"type":"number"},"area_mm2":{"type":"number"},"cd":{"type":"number"},"overpressure_pa":{"type":"number"}}}, "description": "Synthesize a calibrated bench acoustic discharge and compute exact Parseval-verified radix-2 FFT spectral metrics"},
+                {"name": "model_credibility", "inputSchema":{"type":"object","additionalProperties":false,"properties":{"model":{"type":"string"},"format":{"type":"string"}}}, "description": "Return the 8-factor NASA-STD-7009B Appendix E credibility self-assessment table per model (JSON or CSV)"},
+                {"name": "sobol_sensitivity", "inputSchema":{"type":"object","additionalProperties":false,"required":["observable"],"properties":{"observable":{"type":"string"},"samples":{"type":"integer"},"seed":{"type":"integer"}}}, "description": "Run seeded Saltelli/Jansen Sobol global sensitivity indices, bootstrap 95% CIs, and Kucherenko-Song DGSM screening"}
             ]
         })),
         "resources/list" => Ok(json!({
@@ -1633,6 +1635,92 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                             let cap = crate::bench::capture(settings)
                                 .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))?;
                             crate::bench::spectrum_from_wav(&cap.wav)
+                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "model_credibility" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "model" | "format"))
+                    {
+                        Err((-32602, "unknown argument for model_credibility".to_owned()))
+                    } else {
+                        let model = match args.get("model") {
+                            None => Ok(None),
+                            Some(Value::String(s))
+                                if s.len() <= 96
+                                    && !s.chars().any(crate::profiles::has_unsafe_text_char) =>
+                            {
+                                Ok(Some(s.as_str()))
+                            }
+                            _ => {
+                                Err((-32602, "model must be a safe string <= 96 bytes".to_owned()))
+                            }
+                        };
+                        let fmt = match args.get("format") {
+                            None => Ok("json"),
+                            Some(Value::String(s)) if s == "json" || s == "csv" => Ok(s.as_str()),
+                            _ => Err((-32602, "format must be json or csv".to_owned())),
+                        };
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let m = model?;
+                            match fmt? {
+                                "csv" => crate::credibility::credibility_table_csv(m)
+                                    .map_err(|e| (-32602, crate::profiles::sanitize_token(&e))),
+                                _ => crate::credibility::credibility_table_json(m)
+                                    .map(|v| v.to_string())
+                                    .map_err(|e| (-32602, crate::profiles::sanitize_token(&e))),
+                            }
+                        })();
+                        res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
+                    }
+                }
+                "sobol_sensitivity" => {
+                    if args
+                        .keys()
+                        .any(|k| !matches!(k.as_str(), "observable" | "samples" | "seed"))
+                    {
+                        Err((-32602, "unknown argument for sobol_sensitivity".to_owned()))
+                    } else {
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let obs = args
+                                .get("observable")
+                                .and_then(Value::as_str)
+                                .filter(|s| {
+                                    !s.is_empty()
+                                        && s.len() <= 48
+                                        && !s.chars().any(crate::profiles::has_unsafe_text_char)
+                                })
+                                .ok_or_else(|| {
+                                    (
+                                        -32602,
+                                        "observable must be a non-empty safe string".to_owned(),
+                                    )
+                                })?;
+                            let n = match args.get("samples") {
+                                None => 256usize,
+                                Some(v) => {
+                                    let val = v.as_u64().ok_or_else(|| {
+                                        (-32602, "samples must be an integer".to_owned())
+                                    })?;
+                                    if !(16..=4_096).contains(&val) {
+                                        return Err((
+                                            -32602,
+                                            "samples must be in 16..=4096 for MCP".to_owned(),
+                                        ));
+                                    }
+                                    val as usize
+                                }
+                            };
+                            let seed = match args.get("seed") {
+                                None => 777u64,
+                                Some(v) => v.as_u64().ok_or_else(|| {
+                                    (-32602, "seed must be an unsigned integer".to_owned())
+                                })?,
+                            };
+                            crate::bench::sobol_sensitivity_json(obs, n, seed)
                                 .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
                         })();
                         res.map(|text| json!({"content": [{"type": "text", "text": text}]}))

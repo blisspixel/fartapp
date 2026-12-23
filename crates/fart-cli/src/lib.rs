@@ -551,7 +551,61 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
     if let [verb, rest @ ..] = args
         && verb == "design"
     {
-        let (fields, wav, force) = match parse_bench_wav_flags(rest) {
+        let mut design_opts = fart_services::designer::DesignerOptions::default();
+        let mut raw_pos_and_wav = Vec::new();
+        let mut k = 0usize;
+        while k < rest.len() {
+            match rest[k].to_str() {
+                Some("--gas") => {
+                    k += 1;
+                    let Some(g) = rest.get(k).and_then(|v| v.to_str()) else {
+                        return diagnostic(err, "bench design: --gas requires a profile name\n");
+                    };
+                    design_opts.gas_profile = Some(g.to_owned());
+                }
+                Some("--rh") => {
+                    k += 1;
+                    let Some(Ok(r)) = rest.get(k).and_then(|v| v.to_str()).map(str::parse::<f64>)
+                    else {
+                        return diagnostic(err, "bench design: --rh requires a finite number\n");
+                    };
+                    design_opts.relative_humidity = Some(r);
+                }
+                Some("--film-um") => {
+                    k += 1;
+                    let Some(Ok(h)) = rest.get(k).and_then(|v| v.to_str()).map(str::parse::<f64>)
+                    else {
+                        return diagnostic(
+                            err,
+                            "bench design: --film-um requires a finite number\n",
+                        );
+                    };
+                    design_opts.film_thickness_um = h;
+                }
+                Some("--film-viscosity") => {
+                    k += 1;
+                    let Some(Ok(mu)) = rest.get(k).and_then(|v| v.to_str()).map(str::parse::<f64>)
+                    else {
+                        return diagnostic(
+                            err,
+                            "bench design: --film-viscosity requires a finite number\n",
+                        );
+                    };
+                    design_opts.film_viscosity_pa_s = mu;
+                }
+                Some("--fletcher") => {
+                    k += 1;
+                    let Some(f) = rest.get(k).and_then(|v| v.to_str()) else {
+                        return diagnostic(err, "bench design: --fletcher requires a class name\n");
+                    };
+                    design_opts.fletcher_class = f.to_owned();
+                }
+                Some("--legacy-sine") => design_opts.legacy_sine = true,
+                _ => raw_pos_and_wav.push(rest[k].clone()),
+            }
+            k += 1;
+        }
+        let (fields, wav, force) = match parse_bench_wav_flags(&raw_pos_and_wav) {
             Ok(parsed) => parsed,
             Err(reason) => return diagnostic(err, &format!("bench design: {reason}\n")),
         };
@@ -566,12 +620,93 @@ fn bench(args: &[OsString], input: &mut dyn Read, out: &mut dyn Write, err: &mut
             *x = number;
         }
         return emit_capture(
-            fart_services::designer::capture(settings),
+            fart_services::designer::capture_with_options(settings, &design_opts),
             wav,
             force,
             out,
             err,
         );
+    }
+    if let [verb, rest @ ..] = args
+        && verb == "sensitivity"
+    {
+        let mut observable = "clock-log".to_owned();
+        let mut samples = 512usize;
+        let mut seed = 777u64;
+        let mut as_csv = false;
+        let mut k = 0usize;
+        while k < rest.len() {
+            match rest[k].to_str() {
+                Some("--observable") => {
+                    k += 1;
+                    let Some(o) = rest.get(k).and_then(|v| v.to_str()) else {
+                        return diagnostic(
+                            err,
+                            "bench sensitivity: --observable requires a name\n",
+                        );
+                    };
+                    observable = o.to_owned();
+                }
+                Some("--samples") => {
+                    k += 1;
+                    let Some(Ok(n)) = rest
+                        .get(k)
+                        .and_then(|v| v.to_str())
+                        .map(str::parse::<usize>)
+                    else {
+                        return diagnostic(
+                            err,
+                            "bench sensitivity: --samples requires an integer >= 16\n",
+                        );
+                    };
+                    if n > 16_384 {
+                        return diagnostic(
+                            err,
+                            "bench sensitivity: --samples must be in 16..=16384\n",
+                        );
+                    }
+                    samples = n;
+                }
+                Some("--seed") => {
+                    k += 1;
+                    let Some(Ok(s)) = rest.get(k).and_then(|v| v.to_str()).map(str::parse::<u64>)
+                    else {
+                        return diagnostic(err, "bench sensitivity: --seed requires a u64\n");
+                    };
+                    seed = s;
+                }
+                Some("--format") => {
+                    k += 1;
+                    match rest.get(k).and_then(|v| v.to_str()) {
+                        Some("csv") => as_csv = true,
+                        Some("json") => as_csv = false,
+                        _ => {
+                            return diagnostic(
+                                err,
+                                "bench sensitivity: --format requires json|csv\n",
+                            );
+                        }
+                    }
+                }
+                _ => {
+                    return diagnostic(
+                        err,
+                        "usage: fart bench sensitivity [--observable clock-log|clock|onset|spl|flatus-sound-speed] [--samples N] [--seed U64] [--format json|csv]\n",
+                    );
+                }
+            }
+            k += 1;
+        }
+        let rendered = if as_csv {
+            fart_services::bench::sobol_sensitivity_csv(&observable, samples, seed)
+        } else {
+            fart_services::bench::sobol_sensitivity_json(&observable, samples, seed)
+                .map(|j| format!("{j}\n"))
+        };
+        return match rendered {
+            Ok(doc) => output(doc.as_bytes(), out, err),
+            Err(e) => diagnostic(err, &format!("bench sensitivity: {e}\n")),
+        };
     }
     if let [verb, rest @ ..] = args
         && verb == "stats"

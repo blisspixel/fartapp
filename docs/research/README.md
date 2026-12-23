@@ -25,6 +25,7 @@ The [design bibliography](../RESEARCH.md) covers the wider research programme. A
 - [Inverse problem and likelihood](EXPERIMENT_DESIGN.md) derives the hidden vent experiment and tests an exact ambiguity in the solver.
 - [Sound and sight](SOUND_AND_SIGHT.md) examines amplitude, timing and proposed listening experiments.
 - [Play design](PLAY_DESIGN.md) proposes challenges and a way to evaluate learning and enjoyment separately.
+- [Validation dataset plan & NASA-STD-7009B credibility](VALIDATION_PLAN.md) defines the empirical validation error equation, public dataset bounds, non-biological rig path, and eight-factor credibility self-assessment tables.
 - [Lab guide](../LAB.md) describes what ships, from the spectral estimator to the orbit and energy comparisons.
 
 ## Trace a result

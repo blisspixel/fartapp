@@ -37,6 +37,8 @@ fn modes_and_separate_clocks() {
     assert!((c["t99_s"].as_f64().unwrap() - 0.21278294039).abs() < 1e-8);
     assert_eq!(summit["summit_goal"], true);
     assert_eq!(a["summit_goal"], false);
+    assert_eq!(a["radiator"], "valve.two-mass-fsi/v1");
+    assert_eq!(a["stability_verdict"], "limit-cycle");
     let motion = a["displacements_um"].as_array().unwrap();
     assert_eq!(
         motion.len() as u64,
@@ -46,6 +48,19 @@ fn modes_and_separate_clocks() {
     assert!(middle.iter().any(|x| x[0].as_i64().unwrap() > 15));
     assert!(middle.iter().any(|x| x[0].as_i64().unwrap() < 0));
     assert!(motion.iter().all(|pair| {
+        pair.as_array()
+            .unwrap()
+            .iter()
+            .all(|x| x.as_i64().unwrap() >= -140)
+    }));
+
+    let legacy = valve(&["--legacy-sine"]);
+    assert_eq!(legacy["radiator"], "designer.driven-reed/v1");
+    let legacy_motion = legacy["displacements_um"].as_array().unwrap();
+    let legacy_middle = &legacy_motion[legacy_motion.len() / 3..2 * legacy_motion.len() / 3];
+    assert!(legacy_middle.iter().any(|x| x[0].as_i64().unwrap() > 15));
+    assert!(legacy_middle.iter().any(|x| x[0].as_i64().unwrap() < 0));
+    assert!(legacy_motion.iter().all(|pair| {
         pair.as_array()
             .unwrap()
             .iter()

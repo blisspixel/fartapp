@@ -116,10 +116,70 @@ pub(super) fn run_quick_cmd(
             as_json = true;
         } else if a == "--format=text" {
             as_json = false;
+        } else if a == "--gas" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            if raw.is_empty() {
+                return diagnostic(stderr, "--gas requires a gas profile preset name\n");
+            }
+            req.gas_profile = Some(raw.to_owned());
+        } else if a == "--rh" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(phi) if phi.is_finite() && (0.0..=1.0).contains(&phi) => {
+                    req.relative_humidity = Some(phi);
+                }
+                _ => return diagnostic(stderr, "invalid --rh; expected finite number in 0..=1\n"),
+            }
+        } else if a == "--film-um" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(h) if h.is_finite() && (0.0..=1000.0).contains(&h) => {
+                    req.film_thickness_um = h;
+                }
+                _ => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --film-um; expected finite number in 0..=1000\n",
+                    );
+                }
+            }
+        } else if a == "--film-viscosity" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.parse::<f64>() {
+                Ok(mu) if mu.is_finite() && (0.0..=10.0).contains(&mu) => {
+                    req.film_viscosity_pa_s = mu;
+                }
+                _ => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --film-viscosity; expected finite Pa*s in 0..=10\n",
+                    );
+                }
+            }
+        } else if a == "--fletcher" {
+            i += 1;
+            let raw = args.get(i).and_then(|v| v.to_str()).unwrap_or("");
+            match raw.to_ascii_lowercase().as_str() {
+                "outward" | "inward" | "sideways" => req.fletcher_class = raw.to_owned(),
+                _ => {
+                    return diagnostic(
+                        stderr,
+                        "invalid --fletcher; use outward, inward, or sideways\n",
+                    );
+                }
+            }
+        } else if a == "--collapsible" {
+            req.collapsible_outlet = true;
+        } else if a == "--legacy-sine" {
+            req.legacy_sine = true;
         } else {
             return diagnostic(
                 stderr,
-                "usage: fart quick [--preset NAME|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--room NAME] [--flyby m/s] [--azimuth-deg deg] [--stereo] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
+                "usage: fart quick [--preset NAME|1..5] [--mode physical|diagnostic] [--sample-rate hz] [--gas NAME] [--rh 0..1] [--film-um um] [--film-viscosity Pa*s] [--fletcher outward|inward|sideways] [--collapsible] [--legacy-sine] [--room NAME] [--flyby m/s] [--azimuth-deg deg] [--stereo] [--wav out.wav] [--force] [--no-joke] [--vacuum] [--distance m] [--format text|json]\n",
             );
         }
         i += 1;

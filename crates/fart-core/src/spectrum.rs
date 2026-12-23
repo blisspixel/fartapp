@@ -156,12 +156,10 @@ fn fft_radix2(re: &mut [f64], im: &mut [f64], inverse: bool) {
     while len <= n {
         let half = len >> 1;
         let ang = sign * TAU / len as f64;
-        let wlen_r = ang.cos();
-        let wlen_i = ang.sin();
         let mut start = 0usize;
         while start < n {
-            let (mut wr, mut wi) = (1.0_f64, 0.0_f64);
             for k in 0..half {
+                let (wi, wr) = (k as f64 * ang).sin_cos();
                 let u_r = re[start + k];
                 let u_i = im[start + k];
                 let v_r = re[start + k + half] * wr - im[start + k + half] * wi;
@@ -170,9 +168,6 @@ fn fft_radix2(re: &mut [f64], im: &mut [f64], inverse: bool) {
                 im[start + k] = u_i + v_i;
                 re[start + k + half] = u_r - v_r;
                 im[start + k + half] = u_i - v_i;
-                let next_wr = wr * wlen_r - wi * wlen_i;
-                wi = wr * wlen_i + wi * wlen_r;
-                wr = next_wr;
             }
             start += len;
         }

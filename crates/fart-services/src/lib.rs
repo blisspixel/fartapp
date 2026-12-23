@@ -12,6 +12,7 @@ pub mod bench_solve;
 pub mod bench_stats;
 pub mod calc;
 pub mod capability;
+pub mod credibility;
 pub mod designer;
 pub mod dock;
 pub mod ed25519;

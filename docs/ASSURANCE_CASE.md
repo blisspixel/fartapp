@@ -21,12 +21,11 @@ Rust workspace).
 
 ## 2. Invariant registry binding
 
-Of the 34 named invariants in `internal/assurance/registry.json`
-([INVARIANTS.md](INVARIANTS.md)), 23 are currently bound directly to Go
-executable checks in the Go registry metadata and 11 remain labeled
-`design-candidate` in the Go registry while their executable checks live in
-`crates/fart-core` / `crates/fart-services` tests (cross-language registry
-unification is tracked under Wave 14). Current executable coverage spans:
+Of the 38 named invariants in `internal/assurance/registry.json`
+([INVARIANTS.md](INVARIANTS.md)), 27 are bound directly to executable Go or
+Rust checks (`FSI-001`, `FSI-002`, `DRO-001`, `DRO-002`) in the unified
+registry metadata and 11 remain labeled `design-candidate`. Current executable
+coverage spans:
 
 1. **Mass, energy, and impulse conservation (`PHY-001`, `PHY-003`, `PHY-004`, `PHY-005`):**
    Closed thermodynamic, mechanical valve RK4, moving-boundary `p dV` bellows,

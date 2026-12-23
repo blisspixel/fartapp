@@ -15,6 +15,8 @@ use fart_domain::{
 
 use crate::blowdown::{BlowdownSample, simulate_accurate};
 use crate::restriction::Regime;
+use crate::valve_fsi::{FletcherClass, StarlingTubeLaw, ValveFsiConfig, simulate_valve_fsi};
+use crate::wet_interface::WetFilmParams;
 
 /// Default audio sample rate (48 kHz).
 pub const DEFAULT_SAMPLE_RATE_HZ: u32 = 48_000;
@@ -456,10 +458,10 @@ pub struct ReducedExteriorPlume {
     pub nonclaim: String,
 }
 
-/// Clip-integrated diagnostics and radiation summary from a forced two-mass model.
+/// Clip-integrated diagnostics and radiation summary from the two-mass interface model.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InterfaceOscillatorSummary {
-    /// Oscillator model identifier.
+    /// Oscillator model identifier (`"valve.two-mass-fsi/v1"` or opt-in `"designer.driven-reed/v1"`).
     pub model_id: String,
     /// Uncoupled natural frequency of mass 1 (Hz), prior to forcing and damping.
     pub fundamental_flutter_hz: f64,
@@ -471,8 +473,18 @@ pub struct InterfaceOscillatorSummary {
     pub fluid_dissipation_j: f64,
     /// Whole-clip difference `fluid_work - structural_dissipation - fluid_dissipation` (J).
     pub net_cycle_energy_j: f64,
-    /// At least four displacement sign crossings and RMS above one micropascal.
-    pub self_oscillation_detected: bool,
+    /// Linearized Hopf threshold overpressure `p_th` (Pa), if an oscillatory instability crossing exists.
+    pub onset_pressure_pa: Option<f64>,
+    /// Linearized Hopf frequency `Im(lambda_th)/(2*pi)` at onset (Hz).
+    pub onset_frequency_hz: Option<f64>,
+    /// Dynamical verdict (`"limit-cycle"`, `"decaying-transient"`, `"below-onset-passive"`, `"vacuum-silence"`, `"legacy-forced-sine"`).
+    pub stability_verdict: String,
+    /// Converged steady-tail oscillation half-amplitude (m).
+    pub limit_cycle_amplitude_m: f64,
+    /// Bifurcation classification (`"supercritical-soft-onset"`, `"subcritical-hysteresis"`, `"passive-overdamped"`, `"forced-sine"`).
+    pub bifurcation_type: String,
+    /// Fletcher `(sigma1, sigma2)` valve orientation classification.
+    pub fletcher_class: String,
     /// True when ambient medium is vacuum (`Pb == 0` or `rho == 0`) — zero radiated audio.
     pub vacuum_silence: bool,
     /// Explicit silence reason when `vacuum_silence` is true.
@@ -486,7 +498,7 @@ pub struct InterfaceOscillatorSummary {
 }
 
 /// Exact mechanical energy conservation ledger for the two-mass valve ODE:
-/// `E = 0.5*m*(v1^2 + v2^2) + 0.5*k1*x1^2 + 0.5*k2*x2^2 + 0.5*kc*(x1 - x2)^2`.
+/// `E = 0.5*m*(v1^2 + v2^2) + 0.5*k1*x1^2 + 0.5*k2*x2^2 + 0.5*kc*(x1 - x2)^2 + PE_contact`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MechanicalEnergyLedger {
     /// Initial mechanical energy `E(0)` (J).
@@ -499,8 +511,42 @@ pub struct MechanicalEnergyLedger {
     pub viscous_dissipation_j: f64,
     /// Exact inelastic contact/projection energy loss `D_contact >= 0` (J).
     pub contact_dissipation_j: f64,
-    /// Energy conservation residual `(E_end - E_0) - (W_drive - D_viscous - D_contact)` (J).
+    /// Wet mucus squeeze-film viscous dissipation `D_film >= 0` (J).
+    pub film_dissipation_j: f64,
+    /// Capillary liquid-bridge adhesion hysteresis work `W_adhesion` (J).
+    pub adhesion_work_j: f64,
+    /// Energy conservation residual `(E_end - E_0) - (W_drive - D_viscous - D_contact - D_film - W_adhesion)` (J).
     pub energy_balance_residual_j: f64,
+}
+
+/// Configuration for coupled FSI vs explicit opt-in legacy forced-sine synthesis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoupledSynthesisOptions {
+    /// Fletcher `(sigma1, sigma2)` valve class (default `Sideways`).
+    pub fletcher_class: FletcherClass,
+    /// Wet mucus thin-film parameters (`WetFilmParams::dry()` by default).
+    pub wet_film: WetFilmParams,
+    /// Optional Starling collapsible-outlet tube closure.
+    pub starling_tube: Option<StarlingTubeLaw>,
+    /// Explicit opt-in legacy sinusoidal forcing frequency (`Some(hz)` selects `"designer.driven-reed/v1"`).
+    pub legacy_sine_hz: Option<f64>,
+    /// Slit length `L` determining rest gap `h0 = A0 / L` (default `5 mm` = `0.005 m`).
+    pub slit_length_m: f64,
+    /// Hold upstream pressure constant during fixed-reservoir diagnostics (default `false` for transient blowdown).
+    pub constant_upstream_pressure: bool,
+}
+
+impl Default for CoupledSynthesisOptions {
+    fn default() -> Self {
+        Self {
+            fletcher_class: FletcherClass::Sideways,
+            wet_film: WetFilmParams::dry(),
+            starling_tube: None,
+            legacy_sine_hz: None,
+            slit_length_m: 0.005,
+            constant_upstream_pressure: false,
+        }
+    }
 }
 
 /// Exact coupled undamped normal modes and damped modal diagnostics for the
@@ -731,7 +777,7 @@ pub fn polyblep_square(phase: f64, dt: f64) -> f64 {
 }
 
 /// Synthesize a complete physical or diagnostic audio bundle from a neutral
-/// `SourceMorphology`.
+/// `SourceMorphology` using the two-way coupled FSI solver by default.
 pub fn synthesize_procedural_audio(
     morphology: &SourceMorphology,
     mode: AudioRenderMode,
@@ -741,16 +787,34 @@ pub fn synthesize_procedural_audio(
 }
 
 /// Observe the two displacements in metres after each audio sample's mechanical
-/// substeps. A supplied frequency applies the Designer's explicit sinusoidal
-/// drive and 30 micrometre static deflection cap to the acoustic path only.
-/// The sample index is zero-based. Vacuum emits no motion callbacks.
+/// substeps. Uses the two-way coupled FSI solver (`valve.two-mass-fsi/v1`) when
+/// `drive_hz` is `None`; a supplied frequency applies the opt-in legacy sinusoidal
+/// drive (`designer.driven-reed/v1`).
 pub fn synthesize_traced(
     morphology: &SourceMorphology,
     mode: AudioRenderMode,
     sample_rate_hz: u32,
     drive_hz: Option<f64>,
+    observe: impl FnMut(usize, f64, f64),
+) -> Result<ProceduralAudioBundle, String> {
+    let opts = CoupledSynthesisOptions {
+        legacy_sine_hz: drive_hz,
+        ..Default::default()
+    };
+    synthesize_coupled_traced(morphology, mode, sample_rate_hz, &opts, observe)
+}
+
+/// Synthesize a complete physical or diagnostic audio bundle with explicit coupled FSI,
+/// Fletcher valve class, wet mucus interface, optional Starling outlet, or opt-in legacy sine drive.
+pub fn synthesize_coupled_traced(
+    morphology: &SourceMorphology,
+    mode: AudioRenderMode,
+    sample_rate_hz: u32,
+    coupled_opts: &CoupledSynthesisOptions,
     mut observe: impl FnMut(usize, f64, f64),
 ) -> Result<ProceduralAudioBundle, String> {
+    coupled_opts.wet_film.validate()?;
+    let drive_hz = coupled_opts.legacy_sine_hz;
     let fs = sample_rate_hz.clamp(8_000, 96_000);
     let cfg = morphology.to_blowdown_config()?;
     // The choked and vacuum presets need more than 20k quadrature evaluations.
@@ -825,13 +889,23 @@ pub fn synthesize_traced(
             nonclaim: "vacuum has no acoustic propagation medium; zero radiated sound".to_owned(),
         };
         let oscillator = InterfaceOscillatorSummary {
-            model_id: "fletcher-ishizaka-flanagan.two-mass/v1".to_owned(),
+            model_id: if drive_hz.is_some() {
+                "designer.driven-reed/v1"
+            } else {
+                "valve.two-mass-fsi/v1"
+            }
+            .to_owned(),
             fundamental_flutter_hz: fundamental_hz,
             fluid_work_j: 0.0,
             structural_dissipation_j: 0.0,
             fluid_dissipation_j: 0.0,
             net_cycle_energy_j: 0.0,
-            self_oscillation_detected: false,
+            onset_pressure_pa: None,
+            onset_frequency_hz: None,
+            stability_verdict: "vacuum-silence".to_owned(),
+            limit_cycle_amplitude_m: 0.0,
+            bifurcation_type: "vacuum-no-medium".to_owned(),
+            fletcher_class: coupled_opts.fletcher_class.as_str().to_owned(),
             vacuum_silence: true,
             silence_reason: Some("vacuum_no_acoustic_medium".to_owned()),
             observer_distance_m: dist,
@@ -844,6 +918,8 @@ pub fn synthesize_traced(
             drive_work_j: 0.0,
             viscous_dissipation_j: 0.0,
             contact_dissipation_j: 0.0,
+            film_dissipation_j: 0.0,
+            adhesion_work_j: 0.0,
             energy_balance_residual_j: 0.0,
         };
         let aeroacoustics = AeroacousticDecomposition {
@@ -855,6 +931,253 @@ pub fn synthesize_traced(
             dipole_rms_pa: 0.0,
             quadrupole_scale_rms_pa: 0.0,
         };
+        let wav_bytes = encode_wav_pcm16(&samples, fs);
+        return Ok(ProceduralAudioBundle {
+            exterior,
+            oscillator,
+            mechanical_ledger,
+            modes,
+            aeroacoustics,
+            listening,
+            samples,
+            wav_bytes,
+        });
+    }
+
+    // Two-way coupled FSI solver default (`drive_hz == None`) vs explicit opt-in legacy sine (`Some(hz)`).
+    if drive_hz.is_none() {
+        let rho = morphology.ambient_density_kg_m3;
+        let slit_l = coupled_opts.slit_length_m.max(1.0e-4);
+        let h0 = (morphology.aperture_area_m2 / slit_l).max(1.0e-6);
+        let fsi_cfg = ValveFsiConfig {
+            reservoir_volume_m3: morphology.reservoir_volume_m3,
+            overpressure_pa: morphology.overpressure_pa,
+            ambient_pressure_pa: morphology.ambient_pressure_pa,
+            initial_temperature_k: morphology.ambient_temperature_k,
+            ambient_temperature_k: morphology.ambient_temperature_k,
+            gas_constant_j_kg_k: morphology.gas_constant_j_kg_k,
+            gamma: morphology.gamma,
+            isothermal_reservoir: true,
+            resting_area_m2: morphology.aperture_area_m2,
+            slit_length_m: slit_l,
+            rest_gap_m: h0,
+            pre_convergence_offset_m: (0.05 * h0).min(2.0e-5),
+            channel_width_m: 0.002,
+            discharge_coefficient: morphology.discharge_coefficient,
+            separation_ratio: 1.2,
+            valve_mass_kg: mu,
+            stiffness_k1_n_m: morphology.stiffness_k1_n_m,
+            stiffness_k2_n_m: morphology.stiffness_k2_n_m,
+            coupling_stiffness_n_m: kc,
+            cubic_nonlinearity_per_m2: 2.0e6,
+            damping_ratio: morphology.damping_ratio,
+            pressure_area_m2: morphology.pressure_area_m2,
+            contact_penalty_k_n_m: 40.0 * morphology.stiffness_k1_n_m,
+            contact_damping_ratio: 0.25,
+            fletcher_class: coupled_opts.fletcher_class,
+            convective_lag_factor: 1.0,
+            wet_film: coupled_opts.wet_film,
+            starling_tube: coupled_opts.starling_tube,
+            freeze_structure: false,
+            constant_upstream_pressure: coupled_opts.constant_upstream_pressure,
+        };
+        let span = acct.elapsed_s.max(1e-6);
+        let time_scale = if span > duration_s {
+            span / duration_s
+        } else {
+            1.0
+        };
+        let sim_duration = duration_s * time_scale;
+        let sim_fs = ((count as f64 / sim_duration).ceil() as u32).clamp(1_000, 96_000);
+        let fsi = simulate_valve_fsi(&fsi_cfg, sim_duration, sim_fs, [2.0e-6, 0.0, 1.0e-6, 0.0])?;
+        let n_out = count.min(fsi.samples.len().saturating_sub(1)).max(2);
+        let phys_dt = sim_duration / n_out as f64;
+
+        let mut monopole_pa = vec![0.0_f64; n_out];
+        let mut dipole_pa = vec![0.0_f64; n_out];
+        let mut quadrupole_pa = vec![0.0_f64; n_out];
+        let mut raw_pressure_pa = vec![0.0_f64; n_out];
+        let d_exit = exterior.exit_diameter_m;
+        let mut fluid_diss = 0.0_f64;
+
+        for i in 0..n_out {
+            let s = &fsi.samples[i];
+            observe(i, s.x1_m, s.x2_m);
+            let mach_e = (s.exit_velocity_m_s / sound_speed).max(0.0);
+            quadrupole_pa[i] = 1e-2
+                * rho
+                * s.exit_velocity_m_s
+                * s.exit_velocity_m_s
+                * mach_e
+                * mach_e
+                * (d_exit / dist);
+            fluid_diss += (0.5
+                * s.mass_flow_kg_s
+                * (s.volumetric_flow_m3_s / morphology.aperture_area_m2.max(1e-9)).powi(2)
+                * 1e-4)
+                * phys_dt;
+        }
+        // Emit zero callbacks for any trailing audio padding beyond sim grid if n_out < count
+        for i in n_out..count {
+            let last = fsi.samples.last().expect("non-empty FSI samples");
+            observe(i, last.x1_m, last.x2_m);
+        }
+
+        for i in 0..n_out {
+            let dq_dt = if i == 0 {
+                0.0
+            } else if i + 1 < n_out {
+                (fsi.samples[i + 1].volumetric_flow_m3_s - fsi.samples[i - 1].volumetric_flow_m3_s)
+                    / (2.0 * phys_dt)
+            } else {
+                (fsi.samples[i].volumetric_flow_m3_s - fsi.samples[i - 1].volumetric_flow_m3_s)
+                    / phys_dt
+            };
+            let f_prev = if i > 0 {
+                fsi.samples[i - 1].force1_n + fsi.samples[i - 1].force2_n
+            } else {
+                0.0
+            };
+            let f_curr = fsi.samples[i].force1_n + fsi.samples[i].force2_n;
+            let f_next = if i + 1 < n_out {
+                fsi.samples[i + 1].force1_n + fsi.samples[i + 1].force2_n
+            } else {
+                f_curr
+            };
+            let df_dt = if i == 0 {
+                0.0
+            } else if i + 1 < n_out {
+                (f_next - f_prev) / (2.0 * phys_dt)
+            } else {
+                (f_curr - f_prev) / phys_dt
+            };
+            let p_mono = rho * dq_dt / (4.0 * std::f64::consts::PI * dist);
+            let p_dip = df_dt / (4.0 * std::f64::consts::PI * sound_speed * dist);
+            monopole_pa[i] = p_mono;
+            dipole_pa[i] = p_dip;
+            raw_pressure_pa[i] = p_mono + p_dip;
+        }
+        if raw_pressure_pa.len() < count {
+            raw_pressure_pa.resize(count, 0.0);
+        }
+
+        let rms_of = |series: &[f64]| -> f64 {
+            let peak = series.iter().map(|p| p.abs()).fold(0.0_f64, f64::max);
+            if peak > 0.0 {
+                peak * (series.iter().map(|p| (p / peak).powi(2)).sum::<f64>()
+                    / series.len() as f64)
+                    .sqrt()
+            } else {
+                0.0
+            }
+        };
+        let rms_pa = rms_of(&raw_pressure_pa);
+        let mono_rms = rms_of(&monopole_pa);
+        let dip_rms = rms_of(&dipole_pa);
+        let quad_rms = rms_of(&quadrupole_pa);
+        let spl_db = if rms_pa > 0.0 {
+            Some(20.0 * (rms_pa / 20.0e-6).log10())
+        } else {
+            None
+        };
+
+        let f_ref = modes.lower_undamped_hz.max(1.0);
+        let mu_gas = morphology.dynamic_viscosity_pa_s;
+        let alpha_np = (2.0 * std::f64::consts::PI.powi(2) * f_ref * f_ref)
+            / (rho * sound_speed.powi(3))
+            * (mu_gas * (4.0 / 3.0 + (morphology.gamma - 1.0) / 0.71));
+        let aeroacoustics = AeroacousticDecomposition {
+            sound_speed_m_s: sound_speed,
+            retarded_delay_s: dist / sound_speed,
+            helmholtz_ka: std::f64::consts::TAU * f_ref * a_eq / sound_speed,
+            classical_absorption_db_per_m: alpha_np * 8.685_889_638,
+            monopole_rms_pa: mono_rms,
+            dipole_rms_pa: dip_rms,
+            quadrupole_scale_rms_pa: quad_rms,
+        };
+        let oscillator = InterfaceOscillatorSummary {
+            model_id: fsi.model_id,
+            fundamental_flutter_hz: fundamental_hz,
+            fluid_work_j: fsi.drive_work_j,
+            structural_dissipation_j: fsi.viscous_dissipation_j,
+            fluid_dissipation_j: fluid_diss,
+            net_cycle_energy_j: fsi.drive_work_j - fsi.viscous_dissipation_j - fluid_diss,
+            onset_pressure_pa: fsi.stability.onset_pressure_pa,
+            onset_frequency_hz: fsi.stability.onset_frequency_hz,
+            stability_verdict: fsi.stability.stability_verdict,
+            limit_cycle_amplitude_m: fsi.stability.limit_cycle_amplitude_m,
+            bifurcation_type: fsi.stability.bifurcation_type,
+            fletcher_class: coupled_opts.fletcher_class.as_str().to_owned(),
+            vacuum_silence: false,
+            silence_reason: None,
+            observer_distance_m: dist,
+            radiated_rms_pa: rms_pa,
+            estimated_spl_db: spl_db,
+        };
+        let mechanical_ledger = MechanicalEnergyLedger {
+            initial_energy_j: fsi.initial_energy_j,
+            final_energy_j: fsi.final_energy_j,
+            drive_work_j: fsi.drive_work_j,
+            viscous_dissipation_j: fsi.viscous_dissipation_j,
+            contact_dissipation_j: fsi.contact_dissipation_j,
+            film_dissipation_j: fsi.film_dissipation_j,
+            adhesion_work_j: fsi.adhesion_work_j,
+            energy_balance_residual_j: fsi.energy_balance_residual_j,
+        };
+        let mut samples = match mode {
+            AudioRenderMode::PhysicalAcoustics => {
+                // Soften the first ~1 ms start transient before peak-normalization so a
+                // step-release click cannot squash sustained blowdown audio into sub-LSB silence.
+                let ramp = (raw_pressure_pa.len() / 20)
+                    .clamp(4, 64)
+                    .min(raw_pressure_pa.len());
+                for (k, val) in raw_pressure_pa.iter_mut().take(ramp).enumerate() {
+                    let w = 0.5 * (1.0 - (std::f64::consts::PI * k as f64 / ramp as f64).cos());
+                    *val *= w;
+                }
+                let peak = raw_pressure_pa
+                    .iter()
+                    .map(|v| v.abs())
+                    .fold(0.0_f64, f64::max);
+                if peak > 0.0 {
+                    raw_pressure_pa.iter().map(|v| v / peak).collect()
+                } else {
+                    vec![0.0; count]
+                }
+            }
+            AudioRenderMode::DiagnosticSonification => {
+                let p0 = morphology.ambient_pressure_pa + morphology.overpressure_pa;
+                let pb = morphology.ambient_pressure_pa;
+                let log_span = (p0 / pb).ln().max(1e-12);
+                let max_flow = acct
+                    .samples
+                    .iter()
+                    .map(|s| s.mass_flow_kg_per_s)
+                    .fold(0.0_f64, f64::max)
+                    .max(1e-18);
+                let mut out = vec![0.0_f64; count];
+                let mut phase = 0.0_f64;
+                let mut cur = 0usize;
+                for (i, slot) in out.iter_mut().enumerate() {
+                    let hist_t = (i as f64 / (count.saturating_sub(1).max(1)) as f64) * span;
+                    let (p_res, q_mass, _u, choked) =
+                        sample_history(&acct.samples, hist_t, &mut cur);
+                    let norm_pitch = ((p_res / pb).max(1.0).ln() / log_span).clamp(0.0, 1.0);
+                    let freq = 110.0 + 440.0 * norm_pitch;
+                    let dphi = freq / fs as f64;
+                    let tri = 1.0 - 4.0 * (phase - 0.5).abs();
+                    let wave = if choked {
+                        0.7 * tri + 0.3 * polyblep_square(phase, dphi)
+                    } else {
+                        tri
+                    };
+                    *slot = wave * (q_mass / max_flow);
+                    phase = (phase + dphi).rem_euclid(1.0);
+                }
+                out
+            }
+        };
+        let listening = apply_itu_t_h872_limiter(&mut samples, mode, fs);
         let wav_bytes = encode_wav_pcm16(&samples, fs);
         return Ok(ProceduralAudioBundle {
             exterior,
@@ -924,14 +1247,6 @@ pub fn synthesize_traced(
     let mut struct_diss = 0.0_f64;
     let mut contact_diss = 0.0_f64;
     let mut fluid_diss = 0.0_f64;
-    let mut zero_crossings = 0usize;
-    let mut last_nonzero_sign: i8 = if x1 > 0.0 {
-        1
-    } else if x1 < 0.0 {
-        -1
-    } else {
-        0
-    };
     let mut cursor = 0usize;
 
     let k1 = morphology.stiffness_k1_n_m;
@@ -1012,19 +1327,6 @@ pub fn synthesize_traced(
                 contact_diss += e_before - e_after;
             }
         }
-        let curr_sign: i8 = if x1 > 0.0 {
-            1
-        } else if x1 < 0.0 {
-            -1
-        } else {
-            0
-        };
-        if curr_sign != 0 {
-            if last_nonzero_sign != 0 && curr_sign != last_nonzero_sign {
-                zero_crossings += 1;
-            }
-            last_nonzero_sign = curr_sign;
-        }
         observe(i, x1, x2);
 
         let mod_factor = (1.0 + 0.55 * (x1 / 6.0e-5).clamp(-0.9, 1.5)).max(0.05);
@@ -1087,6 +1389,8 @@ pub fn synthesize_traced(
         drive_work_j: fluid_work,
         viscous_dissipation_j: struct_diss,
         contact_dissipation_j: contact_diss,
+        film_dissipation_j: 0.0,
+        adhesion_work_j: 0.0,
         energy_balance_residual_j: (final_mech_e - initial_mech_e)
             - (fluid_work - struct_diss - contact_diss),
     };
@@ -1130,18 +1434,18 @@ pub fn synthesize_traced(
     };
 
     let oscillator = InterfaceOscillatorSummary {
-        model_id: if drive.is_some() {
-            "designer.driven-reed/v1"
-        } else {
-            "fletcher-ishizaka-flanagan.two-mass/v1"
-        }
-        .to_owned(),
+        model_id: "designer.driven-reed/v1".to_owned(),
         fundamental_flutter_hz: fundamental_hz,
         fluid_work_j: fluid_work,
         structural_dissipation_j: struct_diss,
         fluid_dissipation_j: fluid_diss,
         net_cycle_energy_j: fluid_work - struct_diss - fluid_diss,
-        self_oscillation_detected: drive.is_none() && zero_crossings >= 4 && rms_pa > 1e-6,
+        onset_pressure_pa: None,
+        onset_frequency_hz: None,
+        stability_verdict: "legacy-forced-sine".to_owned(),
+        limit_cycle_amplitude_m: 0.0,
+        bifurcation_type: "forced-sine".to_owned(),
+        fletcher_class: "forced-sine".to_owned(),
         vacuum_silence: false,
         silence_reason: None,
         observer_distance_m: dist,
