@@ -52,4 +52,6 @@ For [issue #74](https://github.com/blisspixel/fartapp/issues/74), give a consent
 | Independence | Any hints, restarts or interface barriers, and the public evidence hashes |
 | Enjoyment | Ask whether they would voluntarily try another case and why |
 
+Use the spoiler-free [fresh-player trial recording sheet](FRESH_PLAYER_TRIAL_SHEET.md) to capture those five items cleanly alongside the paired challenger digest.
+
 A correct guess alone is insufficient. Check whether the player used the selected measurement to rule out the alternative and explained the remote case without help. Keep their words anonymous. Compare the challenger separately on the same revision. A green test suite cannot complete the human trial.
