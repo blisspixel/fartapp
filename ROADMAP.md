@@ -951,6 +951,11 @@ story branches, and passes native terminal tests on all supported systems.
   [docs/RAREFIED_AND_GRAVITY.md](docs/RAREFIED_AND_GRAVITY.md)), Forensic Audio Lab
   (`fart forensic`, [docs/FORENSIC_AUDIO.md](docs/FORENSIC_AUDIO.md)), and true
   full-profile exact Riemann Sod & axisymmetric refinement L1 gates (`GAS-003`).
+- [x] **100x Batch Engine, Lazy 16-Lane Goertzel, Full Rust-Only Gate Matrix & MCP Studies (`#114`, `#115`, `#116`, `#117`, `#119`):**
+  16-lane bit-identical Goertzel spectrogram + projection-on-read deferring unused
+  display spectra, deterministic parallel `fart batch` + worker `eval_batch`, bounded
+  stateless MCP `study_eval` continuations ([docs/BATCH_AND_STUDY.md](docs/BATCH_AND_STUDY.md)),
+  and complete perturbation-tested verification gate matrix across all 10 Rust-only families.
 
 ## Definition of done
 

@@ -11,6 +11,7 @@ mod wave12;
 mod wave13;
 mod wave15;
 mod wave16;
+mod wave17;
 mod wave3;
 mod wave4;
 mod wave5;
@@ -220,6 +221,9 @@ pub fn run(
     }
     if args.first().is_some_and(|arg| arg == "forensic") {
         return wave16::run_forensic_cmd(&args[1..], stdout, stderr);
+    }
+    if args.first().is_some_and(|arg| arg == "batch") {
+        return wave17::run_batch_cmd(&args[1..], stdout, stderr);
     }
     if args.first().is_some_and(|arg| arg == "expand") {
         return wave11::run_expand_cmd(&args[1..], stdout, stderr);

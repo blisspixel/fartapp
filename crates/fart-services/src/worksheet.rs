@@ -13,9 +13,7 @@ use serde_json::{Map, Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
 
 use crate::agent_play::sha256_hex;
-use crate::bench::{
-    BellowsRequest, bellows_report, capture, fit_four_clock_json, spectrum_from_wav,
-};
+use crate::bench::{BellowsRequest, bellows_report, fit_four_clock_json, spectrum_from_wav};
 use crate::bench_solve::solve_with_uncertainty;
 use crate::designer;
 use crate::json::{Limits, document as parse_strict_json};
@@ -548,19 +546,15 @@ pub fn evaluate_worksheet_checked(raw_json: &str) -> Result<(String, bool), Stri
                 let a = resolve_f64(cell, "area_mm2", &outputs)?;
                 let cd = resolve_f64(cell, "cd", &outputs)?;
                 let p = resolve_f64(cell, "overpressure_pa", &outputs)?;
-                let cap = capture([v, a, cd, p]).map_err(|e| format!("cell '{id}': {e}"))?;
+                let cap = crate::bench::capture_with_options([v, a, cd, p], None, false, None)
+                    .map_err(|e| format!("cell '{id}': {e}"))?;
                 wav_cache_bytes = wav_cache_bytes.saturating_add(cap.wav.len());
                 if wav_cache_bytes > MAX_WAV_CACHE_BYTES {
                     return Err("worksheet audio buffer cache exceeds 8 MiB limit".to_owned());
                 }
                 wav_cache.insert(id.clone(), cap.wav);
-                let mut val = serde_json::from_str::<Value>(&cap.report)
-                    .map_err(|e| format!("cell '{id}' report parse: {e}"))?;
-                // Strip raw 6144-entry spectrogram grid from worksheet JSON output to avoid bloat.
-                if let Some(obj) = val.as_object_mut() {
-                    obj.remove("spectrum_dbfs_plus_80");
-                }
-                val
+                serde_json::from_str::<Value>(&cap.report)
+                    .map_err(|e| format!("cell '{id}' report parse: {e}"))?
             }
             "design" => {
                 check_allowed_keys(

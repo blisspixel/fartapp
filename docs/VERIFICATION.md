@@ -113,6 +113,31 @@ reference uncertainty before the benchmark is marked active.
 | ADP-001 | Surface transition parity | One canonical action journal through every adapter | Core revision, result, scientific artifacts, and certificate digests agree |
 | ADP-002 | Surface information parity | Track-specific observation audit | No surface leaks verifier state or bypasses its declared sensor and budget policy |
 
+## Rust-only verification gate matrix
+
+All 10 Rust-only physical model families (exercised across CLI commands lacking a
+Go oracle) carry closed-form analytical or cross-method integral verification gates
+and explicit constant-perturbation drills in
+[`crates/fart-core/tests/wave17_rust_gates.rs`](../crates/fart-core/tests/wave17_rust_gates.rs)
+and [`crates/fart-core/tests/wave16_field_gates.rs`](../crates/fart-core/tests/wave16_field_gates.rs):
+
+| Family | Independent reference / method | Emulated defect caught | Gate / test |
+| --- | --- | --- | --- |
+| 1D Euler Sod (`GAS-003`) | Exact Toro Ch. 4 Riemann profile (`t = 0.2, gamma = 1.4`) | Wrong `gamma` (`1.30`, `1.67`) or wrong `t_end` (`0.16`, `0.24`) (`4/4` caught) | `field.rs`, `wave16_field_gates.rs` |
+| Axisymmetric puff / advection / waves | Grid-refinement L1 (`N=64` vs `128`) & exact periodic advection | Unconverged density profile or mass/energy drift | `field.rs`, `wave16_field_gates.rs` |
+| De Laval nozzle & normal shock | Exact isentropic area-Mach & Rankine-Hugoniot relations | Perturbed `gamma` in throat/shock relations | `wave17_rust_gates.rs` |
+| Peng-Robinson / Redlich-Kwong real gas | Closed-form cubic EOS departure around supercritical CO2 | Shifted critical temperature `T_c` / elevated `T` | `wave17_rust_gates.rs` |
+| Keplerian Hohmann & Lambert transfer | Analytical vis-viva delta-v on planetary bodies | Swapped central body gravitational parameter `mu` | `wave17_rust_gates.rs` |
+| Moving-boundary bellows | Exact first-law boundary work `p dV` vs rigid limit | Zero-stroke / unaltered final volume defect | `wave17_rust_gates.rs` |
+| Room acoustics (`ACO-003`) | Exact Sabine/Eyring RT60 formula & image-source path delay | Doubled absorption / missing early reflections | `wave17_rust_gates.rs` |
+| Rarefied discharge & Clausing | Closed-form Clausing (1932) integral & independent TPMC | Altered channel `L/R` or transitional regime leak | `wave16_rarefied.rs`, `wave17_rust_gates.rs` |
+| Strong gravity & Parker wind | Exact Schwarzschild lapse & Parker (1958) sonic equation | Perturbed `r/r_s`, horizon crossing, or wind temperature | `wave16_strong_gravity.rs`, `wave17_rust_gates.rs` |
+| Acoustic array & Sobol UQ | Exact `1/r` monopole / `cos(theta)` dipole & analytic `ln(t)` indices | Displaced source coordinates or wrong observable indices | `wave15_acoustics_lab.rs`, `wave17_rust_gates.rs` |
+
+Families without an external analytical closed form (the two-mass nonlinear self-oscillating
+valve above Hopf onset and empirical mucosal droplet statistics) stay honestly marked as
+numerical convergence / synthetic round-trip checks with zero empirical biological claim.
+
 The executable minimal opaque probe currently satisfies only the catalog and
 pre-admission scenario-schema slice of `ONT-001`. It selects no case operation
 and creates no record, archive, or certificate. Those retained-case round trips

@@ -32,6 +32,7 @@ Play, worlds, sound & artifacts:
   mission      Flagship Escape-Earth & What-If orbital/energy/containment series.
   acoustics    Virtual phased mic arrays (ACO-001), SPL maps, Mars CO2 & HRTF.
   forensic     Forensic Audio Lab parameter & uncertainty inference from WAV.
+  batch        Deterministic parallel physics batch solver & study replayer.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -541,6 +542,17 @@ Usage:
                            [--csv PATH] [--json-out PATH] [--force]
 ";
 
+pub(super) const BATCH: &str = "\
+Deterministic parallel batch physics solver (#117)
+
+Usage:
+  fart batch [--count N] [--sampler sobol|philox]
+             [--observable t99_s|t90_s|elapsed_s|impulse_ns|log_t99_s]
+             [--mode physics|full] [--seed U64] [--threads 1..32]
+             [--block-size N] [--tolerance REL] [--cache PATH]
+             [--output PATH] [--force]
+";
+
 pub(super) const VERSION: &str = "\
 Print the F.A.R.T. Lab native Rust CLI version and build commit
 
@@ -580,6 +592,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("mission")] | [Some("mission"), _] => Some(MISSION),
         [Some("acoustics")] | [Some("acoustics"), _] => Some(ACOUSTICS),
         [Some("forensic")] => Some(FORENSIC),
+        [Some("batch")] => Some(BATCH),
         [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),

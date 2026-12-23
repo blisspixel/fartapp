@@ -166,6 +166,7 @@ commands leave an existing file unchanged unless `--force` is also given.
 | mission | no | yes | [Escape-Earth flagship mission](missions/ESCAPE_EARTH.md) & [What-If orbital/containment/15kt series](missions/WHAT_IF.md) |
 | acoustics | no | yes | [Flow visualization & Acoustic Lab](ACOUSTICS_LAB.md) (virtual mic arrays `ACO-001`, 1/3-octave SPL maps, Mars CO2 relaxation & SOFA HRIR) |
 | forensic | no | yes | [Forensic Audio Lab](FORENSIC_AUDIO.md) (YIN `f0` contour, ABC posterior inference, dry-vs-wet Bayes factor & PPC) |
+| batch | no | yes | [Parallel Batch & Study Engine](BATCH_AND_STUDY.md) (physics-only scalar batch solver, canonical digest cache, & MCP continuation) |
 | report | no | yes | Pure-Rust reproducible Markdown, LaTeX (`booktabs`), and Cividis vector SVG lab reports (`bench`, `nozzle`, `launch`, `transfer`) |
 | worker | no | yes | Persistent bounded cancellable JSON-lines local Rust worker for research and desktop clients |
 | dock | no | yes | [Guided investigation](DOCK.md) |
