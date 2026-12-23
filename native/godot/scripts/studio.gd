@@ -370,6 +370,7 @@ func _toggle_palette() -> void:
 		return
 	settings_open = false
 	palette_open = true
+	_build_palette_catalog()
 	palette_search.text = ""
 	_rebuild_palette_items("")
 	_sync()
@@ -856,6 +857,7 @@ func _sync() -> void:
 	settings_controls.set_depth.text = "Workbench depth:   " + DEPTHS[depth_mode]
 	settings_controls.set_units.text = "Units:   " + ("Imperial (exports SI)" if use_imperial else "SI (mL, mm², Pa)")
 	settings_controls.set_preset.text = "Preset:   " + str(USER_PRESETS[user_preset].label)
+	library.set_process_input(library.visible and not palette_open and not settings_open)
 	library.humor_on = humor
 	library.reduced_motion = reduced_motion
 	library.large_text = large_text
@@ -2306,6 +2308,13 @@ func _smoke() -> void:
 	enclosure.select_subtab(0)
 	await _capture("Enclosure")
 	_page(5)
+	_toggle_palette()
+	_expect(palette_open and not library.is_processing_input(), "command palette disables Replays _input behind modal on Page 5")
+	_close_palette()
+	_expect(library.is_processing_input(), "closing command palette re-enables Replays _input on Page 5")
+	_expect(enclosure._is_valid_env_rust_bin("/abs/path/fart") == (OS.get_name() != "Windows"), "env binary path guard accepts valid non-Windows binary")
+	_expect(enclosure._is_valid_env_rust_bin("C:/bin/fart.exe") == (OS.get_name() == "Windows"), "env binary path guard accepts valid Windows binary")
+	_expect(not enclosure._is_valid_env_rust_bin("relative/fart") and not enclosure._is_valid_env_rust_bin("/tmp/../fart") and not enclosure._is_valid_env_rust_bin("/usr/bin/bash"), "env binary path guard rejects relative, traversal, and non-fart names")
 	await library._smoke()
 	first.stream = null
 	library.speaker.stream = null

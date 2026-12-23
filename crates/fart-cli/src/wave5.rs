@@ -70,7 +70,7 @@ pub(super) fn run_quick_cmd(
                 None => {
                     return diagnostic(
                         stderr,
-                        "invalid preset; use reference, big-butt, small-butt, 1..5, whoopee, squeaker, tuba, wet-splutter, bubble-pop, rocket-blast, ghost-whisper, or machine-gun\n",
+                        "invalid preset; use reference, big-butt, small-butt, 1..5, squeaker, whoopee, trombone, bubble-tuba, rocket-pfft, or stealth-poot\n",
                     );
                 }
             }

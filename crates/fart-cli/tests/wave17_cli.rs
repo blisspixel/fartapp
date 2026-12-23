@@ -184,6 +184,41 @@ fn batch_cli_cache_resume_atomic_output_worker_eval_batch_and_mcp_study_eval() {
         assert_ne!(run_cli(bad, "").0, 0, "expected error for {bad:?}");
     }
 
+    // Poisoned cache with mismatched input_digest refused cleanly
+    let bad_cache = std::env::temp_dir().join("fart_wave17_poison_cache.jsonl");
+    std::fs::write(
+        &bad_cache,
+        concat!(
+            r#"{"input_digest":"0000000000000000000000000000000000000000000000000000000000000000","#,
+            r#""volume_ml":100,"area_mm2":1,"cd":0.8,"overpressure_pa":930,"t90_s":0.03,"t99_s":0.05,"elapsed_s":0.08,"excess_kg":1e-4,"impulse_ns":1e-3,"mass_residual_kg":0.0,"lower_damped_hz":100.0}"#,
+            "\n"
+        ),
+    )
+    .unwrap();
+    assert_ne!(
+        run_cli(
+            &[
+                "batch",
+                "--count",
+                "4",
+                "--cache",
+                bad_cache.to_str().unwrap()
+            ],
+            ""
+        )
+        .0,
+        0
+    );
+    let _ = std::fs::remove_file(&bad_cache);
+
+    // MCP study_eval rejects unknown fields in carry
+    let mcp_bad_carry = concat!(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"study_eval","arguments":{"design":{"sampler":"sobol","observable":"t99_s","total_blocks":2,"block_size":64,"seed":9,"threads":2},"from_block":1,"blocks":1,"carry":{"design_digest":"0","next_block":1,"rows_done":64,"sum":1.0,"sum_sq":1.0,"min":0.01,"max":0.05,"chained_digest":"0000000000000000000000000000000000000000000000000000000000000000","evil":1}}}}"#,
+        "\n"
+    );
+    let (_, obc, _) = run_cli(&["mcp", "stdio"], mcp_bad_carry);
+    assert!(obc.contains("unknown field in carry"), "{obc}");
+
     for p in [&cache, &out_json] {
         let _ = std::fs::remove_file(p);
     }

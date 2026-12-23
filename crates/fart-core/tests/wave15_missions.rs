@@ -240,4 +240,26 @@ fn what_if_validation_errors_are_explicit() {
         })
         .is_err()
     );
+
+    // Exact structural mass-ratio cutoff 1/eps rejects configurations inside [1/eps, (1+eps)/eps).
+    let mut edge_cfg = EscapeEarthConfig::from_variant("ntr-h2").unwrap();
+    edge_cfg.stages = 1;
+    edge_cfg.structural_ratio_eps = 0.35; // true cutoff = 2.857..., buggy (1+eps)/eps = 3.857...
+    edge_cfg.origin = "earth".to_owned();
+    edge_cfg.target_mode = "orbit".to_owned();
+    edge_cfg.ambient_pressure_pa = 0.0;
+    edge_cfg.source_temperature_k = 2800.0;
+    let edge_rep = evaluate_escape_earth(&edge_cfg).expect("evaluate edge cutoff");
+    assert!((edge_rep.single_stage_cutoff_ratio - (1.0 / 0.35)).abs() < 1e-12);
+    let edge_r = edge_rep.ideal_ln_mass_ratio.exp();
+    assert!(
+        edge_r > edge_rep.single_stage_cutoff_ratio
+            && edge_r < (1.0 + edge_cfg.structural_ratio_eps) / edge_cfg.structural_ratio_eps,
+        "test setup expected stage_r={edge_r} strictly inside [1/eps, (1+eps)/eps)"
+    );
+    assert!(
+        edge_rep.staged_payload_ratio.is_none(),
+        "stage_r >= 1/eps must not produce a clamped bogus staged_payload_ratio: {:?}",
+        edge_rep.staged_payload_ratio
+    );
 }

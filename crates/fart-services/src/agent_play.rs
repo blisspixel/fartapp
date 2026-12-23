@@ -603,11 +603,27 @@ impl GeneralizedPlayService {
     }
 }
 
+/// Parse one MCP JSON-RPC request line under strict depth/node/array bounds.
+fn parse_mcp_request_bounded(raw_line: &str) -> Option<Value> {
+    if raw_line.len() > crate::MAX_INPUT_BYTES {
+        return None;
+    }
+    crate::json::document(
+        raw_line.as_bytes(),
+        crate::json::Limits {
+            nodes: 1024,
+            array: 64,
+            journal: 64,
+        },
+    )
+    .ok()
+}
+
 /// Return true iff a parsed JSON-RPC 2.0 MCP request invokes an audio-synthesizing
 /// tool (`valve_design` with `include_audio: true`, `bench_spectrum`, or `bench_worksheet`
 /// containing `bench`/`design` cells), immune to JSON Unicode escapes.
 pub fn mcp_requests_audio(raw_line: &str) -> bool {
-    let Ok(val) = serde_json::from_str::<Value>(raw_line) else {
+    let Some(val) = parse_mcp_request_bounded(raw_line) else {
         return false;
     };
     if val.get("method").and_then(Value::as_str) != Some("tools/call") {
@@ -639,6 +655,43 @@ pub fn mcp_requests_audio(raw_line: &str) -> bool {
                 })
             }),
         _ => false,
+    }
+}
+
+/// Return the heavy-compute evaluation count for `study_eval` or `sobol_sensitivity`
+/// calls (or `0` for lightweight calls), enforcing strict JSON limits before inspect.
+pub fn mcp_heavy_eval_units(raw_line: &str) -> usize {
+    let Some(val) = parse_mcp_request_bounded(raw_line) else {
+        return 0;
+    };
+    if val.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return 0;
+    }
+    let Some(params) = val.get("params") else {
+        return 0;
+    };
+    let args = params.get("arguments");
+    match params.get("name").and_then(Value::as_str) {
+        Some("study_eval") => {
+            let blocks = args
+                .and_then(|a| a.get("blocks"))
+                .and_then(Value::as_u64)
+                .unwrap_or(1)
+                .min(crate::batch::MAX_STUDY_CALL_BLOCKS as u64) as usize;
+            let block_size =
+                args.and_then(|a| a.get("design"))
+                    .and_then(|d| d.get("block_size"))
+                    .and_then(Value::as_u64)
+                    .unwrap_or(256)
+                    .min(crate::batch::MAX_STUDY_BLOCK_SIZE as u64) as usize;
+            blocks.saturating_mul(block_size).max(1)
+        }
+        Some("sobol_sensitivity") => args
+            .and_then(|a| a.get("samples"))
+            .and_then(Value::as_u64)
+            .unwrap_or(256)
+            .clamp(1, 4_096) as usize,
+        _ => 0,
     }
 }
 
@@ -2072,131 +2125,158 @@ pub fn handle_mcp_jsonrpc(raw_line: &str) -> String {
                     }) {
                         Err((-32602, "unknown argument for study_eval".to_owned()))
                     } else {
-                        let res =
-                            (|| -> Result<String, (i32, String)> {
-                                let d_obj =
-                                    args.get("design").and_then(Value::as_object).ok_or_else(
-                                        || (-32602, "design must be an object".to_owned()),
-                                    )?;
-                                if d_obj.keys().any(|k| {
-                                    !matches!(
-                                        k.as_str(),
-                                        "sampler"
-                                            | "observable"
-                                            | "total_blocks"
-                                            | "block_size"
-                                            | "seed"
-                                            | "threads"
-                                    )
-                                }) {
-                                    return Err((-32602, "unknown field in design".to_owned()));
-                                }
-                                let sampler = match d_obj.get("sampler") {
-                                    None => crate::batch::BatchSampler::Sobol,
-                                    Some(v) => {
-                                        crate::batch::BatchSampler::parse(v.as_str().ok_or_else(
-                                            || (-32602, "sampler must be string".to_owned()),
-                                        )?)
-                                        .map_err(|e| (-32602, e))?
-                                    }
-                                };
-                                let observable = match d_obj.get("observable") {
-                                    None => crate::batch::BatchObservable::T99S,
-                                    Some(v) => crate::batch::BatchObservable::parse(
-                                        v.as_str().ok_or_else(|| {
-                                            (-32602, "observable must be string".to_owned())
-                                        })?,
-                                    )
-                                    .map_err(|e| (-32602, e))?,
-                                };
-                                let total_blocks = match d_obj.get("total_blocks") {
-                                    None => 4usize,
-                                    Some(v) => v.as_u64().ok_or_else(|| {
-                                        (-32602, "total_blocks must be integer".to_owned())
-                                    })? as usize,
-                                };
-                                let block_size = match d_obj.get("block_size") {
-                                    None => 256usize,
-                                    Some(v) => v.as_u64().ok_or_else(|| {
-                                        (-32602, "block_size must be integer".to_owned())
-                                    })? as usize,
-                                };
-                                let seed = match d_obj.get("seed") {
-                                    None => 42_u64,
-                                    Some(v) => v
-                                        .as_u64()
-                                        .ok_or_else(|| (-32602, "seed must be u64".to_owned()))?,
-                                };
-                                let threads = match d_obj.get("threads") {
-                                    None => 4usize,
-                                    Some(v) => v.as_u64().ok_or_else(|| {
-                                        (-32602, "threads must be integer".to_owned())
-                                    })? as usize,
-                                };
-                                let design = crate::batch::StudyDesign {
-                                    sampler,
-                                    observable,
-                                    total_blocks,
-                                    block_size,
-                                    seed,
-                                    threads,
-                                };
-                                let from_block = match args.get("from_block") {
-                                    None => 0usize,
-                                    Some(v) => v.as_u64().ok_or_else(|| {
-                                        (-32602, "from_block must be integer".to_owned())
-                                    })? as usize,
-                                };
-                                let blocks = match args.get("blocks") {
-                                    None => 1usize,
-                                    Some(v) => v.as_u64().ok_or_else(|| {
-                                        (-32602, "blocks must be integer".to_owned())
-                                    })? as usize,
-                                };
-                                let carry = match args.get("carry") {
-                                    None | Some(Value::Null) => None,
-                                    Some(Value::Object(c)) => {
-                                        let get_str = |k: &str| -> Result<String, (i32, String)> {
-                                            c.get(k)
-                                                .and_then(Value::as_str)
-                                                .map(str::to_owned)
-                                                .ok_or_else(|| {
-                                                    (-32602, format!("carry.{k} must be string"))
-                                                })
-                                        };
-                                        let get_u = |k: &str| -> Result<usize, (i32, String)> {
-                                            c.get(k)
-                                                .and_then(Value::as_u64)
-                                                .map(|n| n as usize)
-                                                .ok_or_else(|| {
-                                                    (-32602, format!("carry.{k} must be integer"))
-                                                })
-                                        };
-                                        let get_f = |k: &str| -> Result<f64, (i32, String)> {
-                                            c.get(k).and_then(Value::as_f64).ok_or_else(|| {
-                                                (-32602, format!("carry.{k} must be number"))
-                                            })
-                                        };
-                                        Some(crate::batch::StudyCarry {
-                                            design_digest: get_str("design_digest")?,
-                                            next_block: get_u("next_block")?,
-                                            rows_done: get_u("rows_done")?,
-                                            sum: get_f("sum")?,
-                                            sum_sq: get_f("sum_sq")?,
-                                            min: get_f("min")?,
-                                            max: get_f("max")?,
-                                            chained_digest: get_str("chained_digest")?,
-                                        })
-                                    }
-                                    Some(_) => {
-                                        return Err((-32602, "carry must be an object".to_owned()));
-                                    }
-                                };
-                                crate::batch::evaluate_study_block_json(
-                                    &design, from_block, blocks, carry,
+                        let res = (|| -> Result<String, (i32, String)> {
+                            let d_obj = args
+                                .get("design")
+                                .and_then(Value::as_object)
+                                .ok_or_else(|| (-32602, "design must be an object".to_owned()))?;
+                            if d_obj.keys().any(|k| {
+                                !matches!(
+                                    k.as_str(),
+                                    "sampler"
+                                        | "observable"
+                                        | "total_blocks"
+                                        | "block_size"
+                                        | "seed"
+                                        | "threads"
                                 )
-                                .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
-                            })();
+                            }) {
+                                return Err((-32602, "unknown field in design".to_owned()));
+                            }
+                            let sampler = match d_obj.get("sampler") {
+                                None => crate::batch::BatchSampler::Sobol,
+                                Some(v) => {
+                                    crate::batch::BatchSampler::parse(v.as_str().ok_or_else(
+                                        || (-32602, "sampler must be string".to_owned()),
+                                    )?)
+                                    .map_err(|e| (-32602, e))?
+                                }
+                            };
+                            let observable = match d_obj.get("observable") {
+                                None => crate::batch::BatchObservable::T99S,
+                                Some(v) => {
+                                    crate::batch::BatchObservable::parse(v.as_str().ok_or_else(
+                                        || (-32602, "observable must be string".to_owned()),
+                                    )?)
+                                    .map_err(|e| (-32602, e))?
+                                }
+                            };
+                            let total_blocks = match d_obj.get("total_blocks") {
+                                None => 4usize,
+                                Some(v) => v
+                                    .as_u64()
+                                    .and_then(|n| usize::try_from(n).ok())
+                                    .ok_or_else(|| {
+                                        (-32602, "total_blocks must be integer".to_owned())
+                                    })?,
+                            };
+                            let block_size = match d_obj.get("block_size") {
+                                None => 256usize,
+                                Some(v) => v
+                                    .as_u64()
+                                    .and_then(|n| usize::try_from(n).ok())
+                                    .ok_or_else(|| {
+                                        (-32602, "block_size must be integer".to_owned())
+                                    })?,
+                            };
+                            let seed = match d_obj.get("seed") {
+                                None => 42_u64,
+                                Some(v) => v
+                                    .as_u64()
+                                    .ok_or_else(|| (-32602, "seed must be u64".to_owned()))?,
+                            };
+                            let threads = match d_obj.get("threads") {
+                                None => 4usize,
+                                Some(v) => v
+                                    .as_u64()
+                                    .and_then(|n| usize::try_from(n).ok())
+                                    .ok_or_else(|| {
+                                        (-32602, "threads must be integer".to_owned())
+                                    })?,
+                            };
+                            let design = crate::batch::StudyDesign {
+                                sampler,
+                                observable,
+                                total_blocks,
+                                block_size,
+                                seed,
+                                threads,
+                            };
+                            let from_block = match args.get("from_block") {
+                                None => 0usize,
+                                Some(v) => v
+                                    .as_u64()
+                                    .and_then(|n| usize::try_from(n).ok())
+                                    .ok_or_else(|| {
+                                        (-32602, "from_block must be integer".to_owned())
+                                    })?,
+                            };
+                            let blocks = match args.get("blocks") {
+                                None => 1usize,
+                                Some(v) => v
+                                    .as_u64()
+                                    .and_then(|n| usize::try_from(n).ok())
+                                    .ok_or_else(|| (-32602, "blocks must be integer".to_owned()))?,
+                            };
+                            let carry = match args.get("carry") {
+                                None | Some(Value::Null) => None,
+                                Some(Value::Object(c)) => {
+                                    if c.keys().any(|k| {
+                                        !matches!(
+                                            k.as_str(),
+                                            "design_digest"
+                                                | "next_block"
+                                                | "rows_done"
+                                                | "sum"
+                                                | "sum_sq"
+                                                | "min"
+                                                | "max"
+                                                | "chained_digest"
+                                        )
+                                    }) {
+                                        return Err((-32602, "unknown field in carry".to_owned()));
+                                    }
+                                    let get_str = |k: &str| -> Result<String, (i32, String)> {
+                                        c.get(k)
+                                            .and_then(Value::as_str)
+                                            .map(str::to_owned)
+                                            .ok_or_else(|| {
+                                                (-32602, format!("carry.{k} must be string"))
+                                            })
+                                    };
+                                    let get_u = |k: &str| -> Result<usize, (i32, String)> {
+                                        c.get(k)
+                                            .and_then(Value::as_u64)
+                                            .and_then(|n| usize::try_from(n).ok())
+                                            .ok_or_else(|| {
+                                                (-32602, format!("carry.{k} must be integer"))
+                                            })
+                                    };
+                                    let get_f = |k: &str| -> Result<f64, (i32, String)> {
+                                        c.get(k).and_then(Value::as_f64).ok_or_else(|| {
+                                            (-32602, format!("carry.{k} must be number"))
+                                        })
+                                    };
+                                    Some(crate::batch::StudyCarry {
+                                        design_digest: get_str("design_digest")?,
+                                        next_block: get_u("next_block")?,
+                                        rows_done: get_u("rows_done")?,
+                                        sum: get_f("sum")?,
+                                        sum_sq: get_f("sum_sq")?,
+                                        min: get_f("min")?,
+                                        max: get_f("max")?,
+                                        chained_digest: get_str("chained_digest")?,
+                                    })
+                                }
+                                Some(_) => {
+                                    return Err((-32602, "carry must be an object".to_owned()));
+                                }
+                            };
+                            crate::batch::evaluate_study_block_json(
+                                &design, from_block, blocks, carry,
+                            )
+                            .map_err(|e| (-32602, crate::profiles::sanitize_token(&e)))
+                        })();
                         res.map(|text| json!({"content": [{"type": "text", "text": text}]}))
                     }
                 }

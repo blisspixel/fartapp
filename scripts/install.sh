@@ -2,7 +2,7 @@
 # Per-user install. Fetch the complete script before executing it.
 set -eu
 umask 077
-tag=v0.9.0-rc.12
+tag=v0.9.0-rc.13
 base="https://github.com/blisspixel/fartapp/releases/download/$tag"
 case "$(uname -m)" in
     x86_64|amd64) cpu=x86_64 ;;
@@ -48,7 +48,7 @@ unpack() {
     else hash=$(shasum -a 256 "$1"); fi
     if [ "${hash%% *}" != "$expected" ]; then echo "Bad checksum for $1" >&2; exit 1; fi
     verify_attestation "$1"
-    # Pre-extraction Zip-Slip and Zip-Symlink-Slip inspection (aborts under set -e if unzip -Z fails).
+    # Pre-extraction Zip-Slip, Zip-Symlink-Slip, and 512 MiB extraction-cap inspection (aborts under set -e if unzip -Z fails).
     names=$(unzip -Z -1 "$1")
     modes=$(unzip -Z -l "$1")
     if printf '%s\n' "$names" | grep -Eq '(^/|\\|(^|/)\.\.(/|$))'; then
@@ -59,7 +59,17 @@ unpack() {
         echo "Refused symlink or special file inside archive $1" >&2
         exit 1
     fi
+    declared_bytes=$(printf '%s\n' "$modes" | awk 'NR > 2 && /^[a-z-]/ { sum += $4 } END { printf "%.0f\n", sum + 0 }')
+    if [ "$declared_bytes" -gt 536870912 ]; then
+        echo "Archive $1 exceeds 512 MiB uncompressed size limit" >&2
+        exit 1
+    fi
     unzip -q "$1" -d "package/$2"
+    actual_kib=$(du -sk "package/$2" | awk '{print $1}')
+    if [ "$actual_kib" -gt 524288 ]; then
+        echo "Extracted archive $1 exceeds 512 MiB size limit" >&2
+        exit 1
+    fi
     if [ -n "$(find "package/$2" -type l)" ]; then
         echo "Refused symlink inside archive $1" >&2
         exit 1

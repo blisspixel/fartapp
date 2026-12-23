@@ -518,6 +518,16 @@ fn wave15_cli_formats_all_options_error_paths_and_mcp_rejections() {
         &["mission", "escape-earth", "--dt", "abc"],
         &["mission", "escape-earth", "--payload", "abc"],
         &["mission", "escape-earth", "--predict", "abc"],
+        &["mission", "escape-earth", "--variant"],
+        &[
+            "mission",
+            "escape-earth",
+            "--variant",
+            "cold-gas",
+            "--variant",
+            "vacuum-air",
+        ],
+        &["mission", "escape-earth", "--temp", "NaN"],
         &["mission", "escape-earth", "--bogus"],
         &["mission", "run"],
         &["mission", "run", "containment", "--predict", "abc"],
@@ -527,6 +537,8 @@ fn wave15_cli_formats_all_options_error_paths_and_mcp_rejections() {
         &["acoustics", "bad"],
         &["acoustics", "array", "--freq", "abc"],
         &["acoustics", "array", "--dipole-x", "abc"],
+        &["acoustics", "array", "--dipole-x", "NaN"],
+        &["acoustics", "array", "--freq", "inf"],
         &["acoustics", "array", "--x", "abc"],
         &["acoustics", "array", "--y", "abc"],
         &["acoustics", "array", "--colormap"],
@@ -579,6 +591,25 @@ fn wave15_cli_formats_all_options_error_paths_and_mcp_rejections() {
         .0,
         0
     );
+
+    // Passing override flags BEFORE --variant must preserve the overrides rather than clobbering them.
+    let (co, oo, _) = run_cli(
+        &[
+            "mission",
+            "escape-earth",
+            "--stages",
+            "3",
+            "--origin",
+            "moon",
+            "--variant",
+            "cold-gas",
+        ],
+        "",
+    );
+    assert_eq!(co, 0);
+    let mo: Value = serde_json::from_str(&oo).unwrap();
+    assert_eq!(mo["stages"], 3);
+    assert_eq!(mo["origin"], "moon");
     let _ = std::fs::remove_file(&bad_sofa);
 
     let mcp_bad = concat!(

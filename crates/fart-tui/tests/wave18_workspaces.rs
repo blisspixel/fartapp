@@ -117,4 +117,35 @@ fn display_units_and_user_presets_preserve_physics_digest_invariance() {
     assert!(txt.contains("Workspaces & CLI equivalents (fart catalog):"));
     assert!(txt.contains("Play and Missions") && txt.contains("Lab and Bench"));
     assert_eq!(catalog_entries().len(), 52);
+
+    // --no-joke suppresses Cue line in both 120x24 Wide and Screen-Reader outputs.
+    let wide_nj = render_tui_frame_with_units(
+        TuiConfig {
+            width: 120,
+            height: 24,
+            unicode: true,
+            screen_reader: false,
+            scene: TuiScene::ReferencePfft,
+            no_joke: true,
+        },
+        DisplayUnits::Si,
+    )
+    .expect("wide no_joke");
+    assert!(!wide_nj.contains("Cue:"), "wide --no-joke leaked Cue");
+    let sr_nj = render_tui_frame_with_units(
+        TuiConfig {
+            width: 100,
+            height: 24,
+            unicode: true,
+            screen_reader: true,
+            scene: TuiScene::ReferencePfft,
+            no_joke: true,
+        },
+        DisplayUnits::Si,
+    )
+    .expect("sr no_joke");
+    assert!(
+        !sr_nj.contains("Humor cue:"),
+        "sr --no-joke leaked Humor cue"
+    );
 }

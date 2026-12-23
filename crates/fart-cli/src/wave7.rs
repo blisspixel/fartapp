@@ -234,11 +234,15 @@ pub(super) fn run_mcp_cmd(
             const MAX_STDOUT_BYTES: usize = 8 * 1024 * 1024;
             const MAX_MESSAGES: usize = 128;
             const MAX_AUDIO_CALLS: usize = 8;
+            const MAX_HEAVY_CALLS: usize = 8;
+            const MAX_HEAVY_EVALS: usize = 65_536;
             let mut reader = BufReader::new(stdin);
             let mut total_bytes = 0usize;
             let mut total_out_bytes = 0usize;
             let mut msg_count = 0usize;
             let mut audio_calls = 0usize;
+            let mut heavy_calls = 0usize;
+            let mut heavy_evals = 0usize;
             let mut buf = Vec::new();
             loop {
                 buf.clear();
@@ -272,6 +276,17 @@ pub(super) fn run_mcp_cmd(
                         return diagnostic(
                             stderr,
                             "mcp stdio audio tool call budget (8) exceeded\n",
+                        );
+                    }
+                }
+                let eval_units = fart_services::agent_play::mcp_heavy_eval_units(line);
+                if eval_units > 0 {
+                    heavy_calls += 1;
+                    heavy_evals = heavy_evals.saturating_add(eval_units);
+                    if heavy_calls > MAX_HEAVY_CALLS || heavy_evals > MAX_HEAVY_EVALS {
+                        return diagnostic(
+                            stderr,
+                            "mcp stdio heavy compute tool budget exceeded\n",
                         );
                     }
                 }

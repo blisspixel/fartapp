@@ -1,6 +1,6 @@
 # Native Rust core and local verification
 
-The Rust workspace (`v0.9.0-rc.12`) spans six crates (`unsafe_code = "forbid"`)
+The Rust workspace (`v0.9.0-rc.13`) spans six crates (`unsafe_code = "forbid"`)
 supplying the permanent five-level toy, analytical ideal-mixture reservoir
 prediction, quasi-steady restriction flow and prescribed histories, coupled
 blowdown (`walk simulate`/`refine`), Reference Pfft (`ref:rp1:v1`), procedural
@@ -58,7 +58,7 @@ their response strings retain the permanent legacy behavior.
 | [fart-services](../crates/fart-services/src/lib.rs) | Bounded parsing, predictions, local & generalized play sessions, `.fart` archives, bench/solve/bellows/spectrum/fit/worksheet services, calc, multiverse/soundboard/voices (`multiverse`), De Laval/orbital propulsion (`propulsion`), & persistent cancellable `worker` services, Stage-2 Go-CLI compatibility (`law`, `scenario`, `evidence`, `assurance`, `quickplay`, `completion`), world/character profiles & 3-depth projections, offline field checkpoints & planetary channel services, parallel streaming scale & worker bench, worlds, ensembles, artifacts, MCP/A2A adapters, doctor/config/TUF services | Domain, core, Serde, JSON, canonicalization, and SHA-256 |
 | [fart-tui](../crates/fart-tui/src/lib.rs) | Bounded ANSI/BiDi-sanitized 2.0 `htop`-style Terminal Lab renderer, live off-grid bench with Explorer/Lab/Research depth, world, multiverse (`u`), & De Laval nozzle (`n`) overlays, layouts, sparklines, and screen-reader output | Services |
 | [fart-gdext](../crates/fart-gdext/src/lib.rs) | 3.0 Native Reference Enclosure bridge, direct off-grid bench/universe/nozzle parity methods, deterministic frame JSON, and automation scenes for Godot 4 | Services |
-| [fart-cli](../crates/fart-cli/src/lib.rs) | All 46 native CLI commands (zero Go-only CLI gaps left in `parity.tsv`, including `calc`, `universe`, `propulsion`, `worker`, `profile`, `data`, `law`, `scenario`, `evidence`, `assurance`, `quickplay`, `completion`), bounded streams, files, output, and process-facing Go/Rust parity tests | Services, TUI, and gdext; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
+| [fart-cli](../crates/fart-cli/src/lib.rs) | All 52 native CLI commands (zero Go-only CLI gaps left in `parity.tsv`, including `calc`, `universe`, `propulsion`, `worker`, `profile`, `data`, `mission`, `acoustics`, `forensic`, `batch`, `catalog`, `law`, `scenario`, `evidence`, `assurance`, `quickplay`, `completion`), bounded streams, files, output, and process-facing Go/Rust parity tests | Services, TUI, and gdext; tests also use existing JSON, canonicalization, and SHA-256 dependencies |
 
 All six crates inherit `publish = false` and `unsafe_code = "forbid"` from the workspace manifest.
 

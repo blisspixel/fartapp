@@ -136,26 +136,43 @@ pub(super) fn run_batch_cmd(
     }
 
     let mut cache = HashMap::new();
+    let mut existing_regular_cache = false;
     if let Some(ref cp) = cache_path {
         let p = Path::new(cp);
-        if p.exists() {
-            const MAX_CACHE: u64 = 64 * 1024 * 1024;
-            let f = match crate::open_regular_nonblock(cp.as_os_str()) {
-                Ok(f) => f,
-                Err(e) => {
-                    return diagnostic(stderr, &format!("batch: cannot open cache cleanly: {e}\n"));
+        match std::fs::symlink_metadata(p) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.is_file() {
+                    return diagnostic(
+                        stderr,
+                        "batch: --cache path must be a regular non-symlink file\n",
+                    );
                 }
-            };
-            let mut raw = String::new();
-            if let Err(e) = f.take(MAX_CACHE + 1).read_to_string(&mut raw) {
-                return diagnostic(stderr, &format!("batch: cache read failed: {e}\n"));
+                existing_regular_cache = true;
+                const MAX_CACHE: u64 = 64 * 1024 * 1024;
+                let f = match crate::open_regular_nonblock(cp.as_os_str()) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        return diagnostic(
+                            stderr,
+                            &format!("batch: cannot open cache cleanly: {e}\n"),
+                        );
+                    }
+                };
+                let mut raw = String::new();
+                if let Err(e) = f.take(MAX_CACHE + 1).read_to_string(&mut raw) {
+                    return diagnostic(stderr, &format!("batch: cache read failed: {e}\n"));
+                }
+                if raw.len() as u64 > MAX_CACHE {
+                    return diagnostic(stderr, "batch: cache exceeds 64 MiB limit\n");
+                }
+                match parse_row_cache(&raw) {
+                    Ok(parsed) => cache = parsed,
+                    Err(e) => return diagnostic(stderr, &format!("batch: {e}\n")),
+                }
             }
-            if raw.len() as u64 > MAX_CACHE {
-                return diagnostic(stderr, "batch: cache exceeds 64 MiB limit\n");
-            }
-            match parse_row_cache(&raw) {
-                Ok(parsed) => cache = parsed,
-                Err(e) => return diagnostic(stderr, &format!("batch: {e}\n")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return diagnostic(stderr, &format!("batch: cannot inspect cache path: {e}\n"));
             }
         }
     }
@@ -167,8 +184,17 @@ pub(super) fn run_batch_cmd(
     let rendered = format!("{}\n", batch_report_json(&report));
 
     if let Some(ref cp) = cache_path {
+        let p = Path::new(cp);
+        if let Ok(meta) = std::fs::symlink_metadata(p)
+            && (meta.file_type().is_symlink() || !meta.is_file())
+        {
+            return diagnostic(
+                stderr,
+                "batch: refusing to replace non-regular --cache path\n",
+            );
+        }
         let text = serialize_row_cache(&cache);
-        if let Err(e) = write_artifact_atomic(Path::new(cp), text.as_bytes(), true) {
+        if let Err(e) = write_artifact_atomic(p, text.as_bytes(), force || existing_regular_cache) {
             return diagnostic(stderr, &format!("batch --cache save failed: {e}\n"));
         }
     }

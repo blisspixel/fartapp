@@ -570,6 +570,10 @@ pub fn infer_puff_from_audio(
     let [k_lo, k_hi] = cfg.stiffness_scale_prior;
     if !(p_lo.is_finite()
         && p_hi.is_finite()
+        && a_lo.is_finite()
+        && a_hi.is_finite()
+        && k_lo.is_finite()
+        && k_hi.is_finite()
         && p_lo > 0.0
         && p_hi > p_lo
         && a_lo > 0.0

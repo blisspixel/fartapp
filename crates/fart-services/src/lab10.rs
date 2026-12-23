@@ -401,8 +401,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "update",
-            "check verify",
-            "Run offline TUF structural anti-rollback verification.",
+            "check sign verify",
+            "Run offline TUF structural and Ed25519 anti-rollback verification.",
         ),
         (
             "tui",

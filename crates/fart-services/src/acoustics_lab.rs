@@ -268,8 +268,15 @@ pub fn parse_sofa_hrir_json(raw: &str) -> Result<HrtfTable, String> {
             "SOFA HRIR JSON exceeds {MAX_SOFA_JSON_BYTES} bytes"
         ));
     }
-    let val: Value =
-        serde_json::from_str(raw).map_err(|e| format!("invalid SOFA HRIR JSON: {e}"))?;
+    let val = crate::json::document(
+        raw.as_bytes(),
+        crate::json::Limits {
+            nodes: 524_288,
+            array: 4096,
+            journal: 32,
+        },
+    )
+    .map_err(|d| format!("invalid SOFA HRIR JSON: {} at {}", d.reason_code, d.path))?;
     if val["schema"].as_str() != Some(SOFA_HRIR_JSON_SCHEMA) {
         return Err(format!("expected schema `{SOFA_HRIR_JSON_SCHEMA}`"));
     }
@@ -282,6 +289,15 @@ pub fn parse_sofa_hrir_json(raw: &str) -> Result<HrtfTable, String> {
         .as_str()
         .unwrap_or("SimpleFreeFieldHRIR")
         .to_owned();
+    if license.len() > 128
+        || convention.len() > 128
+        || license.chars().any(crate::profiles::has_unsafe_text_char)
+        || convention
+            .chars()
+            .any(crate::profiles::has_unsafe_text_char)
+    {
+        return Err("SOFA metadata strings must be safe and <= 128 bytes".to_owned());
+    }
     let arr = val["entries"]
         .as_array()
         .filter(|a| !a.is_empty() && a.len() <= 4096)

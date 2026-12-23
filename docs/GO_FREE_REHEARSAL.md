@@ -15,7 +15,7 @@ Go remains active in the repository and in CI branch protection until an explici
 | `repository` (`dependencies`) | `--repo-check` | `package-lock.json` allowed npm licenses plus Go-free Cargo manifests (`Cargo.toml`, `crates/*/Cargo.toml`) |
 | `repository` (`links`) | `--repo-check` | Local Markdown file and `#heading` fragment links across non-excluded Markdown files |
 | `repository` (`media`) | `--repo-check` | `docs/media/MANIFEST.json` assets match tracked `docs/media/` files and minimum dimensions |
-| `repository` (`plugin`) | `--repo-check` | Portable `skills/fartapp-lab/SKILL.md` and `.claude-plugin/plugin.json` manifest structure and CLI recipes |
+| `repository` (`plugin`) | `--repo-check` | Portable `skills/fartapp-lab/SKILL.md` and `plugin.json` manifest structure and CLI recipes |
 | `repository` (`assurance`) | `--repo-check` | `internal/assurance/registry.json` invariants map to real Go test declarations and Rust checks |
 | `repository` (`workflows`) | `--repo-check` | `.github/workflows/*.yml` actions pin full 40-hex commit SHAs |
 | `rust-coverage --profile ...` | `--rust-coverage <PATH>` | `cargo-llvm-cov --json --summary-only` meets `>= 90%` aggregate and `>= 80%` per-crate line coverage |

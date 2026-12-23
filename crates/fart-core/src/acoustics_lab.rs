@@ -138,6 +138,14 @@ pub fn simulate_mic_array(
     if !cfg.ambient_density_kg_m3.is_finite() || cfg.ambient_density_kg_m3 <= 0.0 {
         return Err("ambient_density_kg_m3 must be finite and > 0".to_owned());
     }
+    if !cfg.monopole_q_m3_s.is_finite() || !cfg.dipole_force_n.iter().all(|v| v.is_finite()) {
+        return Err("source amplitudes must be finite".to_owned());
+    }
+    if !cfg.source_pos_m.iter().all(|v| v.is_finite())
+        || cfg.mics_m.iter().any(|p| !p.iter().all(|v| v.is_finite()))
+    {
+        return Err("source and microphone coordinates must be finite".to_owned());
+    }
     let scan_n = cfg.scan_n.clamp(9, 129);
     let omega = 2.0 * PI * cfg.freq_hz;
     let k = omega / cfg.sound_speed_m_s;
@@ -809,9 +817,10 @@ pub fn render_binaural_hrtf_or_fallback(
         });
     }
 
-    // Fallback: Woodworth ITD + head-shadow ILD
+    // Fallback: Woodworth ITD + head-shadow ILD (front-back symmetric across +/-90 deg).
     let az = normalize_deg(azimuth_deg);
-    let theta = az.to_radians().abs().min(PI * 0.5);
+    let abs_rad = az.to_radians().abs();
+    let theta = abs_rad.min(PI - abs_rad);
     let itd_mag = (0.0875 / 343.2) * (theta + theta.sin());
     let sign = if az >= 0.0 { -1.0 } else { 1.0 };
     let dt_samps = (itd_mag * sample_rate_hz as f64).round() as usize;

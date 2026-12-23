@@ -362,6 +362,19 @@ pub struct BenchScalarRow {
     pub input_digest: String,
 }
 
+/// Canonical SHA-256 input key digest shared between `solve_bench_scalars`
+/// and `batch` row caching.
+pub fn bench_input_digest(inputs: [f64; 4]) -> Result<String, String> {
+    let canon = to_canonical_json(&json!({
+        "volume_ml": inputs[0],
+        "area_mm2": inputs[1],
+        "cd": inputs[2],
+        "overpressure_pa": inputs[3],
+    }))
+    .map_err(|_| "canonicalize bench input failed".to_owned())?;
+    Ok(sha256_hex(canon.as_bytes()))
+}
+
 /// Evaluate physics scalars only (no audio synthesis or Goertzel spectrogram).
 pub fn solve_bench_scalars(
     [volume, opening, cd, pressure]: [f64; 4],
@@ -385,13 +398,7 @@ pub fn solve_bench_scalars(
         c1,
         c2,
     );
-    let canon = to_canonical_json(&json!({
-        "volume_ml": volume,
-        "area_mm2": opening,
-        "cd": cd,
-        "overpressure_pa": pressure,
-    }))
-    .map_err(|_| "canonicalize bench input failed".to_owned())?;
+    let input_digest = bench_input_digest([volume, opening, cd, pressure])?;
     Ok(BenchScalarRow {
         volume_ml: volume,
         area_mm2: opening,
@@ -404,7 +411,7 @@ pub fn solve_bench_scalars(
         impulse_ns: run.recoil_impulse_n_s.abs(),
         mass_residual_kg: run.ledgers.mass_residual_kg,
         lower_damped_hz: modes.lower_damped_hz,
-        input_digest: sha256_hex(canon.as_bytes()),
+        input_digest,
     })
 }
 

@@ -83,4 +83,26 @@ fn sofa_hrtf_lateral_itd_matches_table_and_woodworth_fallback() {
     let fb = render_binaural_hrtf_or_fallback(&mono, 48_000, -90.0, 0.0, None).unwrap();
     assert_eq!(fb.mode, "woodworth-fallback");
     assert!((fb.expected_itd_s - (-expected)).abs() < 1e-6);
+
+    // Rear median-sagittal azimuth (180 deg) is symmetric with zero ITD and balanced L/R RMS;
+    // 150 deg mirrors 30 deg in ITD magnitude.
+    let rear = render_binaural_hrtf_or_fallback(&mono, 48_000, 180.0, 0.0, None).unwrap();
+    assert_eq!(rear.expected_itd_s, 0.0);
+    let rms = |xs: &[f64]| (xs.iter().map(|v| v * v).sum::<f64>() / xs.len() as f64).sqrt();
+    assert!((rms(&rear.left) - rms(&rear.right)).abs() < 1e-12);
+    let fb_30 = render_binaural_hrtf_or_fallback(&mono, 48_000, 30.0, 0.0, None).unwrap();
+    let fb_150 = render_binaural_hrtf_or_fallback(&mono, 48_000, 150.0, 0.0, None).unwrap();
+    assert!((fb_30.expected_itd_s - fb_150.expected_itd_s).abs() < 1e-12);
+
+    // Non-finite source amplitudes refused cleanly.
+    let bad_dipole = MicArrayConfig {
+        dipole_force_n: [f64::NAN, 0.0, 0.0],
+        ..Default::default()
+    };
+    assert!(simulate_mic_array(&bad_dipole, Colormap::Viridis).is_err());
+    let bad_q = MicArrayConfig {
+        monopole_q_m3_s: f64::INFINITY,
+        ..Default::default()
+    };
+    assert!(simulate_mic_array(&bad_q, Colormap::Viridis).is_err());
 }

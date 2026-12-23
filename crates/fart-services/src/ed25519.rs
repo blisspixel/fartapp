@@ -362,6 +362,12 @@ fn reduce_64(h: &[u8; 64]) -> [u8; 32] {
     mod_l(&mut x)
 }
 
+/// Zero a mutable byte buffer with `black_box` to hinder dead-store elimination.
+pub fn zeroize_bytes(buf: &mut [u8]) {
+    buf.fill(0);
+    std::hint::black_box(buf);
+}
+
 /// Derive the 32-byte Ed25519 public key from a 32-byte private seed per RFC 8032 §5.1.5.
 pub fn derive_public_key(seed: &[u8; 32]) -> [u8; 32] {
     let d = fe_d();
@@ -369,7 +375,7 @@ pub fn derive_public_key(seed: &[u8; 32]) -> [u8; 32] {
     let i_const = fe_sqrt_minus_one();
     let base = point_base(&d, &i_const);
 
-    let h = Sha512::digest(seed);
+    let mut h: [u8; 64] = Sha512::digest(seed).into();
     let mut s = [0_u8; 32];
     s.copy_from_slice(&h[..32]);
     s[0] &= 248;
@@ -377,6 +383,8 @@ pub fn derive_public_key(seed: &[u8; 32]) -> [u8; 32] {
     s[31] |= 64;
 
     let a_pt = point_scalar_mult(&s, &base, &d2);
+    zeroize_bytes(&mut s);
+    zeroize_bytes(&mut h);
     point_pack(&a_pt)
 }
 
@@ -387,7 +395,7 @@ pub fn sign_ed25519(seed: &[u8; 32], message: &[u8]) -> [u8; 64] {
     let i_const = fe_sqrt_minus_one();
     let base = point_base(&d, &i_const);
 
-    let h = Sha512::digest(seed);
+    let mut h: [u8; 64] = Sha512::digest(seed).into();
     let mut s = [0_u8; 32];
     s.copy_from_slice(&h[..32]);
     s[0] &= 248;
@@ -398,8 +406,8 @@ pub fn sign_ed25519(seed: &[u8; 32], message: &[u8]) -> [u8; 64] {
     let mut r_hasher = Sha512::new();
     r_hasher.update(&h[32..64]);
     r_hasher.update(message);
-    let r_digest: [u8; 64] = r_hasher.finalize().into();
-    let r_scalar = reduce_64(&r_digest);
+    let mut r_digest: [u8; 64] = r_hasher.finalize().into();
+    let mut r_scalar = reduce_64(&r_digest);
     let r_pt = point_scalar_mult(&r_scalar, &base, &d2);
     let r_bytes = point_pack(&r_pt);
 
@@ -421,6 +429,13 @@ pub fn sign_ed25519(seed: &[u8; 32], message: &[u8]) -> [u8; 64] {
         }
     }
     let s_bytes = mod_l(&mut x);
+
+    zeroize_bytes(&mut s);
+    zeroize_bytes(&mut h);
+    zeroize_bytes(&mut r_digest);
+    zeroize_bytes(&mut r_scalar);
+    x.fill(0);
+    std::hint::black_box(&mut x);
 
     let mut sig = [0_u8; 64];
     sig[..32].copy_from_slice(&r_bytes);

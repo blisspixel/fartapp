@@ -16,6 +16,12 @@ use fart_services::missions::{
 
 use crate::{diagnostic, has_help_flag, help, is_valid_output_path, output};
 
+fn parse_finite_f64(arg: Option<&OsString>) -> Option<f64> {
+    arg.and_then(|s| s.to_str())
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+}
+
 fn parse_format_and_no_joke(
     args: &[OsString],
     idx: &mut usize,
@@ -70,7 +76,27 @@ pub(super) fn run_mission_cmd(
 }
 
 fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) -> u8 {
+    // Initialize --variant baseline first so earlier override flags (e.g. --stages 3) are never clobbered.
     let mut cfg = EscapeEarthConfig::default();
+    let mut seen_variant = false;
+    let mut scan = 0usize;
+    while scan < args.len() {
+        if args[scan] == "--variant" {
+            if seen_variant {
+                return diagnostic(stderr, "mission escape-earth: duplicate --variant\n");
+            }
+            seen_variant = true;
+            scan += 1;
+            let Some(v) = args.get(scan).and_then(|s| s.to_str()) else {
+                return diagnostic(stderr, "mission escape-earth: --variant requires a name\n");
+            };
+            match EscapeEarthConfig::from_variant(v) {
+                Ok(c) => cfg = c,
+                Err(e) => return diagnostic(stderr, &format!("mission escape-earth: {e}\n")),
+            }
+        }
+        scan += 1;
+    }
     let mut fmt = MissionFormat::Json;
     let mut no_joke = false;
     let mut i = 0usize;
@@ -78,13 +104,6 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
         let a = args[i].to_str().unwrap_or("");
         if a == "--variant" {
             i += 1;
-            let Some(v) = args.get(i).and_then(|s| s.to_str()) else {
-                return diagnostic(stderr, "mission escape-earth: --variant requires a name\n");
-            };
-            match EscapeEarthConfig::from_variant(v) {
-                Ok(c) => cfg = c,
-                Err(e) => return diagnostic(stderr, &format!("mission escape-earth: {e}\n")),
-            }
         } else if a == "--origin" {
             i += 1;
             let Some(v) = args.get(i).and_then(|s| s.to_str()) else {
@@ -111,7 +130,7 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.composition = v.to_owned();
         } else if a == "--temp" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --temp requires Kelvin number\n",
@@ -120,7 +139,7 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.source_temperature_k = v;
         } else if a == "--pressure" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --pressure requires Pa number\n",
@@ -129,7 +148,7 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.source_pressure_pa = v;
         } else if a == "--ambient" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --ambient requires Pa number\n",
@@ -138,7 +157,7 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.ambient_pressure_pa = v;
         } else if a == "--area-ratio" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --area-ratio requires a number\n",
@@ -157,7 +176,7 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.stages = v;
         } else if a == "--eps" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --eps requires structural ratio\n",
@@ -166,19 +185,19 @@ fn run_escape_earth_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
             cfg.structural_ratio_eps = v;
         } else if a == "--dt" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(stderr, "mission escape-earth: --dt requires seconds\n");
             };
             cfg.dt_s = v;
         } else if a == "--payload" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(stderr, "mission escape-earth: --payload requires kg\n");
             };
             cfg.payload_mass_kg = v;
         } else if a == "--predict" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(
                     stderr,
                     "mission escape-earth: --predict requires kg estimate\n",
@@ -222,7 +241,7 @@ fn run_what_if_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn W
             no_joke = true;
         } else if a == "--predict" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(stderr, "mission run: --predict requires a number\n");
             };
             predict = Some(v);
@@ -234,7 +253,7 @@ fn run_what_if_cmd(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn W
             body = Some(b.to_owned());
         } else if a == "--pressure" {
             i += 1;
-            let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>) else {
+            let Some(v) = parse_finite_f64(args.get(i)) else {
                 return diagnostic(stderr, "mission run: --pressure requires Pa\n");
             };
             pressure = Some(v);
@@ -274,29 +293,25 @@ pub(super) fn run_acoustics_cmd(
                 let a = args[i].to_str().unwrap_or("");
                 if a == "--freq" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics array: --freq requires Hz\n");
                     };
                     freq_hz = v;
                 } else if a == "--dipole-x" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics array: --dipole-x requires N\n");
                     };
                     dipole_x = v;
                 } else if a == "--x" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics array: --x requires m\n");
                     };
                     src_x = v;
                 } else if a == "--y" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics array: --y requires m\n");
                     };
                     src_y = v;
@@ -350,8 +365,7 @@ pub(super) fn run_acoustics_cmd(
                     world = w.to_owned();
                 } else if a == "--band-hz" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics map: --band-hz requires Hz\n");
                     };
                     band_hz = v;
@@ -408,15 +422,13 @@ pub(super) fn run_acoustics_cmd(
                     world = w.to_owned();
                 } else if a == "--freq" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics planetary: --freq requires Hz\n");
                     };
                     freq_hz = v;
                 } else if a == "--distance" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics planetary: --distance requires m\n");
                     };
                     distance_m = v;
@@ -454,15 +466,13 @@ pub(super) fn run_acoustics_cmd(
                     use_builtin = true;
                 } else if a == "--azimuth" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(stderr, "acoustics hrtf: --azimuth requires degrees\n");
                     };
                     az = v;
                 } else if a == "--elevation" {
                     i += 1;
-                    let Some(Ok(v)) = args.get(i).and_then(|s| s.to_str()).map(str::parse::<f64>)
-                    else {
+                    let Some(v) = parse_finite_f64(args.get(i)) else {
                         return diagnostic(
                             stderr,
                             "acoustics hrtf: --elevation requires degrees\n",

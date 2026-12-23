@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use serde_json_canonicalizer::to_string as to_canonical_json;
 
 use crate::agent_play::sha256_hex;
-use crate::bench::{BenchScalarRow, capture_with_options, solve_bench_scalars};
+use crate::bench::{BenchScalarRow, bench_input_digest, capture_with_options, solve_bench_scalars};
+use crate::json::{Limits, document};
+use crate::worker::validate_bench_inputs;
 
 /// Maximum rows allowed in one explicit `fart batch` invocation.
 pub const MAX_BATCH_COUNT: usize = 100_000;
@@ -370,7 +372,7 @@ fn evaluate_inputs_parallel(
         }
     } else {
         for (pos, &(_row_idx, inputs)) in items.iter().enumerate() {
-            let key = input_digest(inputs);
+            let key = bench_input_digest(inputs)?;
             if let Some(cached) = cache.get(&key) {
                 out[pos] = Some(cached.clone());
                 hits += 1;
@@ -430,14 +432,6 @@ fn evaluate_inputs_parallel(
     Ok((finished, hits))
 }
 
-fn input_digest(inputs: [f64; 4]) -> String {
-    let canon = format!(
-        "{{\"area_mm2\":{:?},\"cd\":{:?},\"overpressure_pa\":{:?},\"volume_ml\":{:?}}}",
-        inputs[1], inputs[2], inputs[3], inputs[0]
-    );
-    sha256_hex(canon.as_bytes())
-}
-
 /// Serialize a row cache in compact JSON-lines keyed by `input_digest`.
 pub fn serialize_row_cache(cache: &HashMap<String, BenchScalarRow>) -> String {
     let mut keys: Vec<&String> = cache.keys().collect();
@@ -478,8 +472,30 @@ pub fn parse_row_cache(raw: &str) -> Result<HashMap<String, BenchScalarRow>, Str
         if idx >= 200_000 {
             return Err("batch cache exceeds 200000 row cap".to_owned());
         }
-        let v: Value =
-            serde_json::from_str(t).map_err(|e| format!("cache line {}: {e}", idx + 1))?;
+        let v = document(t.as_bytes(), Limits::COMMAND)
+            .map_err(|d| format!("cache line {}: {} at {}", idx + 1, d.reason_code, d.path))?;
+        let obj = v
+            .as_object()
+            .ok_or_else(|| format!("cache line {} must be JSON object", idx + 1))?;
+        for k in obj.keys() {
+            if !matches!(
+                k.as_str(),
+                "input_digest"
+                    | "volume_ml"
+                    | "area_mm2"
+                    | "cd"
+                    | "overpressure_pa"
+                    | "t90_s"
+                    | "t99_s"
+                    | "elapsed_s"
+                    | "excess_kg"
+                    | "impulse_ns"
+                    | "mass_residual_kg"
+                    | "lower_damped_hz"
+            ) {
+                return Err(format!("cache line {} unknown field {k}", idx + 1));
+            }
+        }
         let digest = v["input_digest"]
             .as_str()
             .ok_or_else(|| format!("cache line {} missing input_digest", idx + 1))?
@@ -490,20 +506,56 @@ pub fn parse_row_cache(raw: &str) -> Result<HashMap<String, BenchScalarRow>, Str
                 .filter(|x| x.is_finite())
                 .ok_or_else(|| format!("cache line {} invalid {name}", idx + 1))
         };
+        let volume_ml = req_f("volume_ml")?;
+        let area_mm2 = req_f("area_mm2")?;
+        let cd = req_f("cd")?;
+        let overpressure_pa = req_f("overpressure_pa")?;
+        if !validate_bench_inputs(volume_ml, area_mm2, cd, overpressure_pa).is_empty() {
+            return Err(format!(
+                "cache line {} inputs outside verified domain",
+                idx + 1
+            ));
+        }
+        let expected_digest = bench_input_digest([volume_ml, area_mm2, cd, overpressure_pa])?;
+        if digest != expected_digest {
+            return Err(format!(
+                "cache line {} input_digest mismatch (expected {expected_digest})",
+                idx + 1
+            ));
+        }
+        let t90_s = req_f("t90_s")?;
+        let t99_s = req_f("t99_s")?;
+        let elapsed_s = req_f("elapsed_s")?;
+        let excess_kg = req_f("excess_kg")?;
+        let impulse_ns = req_f("impulse_ns")?;
+        let mass_residual_kg = req_f("mass_residual_kg")?;
+        let lower_damped_hz = req_f("lower_damped_hz")?;
+        if t90_s <= 0.0
+            || t99_s < t90_s
+            || elapsed_s < t99_s
+            || excess_kg <= 0.0
+            || impulse_ns < 0.0
+            || lower_damped_hz <= 0.0
+        {
+            return Err(format!(
+                "cache line {} has physically invalid cached outputs",
+                idx + 1
+            ));
+        }
         map.insert(
             digest.clone(),
             BenchScalarRow {
-                volume_ml: req_f("volume_ml")?,
-                area_mm2: req_f("area_mm2")?,
-                cd: req_f("cd")?,
-                overpressure_pa: req_f("overpressure_pa")?,
-                t90_s: req_f("t90_s")?,
-                t99_s: req_f("t99_s")?,
-                elapsed_s: req_f("elapsed_s")?,
-                excess_kg: req_f("excess_kg")?,
-                impulse_ns: req_f("impulse_ns")?,
-                mass_residual_kg: req_f("mass_residual_kg")?,
-                lower_damped_hz: req_f("lower_damped_hz")?,
+                volume_ml,
+                area_mm2,
+                cd,
+                overpressure_pa,
+                t90_s,
+                t99_s,
+                elapsed_s,
+                excess_kg,
+                impulse_ns,
+                mass_residual_kg,
+                lower_damped_hz,
                 input_digest: digest,
             },
         );
@@ -722,6 +774,10 @@ pub fn evaluate_study_block_json(
                 && c.min.is_finite()
                 && c.max.is_finite())
                 || c.chained_digest.len() != 64
+                || !c
+                    .chained_digest
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
             {
                 return Err("invalid numerical or digest state in carry".to_owned());
             }
