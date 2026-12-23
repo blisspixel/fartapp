@@ -231,6 +231,14 @@ NASA-STD-7009B credibility self-assessment (`#102`):
   What-If boundary studies, numerical schlieren/topography PNGs (`flow_viz.rs`,
   `png_encode.rs`), DAS/CSM mic array localization (`ACO-001`), Mars CO2
   vibrational relaxation, and bounded `sofa.hrir-table/v1` binaural tables.
+- **`rarefied.gas-dynamics/v1`, `physics.strong-gravity/v1`, & `forensic.audio-inference/v1`**
+  ([`crates/fart-core/src/rarefied.rs`](../crates/fart-core/src/rarefied.rs),
+  [`crates/fart-core/src/strong_gravity.rs`](../crates/fart-core/src/strong_gravity.rs),
+  [`crates/fart-core/src/forensic.rs`](../crates/fart-core/src/forensic.rs)):
+  Wave C2 (`#107`–`#109`, `#116`, `#118`) adds Maxwell slip / Clausing effusion /
+  seeded TPMC, Schwarzschild lapse + $1/M^2$ tidal refusal + Parker wind nozzle,
+  forensic YIN $f_0(t)$ + ABC posterior + PPC inference, and true full-profile
+  exact Riemann L1 gates for `fart field benchmark`.
 
 ## Learned-model evidence
 

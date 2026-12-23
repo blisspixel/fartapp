@@ -3,15 +3,26 @@
 //! 8 universal/extreme regime packs, G5 Interdimensional Consortium campaign,
 //! and Apocalypse Mode energy-budget gates.
 
+use fart_core::acoustics::{
+    AudioRenderMode, CoupledSynthesisOptions, SourceMorphology, synthesize_coupled_traced,
+};
 use fart_core::expansions::{
     evaluate_apocalypse_budget, evaluate_extreme_pack, simulate_rayleigh_plesset_bubble,
     try_evaluate_chemistry_and_hazard,
+};
+use fart_core::rarefied::{
+    FreeMolecularRequest, SlipFlowRequest, TpmcRequest, classify_knudsen,
+    evaluate_free_molecular_effusion, evaluate_slip_flow, mems_valve_preset,
+    run_tpmc_cylinder_transmission,
+};
+use fart_core::strong_gravity::{
+    ParkerWindRequest, StrongGravityRequest, evaluate_strong_gravity, solve_parker_wind,
 };
 use serde_json::json;
 use serde_json_canonicalizer::to_string as to_canonical_json;
 use sha2::{Digest, Sha256};
 
-use crate::agent_play::{GeneralizedPlayService, PlayRole};
+use crate::agent_play::{GeneralizedPlayService, PlayRole, sha256_hex};
 
 /// Render Rayleigh-Plesset underwater bubble simulation as JSON.
 pub fn bubble_json(r0_mm: f64) -> Result<String, String> {
@@ -130,6 +141,169 @@ pub fn apocalypse_budget_json(tier: &str, source_energy_j: f64) -> Result<String
         "target_binding_energy_j": r.target_binding_energy_j,
         "binding_ratio": r.binding_ratio,
         "consequence_status": r.consequence_status
+    })
+    .to_string())
+}
+
+/// Evaluate rarefied slip flow (`Kn < 0.1`), free-molecular effusion (`Kn >= 10`) with
+/// Clausing transmission + optional seeded TPMC, transitional DSMC refusal (`0.1..10`),
+/// or curated MEMS / CERN cryo-He presets (#107).
+pub fn rarefied_pack_json(
+    kn: f64,
+    length_over_radius: f64,
+    run_tpmc: bool,
+    seed: u64,
+    preset: Option<&str>,
+) -> Result<String, String> {
+    if let Some(name) = preset {
+        let p = mems_valve_preset(name)?;
+        return Ok(json!({
+            "schema": "fart.rarefied-pack/v1",
+            "mode": "preset",
+            "preset_id": p.id,
+            "characteristic_scale_m": p.characteristic_scale_m,
+            "knudsen_number": p.knudsen_number,
+            "classical_blowdown_allowed": p.classical_blowdown_allowed,
+            "regime": p.regime,
+            "notes": p.notes
+        })
+        .to_string());
+    }
+    let regime = classify_knudsen(kn)?;
+    match regime {
+        fart_core::rarefied::KnudsenRegime::Continuum
+        | fart_core::rarefied::KnudsenRegime::SlipFlow => {
+            let s = evaluate_slip_flow(&SlipFlowRequest {
+                knudsen_number: kn,
+                ..Default::default()
+            })?;
+            Ok(json!({
+                "schema": "fart.rarefied-pack/v1",
+                "mode": "slip-flow",
+                "regime": s.regime,
+                "knudsen_number": s.knudsen_number,
+                "maxwell_slip_multiplier": s.maxwell_slip_multiplier,
+                "relative_conductance_correction": s.relative_conductance_correction,
+                "temperature_jump_factor": s.temperature_jump_factor,
+                "corrected_conductance_m3_s": s.corrected_conductance_m3_s
+            })
+            .to_string())
+        }
+        fart_core::rarefied::KnudsenRegime::TransitionalDsmcRequired => Err(format!(
+            "transitional regime (Kn={kn}): DSMC solver required; continuum slip and free-molecular effusion refused"
+        )),
+        fart_core::rarefied::KnudsenRegime::FreeMolecular => {
+            let eff = evaluate_free_molecular_effusion(&FreeMolecularRequest {
+                knudsen_number: kn,
+                length_over_radius,
+                ..Default::default()
+            })?;
+            let tpmc = if run_tpmc {
+                let tr = run_tpmc_cylinder_transmission(&TpmcRequest {
+                    length_over_radius,
+                    particle_count: 10_000,
+                    seed,
+                })?;
+                Some(json!({
+                    "seed": tr.seed,
+                    "particle_count": tr.particle_count,
+                    "transmission_prob": tr.transmission_prob,
+                    "std_error": tr.std_error,
+                    "clausing_analytic": tr.clausing_analytic,
+                    "z_score": tr.z_score,
+                    "attribution_note": tr.attribution_note
+                }))
+            } else {
+                None
+            };
+            Ok(json!({
+                "schema": "fart.rarefied-pack/v1",
+                "mode": "free-molecular",
+                "regime": eff.regime,
+                "knudsen_number": kn,
+                "length_over_radius": length_over_radius,
+                "clausing_transmission_prob": eff.clausing_transmission_prob,
+                "initial_mass_flux_kg_s": eff.initial_mass_flux_kg_s,
+                "tau_effusion_s": eff.tau_effusion_s,
+                "t_90_s": eff.t_90_s,
+                "t_99_s": eff.t_99_s,
+                "tpmc": tpmc
+            })
+            .to_string())
+        }
+    }
+}
+
+/// Evaluate Schwarzschild gravitational clock/audio redshift, deterministic distant-observer
+/// digest transform, and tidal disruption check (#108).
+pub fn strong_gravity_pack_json(
+    mass_solar: f64,
+    r_over_rs: f64,
+    source_length_m: f64,
+    local_freq_hz: f64,
+    local_duration_s: f64,
+) -> Result<String, String> {
+    let rep = evaluate_strong_gravity(&StrongGravityRequest {
+        mass_solar,
+        r_over_rs,
+        source_length_m,
+        local_freq_hz,
+        local_duration_s,
+        ..Default::default()
+    })?;
+    let local_bundle = synthesize_coupled_traced(
+        &SourceMorphology::reference_pfft(),
+        AudioRenderMode::PhysicalAcoustics,
+        16_000,
+        &CoupledSynthesisOptions::default(),
+        |_, _, _| {},
+    )?;
+    let local_audio_sha256 = sha256_hex(&local_bundle.wav_bytes);
+    let distant_audio_sha256 =
+        sha256_hex(format!("{local_audio_sha256}|r_over_rs={:.12}", rep.r_over_rs).as_bytes());
+    Ok(json!({
+        "schema": "fart.strong-gravity/v1",
+        "mass_solar": mass_solar,
+        "schwarzschild_radius_m": rep.schwarzschild_radius_m,
+        "radial_distance_m": rep.radial_distance_m,
+        "r_over_rs": rep.r_over_rs,
+        "redshift_alpha": rep.redshift_alpha,
+        "gravitational_redshift_z": rep.gravitational_redshift_z,
+        "distant_freq_hz": rep.distant_freq_hz,
+        "distant_duration_s": rep.distant_duration_s,
+        "tidal_acceleration_m_s2": rep.tidal_acceleration_m_s2,
+        "tidal_refused": rep.tidal_refused,
+        "status": rep.status,
+        "local_audio_sha256": local_audio_sha256,
+        "distant_audio_sha256": distant_audio_sha256,
+        "boundary_note": rep.boundary_note
+    })
+    .to_string())
+}
+
+/// Evaluate Parker (1958) isothermal coronal wind gravity-nozzle solution (#108).
+pub fn parker_wind_json(mass_solar: f64, temperature_k: f64, mu: f64) -> Result<String, String> {
+    let w = solve_parker_wind(&ParkerWindRequest {
+        mass_solar,
+        temperature_k,
+        mean_molecular_weight: mu,
+    })?;
+    Ok(json!({
+        "schema": "fart.parker-wind/v1",
+        "mass_solar": mass_solar,
+        "temperature_k": temperature_k,
+        "mean_molecular_weight": mu,
+        "isothermal_sound_speed_m_s": w.isothermal_sound_speed_m_s,
+        "critical_sonic_radius_m": w.critical_sonic_radius_m,
+        "critical_radius_over_r_sun": w.critical_radius_over_r_sun,
+        "max_residual": w.max_residual,
+        "nozzle_analogy": w.nozzle_analogy,
+        "samples": w.samples.iter().map(|s| json!({
+            "r_over_rc": s.r_over_rc,
+            "mach": s.mach,
+            "speed_m_s": s.speed_m_s,
+            "eq_residual": s.eq_residual
+        })).collect::<Vec<_>>()
     })
     .to_string())
 }

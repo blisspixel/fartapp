@@ -506,6 +506,144 @@ pub fn built_in_credibility_records() -> Vec<ModelCredibilityRecord> {
                 ),
             ),
         },
+        ModelCredibilityRecord {
+            model_id: "rarefied.gas-dynamics",
+            version: "v1",
+            rows: eight_rows(
+                (
+                    "Maxwell 1st-order slip, Smoluchowski temperature jump, Clausing (1932) integral equation",
+                    "published-rarefied-theory",
+                    "Add 2nd-order Burnett/Beskok-Karniadakis slip correlation for curved microchannels",
+                ),
+                (
+                    "crates/fart-core/tests/wave16_rarefied.rs (Kn->0 limit, closed-form effusion, TPMC vs Clausing)",
+                    "high-code-verified",
+                    "Extend TPMC verification to rectangular MEMS slits and conical nozzles",
+                ),
+                (
+                    "Clausing transmission values cross-checked at L/R = 1, 5, 10 via independent seeded TPMC",
+                    "literature-relative",
+                    "Compare TPMC tube conductance against MolFlow+ reference ASCII STL export",
+                ),
+                (
+                    "docs/RAREFIED_AND_GRAVITY.md & #107 engineering review",
+                    "moderate-internal",
+                    "External vacuum-systems engineering review of CERN UHV and MEMS presets",
+                ),
+                (
+                    "Explicitly refuses transitional regime (0.1 <= Kn < 10) naming DSMC & marks He II context-only",
+                    "high-explicit-nonclaims",
+                    "Couple slip conductance directly into moving-boundary FSI micro-reed solver",
+                ),
+                (
+                    "Knudsen regime, L/R, accommodation coefficients, and Philox seed emitted explicitly",
+                    "high-bounded",
+                    "Accept user gas species molar mass & mean free path from mixture module",
+                ),
+                (
+                    "Reports binomial standard error sqrt(p*(1-p)/N) and Clausing z-score on TPMC checks",
+                    "high-uncertainty-aware",
+                    "Add automatic variance reduction control variate anchored on thin-orifice transmission",
+                ),
+                (
+                    "crates/fart-core/tests/wave16_rarefied.rs deterministic Philox4x32 seeded TPMC repeatability",
+                    "high-numerical",
+                    "Verify 48-cell Clausing Gauss-Seidel tolerance against 192-cell Richardson extrapolation",
+                ),
+            ),
+        },
+        ModelCredibilityRecord {
+            model_id: "physics.strong-gravity",
+            version: "v1",
+            rows: eight_rows(
+                (
+                    "Schwarzschild static-observer lapse, Newtonian tidal gradient, Parker (1958) isothermal solar wind",
+                    "published-relativity-astrophysics",
+                    "Extend weak/strong observer transform to slowly rotating Kerr frame-dragging metrics",
+                ),
+                (
+                    "crates/fart-core/tests/wave16_strong_gravity.rs (alpha->1 limit, 1/M^2 tidal law, Parker residual < 1e-11)",
+                    "high-code-verified",
+                    "Add polytropic Parker wind equation check for gamma != 1 coronal flows",
+                ),
+                (
+                    "Parker sonic critical radius compared against 1 M_sun / 1.5 MK solar corona analytical scale",
+                    "analytical-correspondence",
+                    "Cross-check mass-loss flux against heliophysics coronal wind catalogs",
+                ),
+                (
+                    "docs/RAREFIED_AND_GRAVITY.md & #108 review",
+                    "moderate-internal",
+                    "External astrophysics peer check of tidal containment threshold defaults",
+                ),
+                (
+                    "Refuses r <= r_s horizon/interior & tidal disruption; marks quantum gravity outside scope",
+                    "high-explicit-nonclaims",
+                    "Emit per-mode redshift spectrogram overlay alongside scalar audio SHA-256 transform",
+                ),
+                (
+                    "Validates mass > 0, r/rs > 1, source_length > 0, and c/sqrt(3) relativistic sound bound",
+                    "high-bounded",
+                    "Add non-isothermal coronal temperature gradient bounds",
+                ),
+                (
+                    "Reports Parker equation residual max_residual explicitly per sample point",
+                    "high-numerical-residual",
+                    "Propagate coronal temperature uncertainty into sonic radius bounds",
+                ),
+                (
+                    "Safeguarded Newton-bisection prevents wrong-branch switching across x = r/rc = 1",
+                    "high-numerical",
+                    "Test extreme supermassive 1e11 M_sun and micro black hole scales for f64 underflow",
+                ),
+            ),
+        },
+        ModelCredibilityRecord {
+            model_id: "forensic.audio-inference",
+            version: "v1",
+            rows: eight_rows(
+                (
+                    "de Cheveigne & Kawahara (2002) YIN f0, Parseval FFT, ABC likelihood over valve.two-mass-fsi/v1",
+                    "published-dsp-and-inference",
+                    "Extend inference forward bank to include room reverberation convolution priors",
+                ),
+                (
+                    "crates/fart-core/tests/wave16_forensic.rs (YIN < 2% error, synthetic roundtrip & PPC)",
+                    "high-code-verified",
+                    "Add empirical coverage simulation over 1,000 synthetic recordings (deferred until #117 batch)",
+                ),
+                (
+                    "Synthetic roundtrip validation only; zero empirical human recording calibration claimed",
+                    "synthetic-only",
+                    "Validate blindly on mechanical bench rubber-valve microphone recordings with SPL calibrator",
+                ),
+                (
+                    "docs/FORENSIC_AUDIO.md & #109 review",
+                    "moderate-internal",
+                    "External forensic acoustics & Bayesian UQ statistician review",
+                ),
+                (
+                    "Lists Cd*A, k/mu, gain/r, and gas*T confounds plus forward-model mismatch note",
+                    "high-explicit-nonclaims",
+                    "Compute explicit 1D profile-likelihood flatness ratios for every fitted parameter",
+                ),
+                (
+                    "Caps input WAV at 16 MiB PCM16 mono 8..192 kHz & candidate budget in 8..96",
+                    "high-bounded",
+                    "Support bounded multi-event segmentation for continuous >4s recordings",
+                ),
+                (
+                    "Reports [p05, p50, p95] posterior intervals & posterior predictive resynthesis residual",
+                    "moderate-uq-bounded",
+                    "Verify Bayesian interval empirical coverage across #117 large-N sweep",
+                ),
+                (
+                    "crates/fart-cli/tests/wave16_cli.rs confirms bit-identical physics_sha256 under --no-joke",
+                    "high-numerical",
+                    "Audit YIN subharmonic confusion across breathy/turbulent synthetic noise SNR sweeps",
+                ),
+            ),
+        },
     ]
 }
 

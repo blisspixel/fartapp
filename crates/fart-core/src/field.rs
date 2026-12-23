@@ -80,8 +80,14 @@ pub struct FieldBenchmarkReport {
     pub min_density: f64,
     /// Minimum pressure observed across all cells and steps (must stay > 0).
     pub min_pressure: f64,
-    /// L1 verification error against analytical reference (or grid-refinement error).
+    /// Full-profile L1 density verification error against exact/analytical reference (or grid-refinement L1 error).
     pub l1_error: f64,
+    /// Explicit description of what `l1_error` measures for this benchmark.
+    pub error_metric_kind: String,
+    /// Full-profile L1 pressure error against exact reference when available.
+    pub l1_pressure_error: Option<f64>,
+    /// Physical peak gauge overpressure above baseline (`max(p) - 1.0`) when applicable.
+    pub peak_overpressure: Option<f64>,
     /// True when conservation, positivity, and accuracy gates all pass.
     pub passed: bool,
 }
@@ -367,27 +373,15 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
     match name {
         "sod-shock-tube" => {
             let n = 100usize;
-            let init: Vec<Cons1D> = (0..n)
-                .map(|i| {
-                    if i < n / 2 {
-                        Cons1D::from_primitive(1.0, 0.0, 1.0, gamma)
-                    } else {
-                        Cons1D::from_primitive(0.125, 0.0, 0.1, gamma)
-                    }
-                })
-                .collect();
-            let m0: f64 = init.iter().map(|c| c.rho).sum();
-            let e0: f64 = init.iter().map(|c| c.energy).sum();
-            let (fin, steps, t, min_rho, min_p) =
-                evolve_euler_1d(init, 1.0, gamma, 0.2, 0.35, false, false, flux);
-            let m1: f64 = fin.iter().map(|c| c.rho).sum();
-            let e1: f64 = fin.iter().map(|c| c.energy).sum();
-            let m_err = ((m1 - m0) / m0).abs();
-            let e_err = ((e1 - e0) / e0).abs();
-            // Exact Sod plateau state at x = 0.65 (post-contact star region): p* ≈ 0.30313.
-            let p_star = fin[65].pressure(gamma);
-            let l1 = (p_star - 0.303_13).abs();
-            let passed = m_err < 1e-12 && e_err < 1e-12 && min_rho > 0.05 && min_p > 0.05 && l1 < 0.05;
+            let (l1_rho, l1_p, steps, t, min_rho, min_p, m_err, e_err) =
+                solve_sod_benchmark(n, gamma, 0.2, flux);
+            // #116/#118: gate on full-profile exact Riemann L1 (~1.7x solver error, not single-cell slack).
+            let l1_tol = match flux {
+                RiemannFlux::Hllc => 0.011,
+                RiemannFlux::Rusanov => 0.015,
+            };
+            let passed =
+                m_err < 1e-12 && e_err < 1e-12 && min_rho > 0.05 && min_p > 0.05 && l1_rho < l1_tol;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
@@ -398,7 +392,10 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 energy_conservation_rel_err: e_err,
                 min_density: min_rho,
                 min_pressure: min_p,
-                l1_error: l1,
+                l1_error: l1_rho,
+                error_metric_kind: "full-profile-l1-density".to_owned(),
+                l1_pressure_error: Some(l1_p),
+                peak_overpressure: None,
                 passed,
             })
         }
@@ -425,7 +422,11 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 / n as f64;
             let m_err = ((m1 - m0) / m0).abs();
             let e_err = ((e1 - e0) / e0).abs();
-            let passed = m_err < 1e-12 && e_err < 1e-12 && l1 < 0.05 && min_rho > 0.5;
+            let l1_tol = match flux {
+                RiemannFlux::Hllc => 0.015,
+                RiemannFlux::Rusanov => 0.04,
+            };
+            let passed = m_err < 1e-12 && e_err < 1e-12 && l1 < l1_tol && min_rho > 0.5;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
@@ -437,6 +438,9 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: l1,
+                error_metric_kind: "full-profile-l1-density".to_owned(),
+                l1_pressure_error: None,
+                peak_overpressure: None,
                 passed,
             })
         }
@@ -469,7 +473,7 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 / n as f64;
             let m_err = ((m1 - m0) / m0).abs();
             let e_err = ((e1 - e0) / e0).abs();
-            let passed = m_err < 1e-12 && e_err < 1e-12 && l1 < 2e-3;
+            let passed = m_err < 1e-12 && e_err < 1e-12 && l1 < 1e-3;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
@@ -481,6 +485,9 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: l1,
+                error_metric_kind: "full-profile-l1-density".to_owned(),
+                l1_pressure_error: None,
+                peak_overpressure: None,
                 passed,
             })
         }
@@ -524,34 +531,63 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: l1_fine,
+                error_metric_kind: "full-profile-l1-density".to_owned(),
+                l1_pressure_error: None,
+                peak_overpressure: None,
                 passed,
             })
         }
         "axisymmetric-puff" => {
-            let n = 64usize;
-            let dx = 1.0 / n as f64;
-            let init: Vec<Cons1D> = (0..n)
-                .map(|i| {
-                    let r = (i as f64 + 0.5) * dx;
-                    let dp = if r < 0.25 { 0.08 } else { 0.0 };
-                    Cons1D::from_primitive(1.0 + 0.5 * dp, if r < 0.25 { 0.1 } else { 0.0 }, 1.0 + dp, gamma)
-                })
-                .collect();
-            let rad_sum = |s: &[Cons1D]| -> (f64, f64) {
-                s.iter().enumerate().fold((0.0, 0.0), |(ms, es), (i, c)| {
-                    let r = (i as f64 + 0.5) * dx + 0.1;
-                    (ms + r * c.rho, es + r * c.energy)
-                })
+            let run_axi = |n: usize| -> (Vec<Cons1D>, usize, f64, f64, f64, f64, f64) {
+                let dx = 1.0 / n as f64;
+                let init: Vec<Cons1D> = (0..n)
+                    .map(|i| {
+                        let r = (i as f64 + 0.5) * dx;
+                        let dp = if r < 0.25 { 0.08 } else { 0.0 };
+                        Cons1D::from_primitive(
+                            1.0 + 0.5 * dp,
+                            if r < 0.25 { 0.1 } else { 0.0 },
+                            1.0 + dp,
+                            gamma,
+                        )
+                    })
+                    .collect();
+                let rad_sum = |s: &[Cons1D]| -> (f64, f64) {
+                    s.iter().enumerate().fold((0.0, 0.0), |(ms, es), (i, c)| {
+                        let r = (i as f64 + 0.5) * dx + 0.1;
+                        (ms + r * c.rho, es + r * c.energy)
+                    })
+                };
+                let (m0, e0) = rad_sum(&init);
+                let (fin, steps, t, min_rho, min_p) =
+                    evolve_euler_1d(init, 1.0, gamma, 0.15, 0.3, false, true, flux);
+                let (m1, e1) = rad_sum(&fin);
+                let m_err = ((m1 - m0) / m0).abs();
+                let e_err = ((e1 - e0) / e0).abs();
+                (fin, steps, t, min_rho, min_p, m_err, e_err)
             };
-            let (m0, e0) = rad_sum(&init);
-            let (fin, steps, t, min_rho, min_p) =
-                evolve_euler_1d(init, 1.0, gamma, 0.15, 0.3, false, true, flux);
-            let (m1, e1) = rad_sum(&fin);
-            let m_err = ((m1 - m0) / m0).abs();
-            let e_err = ((e1 - e0) / e0).abs();
-            let peak_p = fin.iter().map(|c| c.pressure(gamma)).fold(0.0_f64, f64::max);
-            // Cylindrical spreading lowers peak overpressure while preserving positivity & radial budget.
-            let passed = min_rho > 0.5 && min_p > 0.5 && peak_p < 1.08 && m_err < 0.02 && e_err < 0.02;
+            let n = 64usize;
+            let (fin, steps, t, min_rho, min_p, m_err, e_err) = run_axi(n);
+            let (fin_fine, _, _, _, _, _, _) = run_axi(n * 2);
+            let l1_refine = (0..n)
+                .map(|i| {
+                    let fine_avg = 0.5 * (fin_fine[2 * i].rho + fin_fine[2 * i + 1].rho);
+                    (fin[i].rho - fine_avg).abs()
+                })
+                .sum::<f64>()
+                / n as f64;
+            let peak_p = fin
+                .iter()
+                .map(|c| c.pressure(gamma))
+                .fold(0.0_f64, f64::max);
+            let peak_over = peak_p - 1.0;
+            // Cylindrical spreading lowers peak overpressure while preserving positivity & grid convergence.
+            let passed = min_rho > 0.5
+                && min_p > 0.5
+                && peak_p < 1.08
+                && l1_refine < 0.015
+                && m_err < 0.02
+                && e_err < 0.02;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
@@ -562,12 +598,180 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 energy_conservation_rel_err: e_err,
                 min_density: min_rho,
                 min_pressure: min_p,
-                l1_error: (peak_p - 1.0).abs(),
+                l1_error: l1_refine,
+                error_metric_kind: "grid-refinement-l1-density".to_owned(),
+                l1_pressure_error: None,
+                peak_overpressure: Some(peak_over),
                 passed,
             })
         }
         _ => Err("unknown benchmark; use sod-shock-tube, uniform-advection, acoustic-wave, manufactured-solution, or axisymmetric-puff".to_owned()),
     }
+}
+
+/// Exact Toro Ch. 4 1D Sod shock-tube solution `(rho, u, p)` at coordinate `x in [0, 1]`
+/// and time `t > 0` for diaphragm at `x = 0.5` and heat-capacity ratio `gamma > 1.0`.
+pub fn exact_sod_riemann_state(x: f64, t: f64, gamma: f64) -> (f64, f64, f64) {
+    let (rho_l, u_l, p_l) = (1.0_f64, 0.0_f64, 1.0_f64);
+    let (rho_r, u_r, p_r) = (0.125_f64, 0.0_f64, 0.1_f64);
+    if !(x.is_finite() && t.is_finite() && t > 0.0 && gamma.is_finite() && gamma > 1.0) {
+        return if x < 0.5 {
+            (rho_l, u_l, p_l)
+        } else {
+            (rho_r, u_r, p_r)
+        };
+    }
+
+    let c_l = (gamma * p_l / rho_l).sqrt();
+    let c_r = (gamma * p_r / rho_r).sqrt();
+    let g_m1 = gamma - 1.0;
+    let g_p1 = gamma + 1.0;
+
+    let pressure_fn = |p: f64, rho_k: f64, p_k: f64, c_k: f64| -> (f64, f64) {
+        if p > p_k {
+            let a_k = 2.0 / (g_p1 * rho_k);
+            let b_k = (g_m1 / g_p1) * p_k;
+            let q = (a_k / (p + b_k)).sqrt();
+            let f = (p - p_k) * q;
+            let df = q * (1.0 - (p - p_k) / (2.0 * (p + b_k)));
+            (f, df)
+        } else {
+            let pr = (p / p_k).max(1e-15);
+            let f = (2.0 * c_k / g_m1) * (pr.powf(g_m1 / (2.0 * gamma)) - 1.0);
+            let df = (1.0 / (rho_k * c_k)) * pr.powf(-g_p1 / (2.0 * gamma));
+            (f, df)
+        }
+    };
+
+    let mut p_star = 0.5 * (p_l + p_r);
+    for _ in 0..48 {
+        let (fl, dfl) = pressure_fn(p_star, rho_l, p_l, c_l);
+        let (fr, dfr) = pressure_fn(p_star, rho_r, p_r, c_r);
+        let f = fl + fr + (u_r - u_l);
+        let df = dfl + dfr;
+        if df.abs() < 1e-30 {
+            break;
+        }
+        let next = (p_star - f / df).max(1e-8);
+        let rel = (next - p_star).abs() / next.max(1e-12);
+        p_star = next;
+        if rel < 1e-13 {
+            break;
+        }
+    }
+
+    let (fl_star, _) = pressure_fn(p_star, rho_l, p_l, c_l);
+    let (fr_star, _) = pressure_fn(p_star, rho_r, p_r, c_r);
+    let u_star = 0.5 * (u_l + u_r) + 0.5 * (fr_star - fl_star);
+
+    let s = (x - 0.5) / t;
+    if s <= u_star {
+        if p_star > p_l {
+            let pr = p_star / p_l;
+            let s_l = u_l - c_l * (g_p1 / (2.0 * gamma) * pr + g_m1 / (2.0 * gamma)).sqrt();
+            if s <= s_l {
+                (rho_l, u_l, p_l)
+            } else {
+                let rho_s = rho_l * ((pr + g_m1 / g_p1) / ((g_m1 / g_p1) * pr + 1.0));
+                (rho_s, u_star, p_star)
+            }
+        } else {
+            let s_hl = u_l - c_l;
+            let c_star_l = c_l * (p_star / p_l).powf(g_m1 / (2.0 * gamma));
+            let s_tl = u_star - c_star_l;
+            if s <= s_hl {
+                (rho_l, u_l, p_l)
+            } else if s >= s_tl {
+                (rho_l * (p_star / p_l).powf(1.0 / gamma), u_star, p_star)
+            } else {
+                let c = (2.0 / g_p1) * (c_l + 0.5 * g_m1 * (u_l - s));
+                let u = (2.0 / g_p1) * (c_l + 0.5 * g_m1 * u_l + s);
+                let ratio = c / c_l;
+                (
+                    rho_l * ratio.powf(2.0 / g_m1),
+                    u,
+                    p_l * ratio.powf(2.0 * gamma / g_m1),
+                )
+            }
+        }
+    } else if p_star > p_r {
+        let pr = p_star / p_r;
+        let s_r = u_r + c_r * (g_p1 / (2.0 * gamma) * pr + g_m1 / (2.0 * gamma)).sqrt();
+        if s >= s_r {
+            (rho_r, u_r, p_r)
+        } else {
+            let rho_s = rho_r * ((pr + g_m1 / g_p1) / ((g_m1 / g_p1) * pr + 1.0));
+            (rho_s, u_star, p_star)
+        }
+    } else {
+        let s_hr = u_r + c_r;
+        let c_star_r = c_r * (p_star / p_r).powf(g_m1 / (2.0 * gamma));
+        let s_tr = u_star + c_star_r;
+        if s >= s_hr {
+            (rho_r, u_r, p_r)
+        } else if s <= s_tr {
+            (rho_r * (p_star / p_r).powf(1.0 / gamma), u_star, p_star)
+        } else {
+            let c = (2.0 / g_p1) * (c_r - 0.5 * g_m1 * (u_r - s));
+            let u = (2.0 / g_p1) * (-c_r + 0.5 * g_m1 * u_r + s);
+            let ratio = c / c_r;
+            (
+                rho_r * ratio.powf(2.0 / g_m1),
+                u,
+                p_r * ratio.powf(2.0 * gamma / g_m1),
+            )
+        }
+    }
+}
+
+fn solve_sod_benchmark(
+    n: usize,
+    gamma: f64,
+    t_end: f64,
+    flux: RiemannFlux,
+) -> (f64, f64, usize, f64, f64, f64, f64, f64) {
+    let init: Vec<Cons1D> = (0..n)
+        .map(|i| {
+            if i < n / 2 {
+                Cons1D::from_primitive(1.0, 0.0, 1.0, gamma)
+            } else {
+                Cons1D::from_primitive(0.125, 0.0, 0.1, gamma)
+            }
+        })
+        .collect();
+    let m0: f64 = init.iter().map(|c| c.rho).sum();
+    let e0: f64 = init.iter().map(|c| c.energy).sum();
+    let (fin, steps, t, min_rho, min_p) =
+        evolve_euler_1d(init, 1.0, gamma, t_end, 0.35, false, false, flux);
+    let m1: f64 = fin.iter().map(|c| c.rho).sum();
+    let e1: f64 = fin.iter().map(|c| c.energy).sum();
+    let m_err = ((m1 - m0) / m0).abs();
+    let e_err = ((e1 - e0) / e0).abs();
+    let mut l1_rho = 0.0_f64;
+    let mut l1_p = 0.0_f64;
+    for (i, cell) in fin.iter().enumerate() {
+        let x = (i as f64 + 0.5) / n as f64;
+        // Compare against the fixed canonical Sod benchmark target (t = 0.2 s, gamma = 1.4)
+        // so wrong end-time or wrong gas ratio defects are caught directly.
+        let (rho_ex, _u_ex, p_ex) = exact_sod_riemann_state(x, 0.2, 1.4);
+        l1_rho += (cell.rho - rho_ex).abs();
+        l1_p += (cell.pressure(gamma) - p_ex).abs();
+    }
+    l1_rho /= n as f64;
+    l1_p /= n as f64;
+    (l1_rho, l1_p, steps, t, min_rho, min_p, m_err, e_err)
+}
+
+/// Evaluate full-profile Sod shock-tube `(l1_rho, l1_pressure)` against the canonical
+/// `gamma = 1.4` exact Riemann solution at resolved final time `t_end` (#116/#118).
+pub fn evaluate_sod_profile_l1(
+    cells: usize,
+    gamma: f64,
+    t_end: f64,
+    flux: RiemannFlux,
+) -> (f64, f64) {
+    let (l1_rho, l1_p, _, _, _, _, _, _) = solve_sod_benchmark(cells.max(8), gamma, t_end, flux);
+    (l1_rho, l1_p)
 }
 
 /// Trefethen (2019) Theorem 19.3 Bernstein-ellipse certified error bound for

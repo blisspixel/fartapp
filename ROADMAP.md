@@ -944,6 +944,13 @@ story branches, and passes native terminal tests on all supported systems.
   overlays (`fart field replay`), space-time pressure topography (`fart bench topography`),
   virtual mic arrays (`ACO-001`), 1/3-octave SPL maps, Mars CO2 relaxation, and
   SOFA HRIR tables (`fart acoustics`, [docs/ACOUSTICS_LAB.md](docs/ACOUSTICS_LAB.md)).
+- [x] **Rarefied dynamics, Strong Gravity, Forensic Audio & L1 Field Gates (`#107`, `#108`, `#109`, `#116`, `#118`):**
+  Maxwell slip + Clausing effusion + seeded TPMC + MEMS/cryo presets
+  (`fart expand pack rarefied`), Schwarzschild clock/audio redshift + tidal refusal +
+  Parker coronal wind (`fart expand pack strong-gravity`, `stellar --parker`,
+  [docs/RAREFIED_AND_GRAVITY.md](docs/RAREFIED_AND_GRAVITY.md)), Forensic Audio Lab
+  (`fart forensic`, [docs/FORENSIC_AUDIO.md](docs/FORENSIC_AUDIO.md)), and true
+  full-profile exact Riemann Sod & axisymmetric refinement L1 gates (`GAS-003`).
 
 ## Definition of done
 
