@@ -468,14 +468,12 @@ impl NativeEnclosureBridge {
                 .join("; ");
             return Err(format!("out_of_domain: {joined}"));
         }
-        let req = fart_services::bench::BenchRequest {
-            run_id,
-            volume_ml,
-            area_mm2,
-            cd,
-            overpressure_pa,
-        };
-        let cap = fart_services::bench::capture_cancellable(&req, None)?;
+        let cap = fart_services::bench::capture_with_options(
+            [volume_ml, area_mm2, cd, overpressure_pa],
+            Some(run_id),
+            false,
+            None,
+        )?;
         Ok(cap.report)
     }
 

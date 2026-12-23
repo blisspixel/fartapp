@@ -5,7 +5,7 @@
 //! Pure stdlib + serde_json + strict JSON grammar (`crate::json::document`),
 //! zero network, zero filesystem mutation, `#![forbid(unsafe_code)]`.
 
-use crate::bench::{BenchRequest, capture_cancellable};
+use crate::bench::capture_with_options;
 use crate::calc::calc_mach_area_json;
 use crate::json::{Limits, document};
 use crate::profiles::{
@@ -285,8 +285,9 @@ impl WorkerSession {
                     .to_string(),
                 ))
             }
-            "eval_bench" | "eval_world" | "eval_universe" | "eval_nozzle" | "eval_mission"
-            | "eval_launch" | "eval_transfer" | "calc_mach_area" | "enclosure_frame" => {
+            "eval_bench" | "eval_batch" | "eval_world" | "eval_universe" | "eval_nozzle"
+            | "eval_mission" | "eval_launch" | "eval_transfer" | "calc_mach_area"
+            | "enclosure_frame" => {
                 if self.cancelled_ids.remove(&seq) {
                     return Ok(Some(
                         json!({
@@ -301,6 +302,7 @@ impl WorkerSession {
                 }
                 let resp = match op {
                     "eval_bench" => self.handle_eval_bench(seq, obj, started),
+                    "eval_batch" => self.handle_eval_batch(seq, obj, started),
                     "eval_world" => self.handle_eval_world(seq, obj, started),
                     "eval_universe" => self.handle_eval_universe(seq, obj, started),
                     "eval_nozzle" => self.handle_eval_nozzle(seq, obj, started),
@@ -400,30 +402,23 @@ impl WorkerSession {
             );
         }
 
-        let req = BenchRequest {
-            run_id: seq,
-            volume_ml,
-            area_mm2,
-            cd,
-            overpressure_pa,
-        };
         let cancel = AtomicBool::new(false);
-        match capture_cancellable(&req, Some(&cancel)) {
+        match capture_with_options(
+            [volume_ml, area_mm2, cd, overpressure_pa],
+            Some(seq),
+            include_spectrum,
+            Some(&cancel),
+        ) {
             Ok(cap) => match serde_json::from_str::<Value>(&cap.report) {
-                Ok(mut doc) => {
-                    if !include_spectrum && let Some(m) = doc.as_object_mut() {
-                        m.remove("spectrum_dbfs_plus_80");
-                    }
-                    json!({
-                        "schema": WORKER_RESPONSE_SCHEMA,
-                        "seq": seq,
-                        "op": "eval_bench",
-                        "status": "ok",
-                        "elapsed_us": started.elapsed().as_micros() as u64,
-                        "result": doc
-                    })
-                    .to_string()
-                }
+                Ok(doc) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "eval_bench",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": doc
+                })
+                .to_string(),
                 Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
             },
             Err(e) => error_response(seq, "solver_error", &sanitize_token(&e), Vec::new()),
@@ -1051,6 +1046,140 @@ impl WorkerSession {
                     "schema": WORKER_RESPONSE_SCHEMA,
                     "seq": seq,
                     "op": "eval_transfer",
+                    "status": "ok",
+                    "elapsed_us": started.elapsed().as_micros() as u64,
+                    "result": parsed
+                })
+                .to_string(),
+                Err(e) => error_response(seq, "internal_error", &e.to_string(), Vec::new()),
+            },
+            Err(e) => error_response(seq, "invalid_input", &sanitize_token(&e), Vec::new()),
+        }
+    }
+
+    fn handle_eval_batch(
+        &self,
+        seq: u64,
+        obj: &serde_json::Map<String, Value>,
+        started: Instant,
+    ) -> String {
+        if let Some(bad) = check_keys(
+            obj,
+            &[
+                "schema",
+                "seq",
+                "op",
+                "count",
+                "sampler",
+                "observable",
+                "seed",
+                "threads",
+                "tolerance_rel",
+                "rows",
+            ],
+        ) {
+            return error_response(
+                seq,
+                "unknown_field",
+                &format!("unknown field '{}' for eval_batch", sanitize_token(bad)),
+                Vec::new(),
+            );
+        }
+        let res = (|| -> Result<String, String> {
+            let mut explicit_rows = Vec::new();
+            if let Some(arr) = obj.get("rows") {
+                let items = arr
+                    .as_array()
+                    .ok_or_else(|| "'rows' must be a JSON array of [v,a,cd,p] arrays".to_owned())?;
+                if items.is_empty() || items.len() > 4_096 {
+                    return Err("'rows' length must lie in 1..=4096".to_owned());
+                }
+                for item in items {
+                    let coords = item.as_array().filter(|c| c.len() == 4).ok_or_else(|| {
+                        "each row must be [volume_ml, area_mm2, cd, overpressure_pa]".to_owned()
+                    })?;
+                    let v = coords[0]
+                        .as_f64()
+                        .ok_or_else(|| "non-numeric row volume".to_owned())?;
+                    let a = coords[1]
+                        .as_f64()
+                        .ok_or_else(|| "non-numeric row area".to_owned())?;
+                    let cd = coords[2]
+                        .as_f64()
+                        .ok_or_else(|| "non-numeric row cd".to_owned())?;
+                    let p = coords[3]
+                        .as_f64()
+                        .ok_or_else(|| "non-numeric row overpressure".to_owned())?;
+                    explicit_rows.push([v, a, cd, p]);
+                }
+            }
+            let count = match obj.get("count") {
+                None => explicit_rows.len().max(256),
+                Some(v) => v
+                    .as_u64()
+                    .filter(|&n| (1..=65_536).contains(&n))
+                    .map(|n| n as usize)
+                    .ok_or_else(|| "'count' must be integer in 1..=65536".to_owned())?,
+            };
+            let sampler = match obj.get("sampler") {
+                None => crate::batch::BatchSampler::Sobol,
+                Some(v) => {
+                    let s = v
+                        .as_str()
+                        .ok_or_else(|| "'sampler' must be string".to_owned())?;
+                    crate::batch::BatchSampler::parse(s)?
+                }
+            };
+            let observable = match obj.get("observable") {
+                None => crate::batch::BatchObservable::T99S,
+                Some(v) => {
+                    let s = v
+                        .as_str()
+                        .ok_or_else(|| "'observable' must be string".to_owned())?;
+                    crate::batch::BatchObservable::parse(s)?
+                }
+            };
+            let seed = match obj.get("seed") {
+                None => 42_u64,
+                Some(v) => v.as_u64().ok_or_else(|| "'seed' must be u64".to_owned())?,
+            };
+            let threads = match obj.get("threads") {
+                None => 4usize,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|&n| (1..=32).contains(&n))
+                    .map(|n| n as usize)
+                    .ok_or_else(|| "'threads' must be in 1..=32".to_owned())?,
+            };
+            let tolerance_rel = match obj.get("tolerance_rel") {
+                None => None,
+                Some(v) => Some(
+                    v.as_f64()
+                        .filter(|x| x.is_finite())
+                        .ok_or_else(|| "'tolerance_rel' must be finite number".to_owned())?,
+                ),
+            };
+            let req = crate::batch::BatchRequest {
+                count,
+                sampler,
+                observable,
+                mode: crate::batch::BatchMode::PhysicsScalars,
+                seed,
+                threads,
+                tolerance_rel,
+                block_size: 256,
+                explicit_rows,
+            };
+            let mut cache = std::collections::HashMap::new();
+            let report = crate::batch::run_batch_design(&req, &mut cache)?;
+            Ok(crate::batch::batch_report_json(&report))
+        })();
+        match res {
+            Ok(raw) => match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => json!({
+                    "schema": WORKER_RESPONSE_SCHEMA,
+                    "seq": seq,
+                    "op": "eval_batch",
                     "status": "ok",
                     "elapsed_us": started.elapsed().as_micros() as u64,
                     "result": parsed

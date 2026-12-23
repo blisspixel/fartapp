@@ -460,6 +460,11 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "Forensic Audio Lab parameter & uncertainty inference from a bounded 16-bit WAV file.",
         ),
         (
+            "batch",
+            "--count --sampler --observable --mode --seed --threads --block-size --tolerance --cache --output --force",
+            "Deterministic parallel physics batch solver and cache-resumed study replayer (#117).",
+        ),
+        (
             "report",
             "bench nozzle launch transfer",
             "Generate reproducible Markdown, LaTeX booktabs, and Cividis vector SVG scientific lab reports.",

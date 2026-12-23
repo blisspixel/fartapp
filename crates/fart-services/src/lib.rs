@@ -8,6 +8,7 @@ pub mod agent_play;
 pub mod archive;
 pub mod artifact;
 pub mod ask;
+pub mod batch;
 pub mod bench;
 pub mod bench_solve;
 pub mod bench_stats;
