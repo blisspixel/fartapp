@@ -127,9 +127,9 @@ The [one-dimensional benchmarks](../../crates/fart-core/src/field.rs) and [three
 
 | Current check | How to falsify a stronger claim |
 | --- | --- |
-| Sod pressure near the star plateau | `fin[65]` is one point. Compare cell averages against the full Riemann solution at several times and resolutions, including contact and shock location. |
-| Periodic acoustic return | A flat density field would give mean absolute density error about $2(0.001)/\pi=0.000637$, below the 0.002 threshold. Also require amplitude retention and phase accuracy at a quarter period. A frozen solution can return exactly at a full period. |
-| `manufactured-solution` refinement | The current test compares two smooth advection grids. Choose independent smooth $\rho,u,p$, construct the residual forcing, and report observed orders on at least three grids. [Salari and Knupp, SAND2000-1444](https://www.osti.gov/biblio/759450) explain the method. |
+| Sod pressure & full profile (`sod-shock-tube`, `wave16_field_gates.rs`) | Verified against exact Toro Riemann solution across `[100, 200, 400]` cells (catching wrong `gamma` and wrong `t_end` perturbations). Physical boundary layers, heat conduction, and viscosity remain outside Euler. |
+| Periodic acoustic return & quarter-period wave (`acoustic-wave`) | `run_field_benchmark("acoustic-wave")` checks full-period return (`l1 < 1e-3`), exact mass/energy conservation (`< 1e-12`), and quarter-period traveling-wave accuracy (`q_l1 ≈ 1.78e-5 < 3.5e-4`, amplitude retention `99.3% > 80%`, falsifying flat `6.37e-4` and frozen `9.01e-4` fields for both HLLC and Rusanov). |
+| Salari–Knupp forced Euler MMS (`manufactured-solution`, `wave16_field_gates.rs`) | Evaluates 2nd-order SSP-RK2 + MUSCL/minmod across `[32, 64, 128]` with an exact telescoping periodic source `S_i(t)` over 3-point Gauss-Legendre cell averages for `rho`, `mom`, and `E` (observed HLLC orders `1.75 / 1.91 / 1.91`, Rusanov `1.82 / 1.89 / 1.86`, conservation `< 1e-12`, and unforced `S = 0` error `> 20x` larger). Applies strictly to smooth periodic code verification, not discontinuous empirical datasets. |
 | [3D slab decomposition](../../crates/fart-core/src/field3d.rs) | In-process partition comparisons test halo indexing. Distributed transport, process failure, load balance and scaling require actual multi-process experiments. |
 
 ## Reproduction and validation

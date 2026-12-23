@@ -790,11 +790,14 @@ store or community service becomes a dependency of the application.
   behind the narrow versioned C ABI (`include/fart_field_cabi.h`, `docs/KOKKOS_BACKEND.md`).
 - [x] Add MUSCL/minmod TVD finite-volume reconstruction, Rusanov and HLLC Riemann
   fluxes, positivity protection, shock capturing, and explicit conservation/L1 accounts.
-- [x] Pass code-verification field benchmark checks (1D Sod shock tube, uniform
-  advection, acoustic wave, smooth-advection refinement, and axisymmetric puff in
-  `crates/fart-core/src/field.rs`) plus Trefethen Theorem 19.3 Bernstein-ellipse
-  quadrature certification (full 3-grid forced Euler MMS observed-order and
-  full-domain Riemann L1 convergence remain tracked in
+- [x] Pass code-verification field benchmark checks (1D Sod shock tube with
+  3-grid full-profile exact Riemann L1 convergence, uniform advection,
+  full- + quarter-period `acoustic-wave` phase/amplitude gate, true 3-grid
+  Salari–Knupp forced 1D Euler MMS across `[32, 64, 128]`, and
+  axisymmetric puff in `crates/fart-core/src/field.rs` and
+  `wave16_field_gates.rs`) plus Trefethen Theorem 19.3 Bernstein-ellipse
+  quadrature certification (full multi-process distributed MPI transport and
+  empirical measurements remain tracked separately in
   [docs/research/MODEL_REVIEW.md](docs/research/MODEL_REVIEW.md#field-verification)).
 - [x] Define the versioned C-ABI (`fart-field-cabi/v1`) and reference C11 CPU
   implementation (`native/kokkos/fart_field_cabi_ref.c`); optional C++20 Kokkos

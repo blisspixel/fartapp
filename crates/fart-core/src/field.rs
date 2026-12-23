@@ -473,7 +473,12 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 / n as f64;
             let m_err = ((m1 - m0) / m0).abs();
             let e_err = ((e1 - e0) / e0).abs();
-            let passed = m_err < 1e-12 && e_err < 1e-12 && l1 < 1e-3;
+            let (q_l1, amp_ratio, _frozen_l1) = evaluate_acoustic_quarter_period(n, gamma, flux);
+            let passed = m_err < 1e-12
+                && e_err < 1e-12
+                && l1 < 1e-3
+                && q_l1 < 3.5e-4
+                && amp_ratio > 0.80;
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
@@ -485,56 +490,31 @@ pub fn run_field_benchmark(name: &str, flux: RiemannFlux) -> Result<FieldBenchma
                 min_density: min_rho,
                 min_pressure: min_p,
                 l1_error: l1,
-                error_metric_kind: "full-profile-l1-density".to_owned(),
+                error_metric_kind: "full-and-quarter-period-l1-density".to_owned(),
                 l1_pressure_error: None,
                 peak_overpressure: None,
                 passed,
             })
         }
         "manufactured-solution" => {
-            // Grid-refinement check on smooth periodic advection (N=32 vs N=64 must reduce L1 error).
-            let run_grid = |n: usize| -> (f64, usize, f64, f64, f64, f64, f64) {
-                let init: Vec<Cons1D> = (0..n)
-                    .map(|i| {
-                        let x = (i as f64 + 0.5) / n as f64;
-                        let rho = 1.0 + 0.15 * (2.0 * std::f64::consts::PI * x).cos();
-                        Cons1D::from_primitive(rho, 0.8, 1.0, gamma)
-                    })
-                    .collect();
-                let m0: f64 = init.iter().map(|c| c.rho).sum();
-                let e0: f64 = init.iter().map(|c| c.energy).sum();
-                let (fin, steps, t, mr, mp) =
-                    evolve_euler_1d(init.clone(), 1.0, gamma, 1.25, 0.35, true, false, flux);
-                let m1: f64 = fin.iter().map(|c| c.rho).sum();
-                let e1: f64 = fin.iter().map(|c| c.energy).sum();
-                let m_err = ((m1 - m0) / m0).abs();
-                let e_err = ((e1 - e0) / e0).abs();
-                let l1 = fin
-                    .iter()
-                    .zip(init.iter())
-                    .map(|(a, b)| (a.rho - b.rho).abs())
-                    .sum::<f64>()
-                    / n as f64;
-                (l1, steps, t, mr, mp, m_err, e_err)
-            };
-            let (l1_coarse, _, _, _, _, _, _) = run_grid(32);
-            let (l1_fine, steps, t, min_rho, min_p, m_err, e_err) = run_grid(64);
-            let passed = l1_fine < l1_coarse && l1_fine < 0.03 && m_err < 1e-12 && e_err < 1e-12;
+            // Salari-Knupp (SAND2000-1444) 3-grid forced 1D Euler MMS with exact
+            // telescoping cell-averaged source S_i(t) and 2nd-order SSP-RK2 time integration.
+            let mms = evaluate_euler_mms_convergence(flux);
             Ok(FieldBenchmarkReport {
                 benchmark: name.to_owned(),
                 flux: flux_name,
-                cells: 64,
-                time_steps: steps,
-                final_time_s: t,
-                mass_conservation_rel_err: m_err,
-                energy_conservation_rel_err: e_err,
-                min_density: min_rho,
-                min_pressure: min_p,
-                l1_error: l1_fine,
-                error_metric_kind: "full-profile-l1-density".to_owned(),
+                cells: mms.grids[2],
+                time_steps: mms.time_steps,
+                final_time_s: mms.final_time_s,
+                mass_conservation_rel_err: mms.mass_conservation_rel_err,
+                energy_conservation_rel_err: mms.energy_conservation_rel_err,
+                min_density: mms.min_density,
+                min_pressure: mms.min_pressure,
+                l1_error: mms.l1_rho[2],
+                error_metric_kind: "forced-euler-mms-3grid-l1-density".to_owned(),
                 l1_pressure_error: None,
                 peak_overpressure: None,
-                passed,
+                passed: mms.passed,
             })
         }
         "axisymmetric-puff" => {
@@ -772,6 +752,309 @@ pub fn evaluate_sod_profile_l1(
 ) -> (f64, f64) {
     let (l1_rho, l1_p, _, _, _, _, _, _) = solve_sod_benchmark(cells.max(8), gamma, t_end, flux);
     (l1_rho, l1_p)
+}
+
+/// Complete 3-grid Salari-Knupp (SAND2000-1444) forced 1D Euler Method of
+/// Manufactured Solutions convergence report across density, momentum, and total energy.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MmsConvergenceReport {
+    /// Flux scheme name (`"rusanov"` or `"hllc"`).
+    pub flux: String,
+    /// Mesh cell counts for the 3-grid triplet.
+    pub grids: [usize; 3],
+    /// Cell-averaged L1 density error across `[coarse, medium, fine]`.
+    pub l1_rho: [f64; 3],
+    /// Cell-averaged L1 momentum error across `[coarse, medium, fine]`.
+    pub l1_mom: [f64; 3],
+    /// Cell-averaged L1 total-energy error across `[coarse, medium, fine]`.
+    pub l1_energy: [f64; 3],
+    /// Observed density convergence order `log2(l1_rho[0] / l1_rho[2]) / 2.0`.
+    pub order_rho: f64,
+    /// Observed momentum convergence order `log2(l1_mom[0] / l1_mom[2]) / 2.0`.
+    pub order_mom: f64,
+    /// Observed total-energy convergence order `log2(l1_energy[0] / l1_energy[2]) / 2.0`.
+    pub order_energy: f64,
+    /// Relative total mass drift on the fine grid (telescoping periodic source).
+    pub mass_conservation_rel_err: f64,
+    /// Relative total energy drift on the fine grid (telescoping periodic source).
+    pub energy_conservation_rel_err: f64,
+    /// Minimum density observed across fine-grid steps.
+    pub min_density: f64,
+    /// Minimum pressure observed across fine-grid steps.
+    pub min_pressure: f64,
+    /// Time steps taken on the fine grid.
+    pub time_steps: usize,
+    /// Resolved final time (s).
+    pub final_time_s: f64,
+    /// True when monotonic refinement, observed order `> 1.35`, conservation, and positivity pass.
+    pub passed: bool,
+}
+
+fn mms_exact_state(x: f64, t: f64, gamma: f64) -> Cons1D {
+    let c = 0.5_f64;
+    let phi = 2.0 * std::f64::consts::PI * (x - c * t);
+    let rho = 1.0 + 0.12 * phi.sin();
+    let u = 0.6 + 0.10 * phi.cos();
+    let p = 1.0 + 0.15 * (phi + 0.7).sin();
+    Cons1D::from_primitive(rho, u, p, gamma)
+}
+
+fn mms_exact_cell_average(i: usize, dx: f64, t: f64, gamma: f64) -> Cons1D {
+    // 3-point Gauss-Legendre quadrature on [x_{i-1/2}, x_{i+1/2}] (exact up to degree 5).
+    const NODES: [f64; 3] = [-0.7745966692414834, 0.0, 0.7745966692414834];
+    const WEIGHTS: [f64; 3] = [
+        0.5555555555555556 * 0.5,
+        0.8888888888888888 * 0.5,
+        0.5555555555555556 * 0.5,
+    ];
+    let xc = (i as f64 + 0.5) * dx;
+    let mut acc = Cons1D {
+        rho: 0.0,
+        mom: 0.0,
+        energy: 0.0,
+    };
+    for (&xi, &w) in NODES.iter().zip(WEIGHTS.iter()) {
+        let u = mms_exact_state(xc + 0.5 * dx * xi, t, gamma);
+        acc.rho += w * u.rho;
+        acc.mom += w * u.mom;
+        acc.energy += w * u.energy;
+    }
+    acc
+}
+
+fn run_euler_mms_grid(
+    n: usize,
+    scheme: RiemannFlux,
+    forced: bool,
+) -> ([f64; 3], f64, f64, f64, f64, usize, f64) {
+    let gamma = 1.4_f64;
+    let c = 0.5_f64;
+    let dx = 1.0 / n as f64;
+    let t_end = 0.15_f64;
+    let cfl = 0.25_f64;
+
+    let init: Vec<Cons1D> = (0..n)
+        .map(|i| mms_exact_cell_average(i, dx, 0.0, gamma))
+        .collect();
+    let m0: f64 = init.iter().map(|u| u.rho).sum();
+    let e0: f64 = init.iter().map(|u| u.energy).sum();
+
+    let mut state = init;
+    let mut t = 0.0_f64;
+    let mut steps = 0usize;
+    let mut min_rho = f64::INFINITY;
+    let mut min_p = f64::INFINITY;
+
+    let rhs = |s: &[Cons1D], time_s: f64| -> Vec<[f64; 3]> {
+        let get = |idx: isize| s[idx.rem_euclid(n as isize) as usize];
+        let mut fluxes = vec![[0.0_f64; 3]; n + 1];
+        for (face, slot) in fluxes.iter_mut().enumerate() {
+            let i = face as isize;
+            let reconstruct = |idx: isize, side: f64| -> Cons1D {
+                let uc = get(idx);
+                let um = get(idx - 1);
+                let up = get(idx + 1);
+                let dr = minmod(uc.rho - um.rho, up.rho - uc.rho);
+                let dm = minmod(uc.mom - um.mom, up.mom - uc.mom);
+                let de = minmod(uc.energy - um.energy, up.energy - uc.energy);
+                let cand = Cons1D {
+                    rho: uc.rho + 0.5 * side * dr,
+                    mom: uc.mom + 0.5 * side * dm,
+                    energy: uc.energy + 0.5 * side * de,
+                };
+                if cand.rho.is_finite() && cand.rho > 1e-10 && cand.pressure(gamma) > 1e-10 {
+                    cand
+                } else {
+                    uc
+                }
+            };
+            let ul = reconstruct(i - 1, 1.0);
+            let ur = reconstruct(i, -1.0);
+            *slot = interface_flux(ul, ur, gamma, scheme);
+        }
+
+        // Exact telescoping cell-averaged source S_i(t) = ([F(U) - c*U]_{i+1/2} - [F(U) - c*U]_{i-1/2}) / dx.
+        let exact_face = |face_idx: usize| -> [f64; 3] {
+            if !forced {
+                return [0.0; 3];
+            }
+            let x = (face_idx % n) as f64 * dx;
+            let u = mms_exact_state(x, time_s, gamma);
+            let f = u.flux(gamma);
+            [f[0] - c * u.rho, f[1] - c * u.mom, f[2] - c * u.energy]
+        };
+
+        (0..n)
+            .map(|i| {
+                let fl = fluxes[i];
+                let fr = fluxes[i + 1];
+                let sl = exact_face(i);
+                let sr = exact_face(i + 1);
+                [
+                    -(fr[0] - fl[0]) / dx + (sr[0] - sl[0]) / dx,
+                    -(fr[1] - fl[1]) / dx + (sr[1] - sl[1]) / dx,
+                    -(fr[2] - fl[2]) / dx + (sr[2] - sl[2]) / dx,
+                ]
+            })
+            .collect()
+    };
+
+    while t < t_end * (1.0 - 1e-12) && steps < 16_000 {
+        let mut max_speed = 1e-6_f64;
+        for cell in &state {
+            let spd = cell.velocity().abs() + cell.sound_speed(gamma);
+            if spd > max_speed {
+                max_speed = spd;
+            }
+            min_rho = min_rho.min(cell.rho);
+            min_p = min_p.min(cell.pressure(gamma));
+        }
+        let dt = (cfl * dx / max_speed).min(t_end - t);
+        let k1 = rhs(&state, t);
+        let stage1: Vec<Cons1D> = state
+            .iter()
+            .zip(k1.iter())
+            .map(|(u, r)| Cons1D {
+                rho: u.rho + dt * r[0],
+                mom: u.mom + dt * r[1],
+                energy: u.energy + dt * r[2],
+            })
+            .collect();
+        let k2 = rhs(&stage1, t + dt);
+        state = state
+            .iter()
+            .zip(k1.iter().zip(k2.iter()))
+            .map(|(u, (r1, r2))| Cons1D {
+                rho: u.rho + 0.5 * dt * (r1[0] + r2[0]),
+                mom: u.mom + 0.5 * dt * (r1[1] + r2[1]),
+                energy: u.energy + 0.5 * dt * (r1[2] + r2[2]),
+            })
+            .collect();
+        t += dt;
+        steps += 1;
+    }
+
+    let mut l1 = [0.0_f64; 3];
+    for (i, cell) in state.iter().enumerate() {
+        let exact = mms_exact_cell_average(i, dx, t, gamma);
+        l1[0] += (cell.rho - exact.rho).abs();
+        l1[1] += (cell.mom - exact.mom).abs();
+        l1[2] += (cell.energy - exact.energy).abs();
+        min_rho = min_rho.min(cell.rho);
+        min_p = min_p.min(cell.pressure(gamma));
+    }
+    l1[0] /= n as f64;
+    l1[1] /= n as f64;
+    l1[2] /= n as f64;
+
+    let m1: f64 = state.iter().map(|u| u.rho).sum();
+    let e1: f64 = state.iter().map(|u| u.energy).sum();
+    let m_err = ((m1 - m0) / m0).abs();
+    let e_err = ((e1 - e0) / e0).abs();
+    (l1, m_err, e_err, min_rho, min_p, steps, t)
+}
+
+/// Evaluate the 3-grid Salari-Knupp (SAND2000-1444) forced 1D Euler Method of
+/// Manufactured Solutions across `grids = [32, 64, 128]`.
+pub fn evaluate_euler_mms_convergence(flux: RiemannFlux) -> MmsConvergenceReport {
+    let grids = [32usize, 64, 128];
+    let r0 = run_euler_mms_grid(grids[0], flux, true);
+    let r1 = run_euler_mms_grid(grids[1], flux, true);
+    let r2 = run_euler_mms_grid(grids[2], flux, true);
+    let l1_rho = [r0.0[0], r1.0[0], r2.0[0]];
+    let l1_mom = [r0.0[1], r1.0[1], r2.0[1]];
+    let l1_energy = [r0.0[2], r1.0[2], r2.0[2]];
+    let order = |e: [f64; 3]| (e[0] / e[2].max(1e-30)).log2() / 2.0;
+    let order_rho = order(l1_rho);
+    let order_mom = order(l1_mom);
+    let order_energy = order(l1_energy);
+    let monotonic = |e: [f64; 3]| e[2] < e[1] && e[1] < e[0];
+    let passed = monotonic(l1_rho)
+        && monotonic(l1_mom)
+        && monotonic(l1_energy)
+        && order_rho > 1.35
+        && order_mom > 1.35
+        && order_energy > 1.35
+        && r2.1 < 1e-12
+        && r2.2 < 1e-12
+        && r2.3 > 0.5
+        && r2.4 > 0.5;
+    MmsConvergenceReport {
+        flux: match flux {
+            RiemannFlux::Rusanov => "rusanov".to_owned(),
+            RiemannFlux::Hllc => "hllc".to_owned(),
+        },
+        grids,
+        l1_rho,
+        l1_mom,
+        l1_energy,
+        order_rho,
+        order_mom,
+        order_energy,
+        mass_conservation_rel_err: r2.1,
+        energy_conservation_rel_err: r2.2,
+        min_density: r2.3,
+        min_pressure: r2.4,
+        time_steps: r2.5,
+        final_time_s: r2.6,
+        passed,
+    }
+}
+
+/// Evaluate the unforced (`S = 0`) control error `[l1_rho, l1_mom, l1_energy]` for
+/// the same MMS initial data, verifying the source term materially drives the solution.
+pub fn evaluate_euler_mms_unforced(cells: usize, flux: RiemannFlux) -> [f64; 3] {
+    run_euler_mms_grid(cells.max(8), flux, false).0
+}
+
+/// Evaluate the periodic acoustic wave at a quarter period (`t = period / 4.0`),
+/// returning `(quarter_l1, amplitude_ratio, frozen_l1)` against the exact
+/// right-traveling shifted wave to falsify flat and frozen fields.
+pub fn evaluate_acoustic_quarter_period(
+    cells: usize,
+    gamma: f64,
+    flux: RiemannFlux,
+) -> (f64, f64, f64) {
+    let n = cells.max(8);
+    let eps = 1e-3;
+    let a0 = gamma.sqrt();
+    let period = 1.0 / a0;
+    let init: Vec<Cons1D> = (0..n)
+        .map(|i| {
+            let x = (i as f64 + 0.5) / n as f64;
+            let wave = (2.0 * std::f64::consts::PI * x).sin();
+            Cons1D::from_primitive(
+                1.0 + eps * wave,
+                eps * a0 * wave,
+                1.0 + gamma * eps * wave,
+                gamma,
+            )
+        })
+        .collect();
+    let (fin, _, t, _, _) = evolve_euler_1d(
+        init.clone(),
+        1.0,
+        gamma,
+        0.25 * period,
+        0.35,
+        true,
+        false,
+        flux,
+    );
+    let shift = a0 * t;
+    let mut quarter_l1 = 0.0_f64;
+    let mut frozen_l1 = 0.0_f64;
+    let mut peak_dev = 0.0_f64;
+    for i in 0..n {
+        let x = (i as f64 + 0.5) / n as f64;
+        let rho_exact = 1.0 + eps * (2.0 * std::f64::consts::PI * (x - shift)).sin();
+        quarter_l1 += (fin[i].rho - rho_exact).abs();
+        frozen_l1 += (init[i].rho - rho_exact).abs();
+        peak_dev = peak_dev.max((fin[i].rho - 1.0).abs());
+    }
+    quarter_l1 /= n as f64;
+    frozen_l1 /= n as f64;
+    (quarter_l1, peak_dev / eps, frozen_l1)
 }
 
 /// Trefethen (2019) Theorem 19.3 Bernstein-ellipse certified error bound for

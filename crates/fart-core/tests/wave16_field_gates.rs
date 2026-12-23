@@ -1,7 +1,9 @@
 //! Full-profile solution verification & tightened defect-catching gates (#116, #118).
 
 use fart_core::field::{
-    RiemannFlux, evaluate_sod_profile_l1, exact_sod_riemann_state, run_field_benchmark,
+    RiemannFlux, evaluate_acoustic_quarter_period, evaluate_euler_mms_convergence,
+    evaluate_euler_mms_unforced, evaluate_sod_profile_l1, exact_sod_riemann_state,
+    run_field_benchmark,
 };
 use fart_core::propulsion::{find_nozzle_scenario, solve_de_laval_nozzle};
 use fart_core::room_acoustics::RoomPreset;
@@ -82,4 +84,67 @@ fn axisymmetric_puff_separates_refinement_l1_from_physical_overpressure_and_anal
         (24.0 * 10.0_f64.ln() / 343.0) * room.volume_m3() / (room.surface_area_m2() * 0.05);
     assert!((sabine - expected_sabine).abs() < 1e-12);
     assert!(eyring < sabine && (sabine - eyring) / sabine < 0.03);
+}
+
+#[test]
+fn forced_euler_mms_three_grid_observed_order_converges() {
+    for flux in [RiemannFlux::Hllc, RiemannFlux::Rusanov] {
+        let rep = evaluate_euler_mms_convergence(flux);
+        eprintln!(
+            "MMS ({flux:?}): rho={:?} (p={:.3}), mom={:?} (p={:.3}), E={:?} (p={:.3}), mass_err={:e}, energy_err={:e}",
+            rep.l1_rho,
+            rep.order_rho,
+            rep.l1_mom,
+            rep.order_mom,
+            rep.l1_energy,
+            rep.order_energy,
+            rep.mass_conservation_rel_err,
+            rep.energy_conservation_rel_err
+        );
+        assert!(rep.passed, "MMS 3-grid gate failed for {flux:?}: {rep:?}");
+        for errs in [rep.l1_rho, rep.l1_mom, rep.l1_energy] {
+            assert!(errs[2] < errs[1] && errs[1] < errs[0]);
+        }
+        assert!(rep.order_rho > 1.35 && rep.order_mom > 1.35 && rep.order_energy > 1.35);
+
+        let unforced = evaluate_euler_mms_unforced(128, flux);
+        for (i, label) in ["rho", "mom", "energy"].iter().enumerate() {
+            let forced_err = match i {
+                0 => rep.l1_rho[2],
+                1 => rep.l1_mom[2],
+                _ => rep.l1_energy[2],
+            };
+            assert!(
+                unforced[i] > 20.0 * forced_err,
+                "{flux:?} unforced {label} error ({}) must greatly exceed forced MMS ({forced_err})",
+                unforced[i]
+            );
+        }
+
+        let bench = run_field_benchmark("manufactured-solution", flux).expect("mms benchmark");
+        assert!(bench.passed);
+        assert_eq!(bench.error_metric_kind, "forced-euler-mms-3grid-l1-density");
+    }
+}
+
+#[test]
+fn acoustic_wave_quarter_period_falsifies_flat_and_frozen_fields() {
+    let flat_l1 = 2.0 * 1e-3 / std::f64::consts::PI;
+    for flux in [RiemannFlux::Hllc, RiemannFlux::Rusanov] {
+        let (q_l1, amp_ratio, frozen_l1) = evaluate_acoustic_quarter_period(64, 1.4, flux);
+        eprintln!(
+            "Acoustic 1/4-period ({flux:?}): q_l1={q_l1:e}, amp={amp_ratio:.4}, flat={flat_l1:e}, frozen={frozen_l1:e}"
+        );
+        assert!(
+            q_l1 < 0.5 * flat_l1,
+            "{flux:?} q_l1={q_l1} vs flat={flat_l1}"
+        );
+        assert!(
+            q_l1 < 0.4 * frozen_l1,
+            "{flux:?} q_l1={q_l1} vs frozen={frozen_l1}"
+        );
+        assert!(amp_ratio > 0.80, "{flux:?} amp_ratio={amp_ratio}");
+        let bench = run_field_benchmark("acoustic-wave", flux).expect("acoustic benchmark");
+        assert!(bench.passed);
+    }
 }
