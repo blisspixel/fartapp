@@ -209,7 +209,15 @@ Go deeper: fart doctor --view lab | fart doctor --view research\n",
             )
         }
         DepthView::Lab => rep.to_text(),
-        DepthView::Research => format!("{}\n", rep.to_json()),
+        DepthView::Research => {
+            let mut val: Value = serde_json::from_str(&rep.to_json()).map_err(|e| e.to_string())?;
+            if let Ok(cred) = crate::credibility::credibility_table_json(None)
+                && let Some(obj) = val.as_object_mut()
+            {
+                obj.insert("credibility_table".to_owned(), cred);
+            }
+            format!("{val}\n")
+        }
     })
 }
 
@@ -288,8 +296,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "model",
-            "list inspect compare",
-            "List, inspect, or compare versioned models.",
+            "list inspect compare credibility",
+            "List, inspect, compare, or audit NASA-STD-7009B model credibility.",
         ),
         (
             "capability",
@@ -303,8 +311,8 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
         ),
         (
             "bench",
-            "design solve bellows spectrum fit worksheet missions stats",
-            "Solve custom puffs, valves, moving-boundary bellows, spectra, identifiability fits, worksheets, and CSV stats.",
+            "design solve bellows spectrum fit worksheet missions stats sensitivity",
+            "Solve custom puffs, FSI valves, moving-boundary bellows, spectra, identifiability fits, Sobol sensitivity, and CSV stats.",
         ),
         ("dock", "", "Investigate the missing docking signal."),
         (

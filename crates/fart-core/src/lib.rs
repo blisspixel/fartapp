@@ -22,6 +22,7 @@ pub mod field;
 pub mod field3d;
 pub mod fit;
 pub mod identifiability;
+pub mod mixture;
 pub mod multiverse;
 pub mod plot_svg;
 pub mod prng;
@@ -32,10 +33,13 @@ pub mod restriction;
 pub mod room_acoustics;
 pub mod roots;
 pub mod rp1;
+pub mod sensitivity;
 pub mod spectrum;
 pub mod streaming;
 pub mod timeseries;
 pub mod translation;
+pub mod valve_fsi;
+pub mod wet_interface;
 
 /// Derived SI state quantities, checked for finite positive representability.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -337,6 +337,63 @@ func TestRepositoryAssuranceRegistryHasConcreteCurrentReferences(t *testing.T) {
 	}
 }
 
+func TestAssuranceRequiresExplicitNonEmptyRustTestDeclarations(t *testing.T) {
+	for _, test := range []struct {
+		name, source, check string
+		accepted            bool
+	}{
+		{"valid test", "#[test]\nfn check_ok() {\n    assert_eq!(1, 1);\n}\n", "check_ok", true},
+		{"pub test with stacked attribute", "#[test]\n#[allow(clippy::float_cmp)]\npub fn check_ok() { assert!(true); }\n", "check_ok", true},
+		{"line comment spoof", "// #[test]\n// fn check_ok() { panic!(); }\n", "check_ok", false},
+		{"block comment spoof", "/*\n#[test]\nfn check_ok() { panic!(); }\n*/\n", "check_ok", false},
+		{"empty body", "#[test]\nfn check_ok() {}\n", "check_ok", false},
+		{"whitespace only body", "#[test]\nfn check_ok() {\n   \t\n}\n", "check_ok", false},
+		{"unclosed body", "#[test]\nfn check_ok() { assert!(true);\n", "check_ok", false},
+		{"duplicate declaration", "#[test]\nfn check_ok() { assert!(true); }\n#[test]\nfn check_ok() { assert!(true); }\n", "check_ok", false},
+		{"missing #[test] attribute", "fn check_ok() { assert!(true); }\n", "check_ok", false},
+		{"wrong check name", "#[test]\nfn other_test() { assert!(true); }\n", "check_ok", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := hasRustAssuranceTest([]byte(test.source), test.check); got != test.accepted {
+				t.Fatalf("hasRustAssuranceTest=%v want %v", got, test.accepted)
+			}
+		})
+	}
+
+	root, invariant := assuranceFixture(t)
+	rustRel := "crates/fart-core/tests/wave14_example.rs"
+	writeFile(t, filepath.Join(root, filepath.FromSlash(rustRel)), "#[test]\nfn rust_check_ok() { assert_eq!(2 + 2, 4); }\n")
+	invariant.Checks = append(invariant.Checks, assurance.Check{
+		ID:      "rust-check-ok",
+		Package: "crate:fart-core",
+		File:    rustRel,
+		Name:    "rust_check_ok",
+	})
+	data := writeAssuranceFixtureRegistry(t, root, invariant)
+	parsed, err := assurance.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, filepath.FromSlash(assurance.GeneratedPath)), parsed.Markdown())
+	if _, err := CheckAssurance(root); err != nil {
+		t.Fatalf("valid Rust check rejected: %v", err)
+	}
+
+	// Missing Rust file must fail closed.
+	if err := os.Remove(filepath.Join(root, filepath.FromSlash(rustRel))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckAssurance(root); err == nil {
+		t.Fatal("missing Rust test file accepted")
+	}
+
+	// Spoofed Rust test file without real function must fail closed.
+	writeFile(t, filepath.Join(root, filepath.FromSlash(rustRel)), "// #[test]\n// fn rust_check_ok() { ok }\n")
+	if _, err := CheckAssurance(root); err == nil {
+		t.Fatal("comment-spoofed Rust test accepted")
+	}
+}
+
 func assuranceFixture(t *testing.T) (string, assurance.Invariant) {
 	t.Helper()
 	root := t.TempDir()

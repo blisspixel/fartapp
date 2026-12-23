@@ -200,7 +200,7 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
         r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
     ))
     .unwrap();
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 20);
     assert_eq!(tools["result"]["cacheControl"]["cacheScope"], "server");
     assert!(
         handle_mcp_jsonrpc(r#"{"jsonrpc":"2.0","id":3,"method":"resources/list"}"#)
@@ -209,6 +209,11 @@ fn generalized_play_service_mcp_2026_07_28_and_a2a_1_0_conform() {
     for (tool, args_json) in [
         ("reference_inspect", "{}"),
         ("model_list", "{}"),
+        ("model_credibility", "{}"),
+        (
+            "sobol_sensitivity",
+            r#"{"observable":"clock-log","samples":64,"seed":7}"#,
+        ),
         (
             "capability_inspect",
             r#"{"law_context":"earth.continuum.si@v0alpha1"}"#,

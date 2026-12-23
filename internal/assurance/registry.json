@@ -1659,6 +1659,186 @@
       "milestone": "v0.17",
       "direction": "CPU, Kokkos, CUDA, HIP, and SYCL differential suite",
       "related_benchmarks": []
+    },
+    {
+      "id": "FSI-001",
+      "statement": "With flow off, free two-mass interface decay recovers coupled damped normal-mode frequencies and logarithmic decrement",
+      "owner": "rust-valve-fsi-solver",
+      "applicability": "Zero-overpressure free-decay regime of the lumped two-mass Ishizaka-Flanagan interface in crates/fart-core/src/valve_fsi.rs.",
+      "tolerance": {
+        "id": "fsi-numerical-v0alpha1",
+        "description": "Free-decay frequency within 1 Hz, logarithmic decrement within 0.03, energy balance residual below 1e-9 J, and mass residual below 1e-12 kg within declared timestep refinement."
+      },
+      "lifecycle": "executable-candidate",
+      "checks": [
+        {
+          "id": "fsi-001-check-01",
+          "package": "crate:fart-core",
+          "file": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "name": "fsi_001_free_decay_matches_coupled_modes"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "crates/fart-core/src/valve_fsi.rs",
+          "description": "Coupled 6-state RK4 solver and normal-mode coupling implementation."
+        },
+        {
+          "path": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "description": "Zero-flow free decay frequency, logarithmic decrement, and Designer 1.354763 ratio verification."
+        }
+      ],
+      "counterexamples": [
+        {
+          "path": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "description": "Unstable timesteps or incorrect spring/damping matrices violate coupled normal-mode eigenfrequencies or energy conservation."
+        }
+      ],
+      "milestone": "v0.10",
+      "direction": "Extend contact-phase implicit midpoint MMS and calibrate against a non-biological elastomer rig",
+      "related_benchmarks": [
+        {
+          "namespace": "verification-benchmark",
+          "id": "FSI-001",
+          "relationship": "partial-support",
+          "scope": "Lumped free-decay verification; full continuum elastomer validation remains open."
+        }
+      ]
+    },
+    {
+      "id": "FSI-002",
+      "statement": "Below linearized Hopf instability onset, the coupled interface exhibits passive decay with zero self-excited growth and closes both mass and fluid-structure-wet energy ledgers",
+      "owner": "rust-valve-fsi-solver",
+      "applicability": "Sub-onset and transient blowdown regimes in crates/fart-core/src/valve_fsi.rs; dry contact or wet mucus thin-film interface.",
+      "tolerance": {
+        "id": "fsi-numerical-v0alpha1",
+        "description": "Free-decay frequency within 1 Hz, logarithmic decrement within 0.03, energy balance residual below 1e-9 J, and mass residual below 1e-12 kg within declared timestep refinement."
+      },
+      "lifecycle": "executable-candidate",
+      "checks": [
+        {
+          "id": "fsi-002-check-01",
+          "package": "crate:fart-core",
+          "file": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "name": "fsi_002_below_onset_passivity_and_energy_ledger"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "crates/fart-core/src/valve_fsi.rs",
+          "description": "Parlett-Reinsch Hessenberg-QR linearized equilibrium stability analyzer and coupled mass/energy conservation tracking."
+        },
+        {
+          "path": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "description": "Sub-onset negative max Re(lambda) passivity check, amplitude decay, mass ledger closure, and energy ledger verification."
+        }
+      ],
+      "counterexamples": [
+        {
+          "path": "crates/fart-core/tests/wave14_valve_fsi.rs",
+          "description": "Unbounded oscillation below computed onset pressure or non-closing energy/mass ledgers fail the gate."
+        }
+      ],
+      "milestone": "v0.10",
+      "direction": "Quantitative comparison of Hopf threshold pressure against non-biological bench experiments",
+      "related_benchmarks": [
+        {
+          "namespace": "verification-benchmark",
+          "id": "FSI-002",
+          "relationship": "partial-support",
+          "scope": "Lumped equilibrium linearized onset and transient energy/mass closure; physical rig comparison remains open."
+        }
+      ]
+    },
+    {
+      "id": "DRO-001",
+      "statement": "Isolated droplet evaporation reproduces the analytic d-squared shrinkage slope and exact latent heat transfer budget",
+      "owner": "rust-wet-interface",
+      "applicability": "Stage B isolated single-droplet d-squared evaporation closure in crates/fart-core/src/wet_interface.rs.",
+      "tolerance": {
+        "id": "wet-numerical-v0alpha1",
+        "description": "Relative d-squared error and latent energy residual below 1e-12; strict sub-3-cell droplet count refusal."
+      },
+      "lifecycle": "executable-candidate",
+      "checks": [
+        {
+          "id": "dro-001-check-01",
+          "package": "crate:fart-core",
+          "file": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "name": "dro_001_isolated_evaporation_matches_d2_law"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "crates/fart-core/src/wet_interface.rs",
+          "description": "Isolated d-squared evaporation solver and latent energy mass conservation check."
+        },
+        {
+          "path": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "description": "Analytic d0^2 - K*t parity and enthalpy budget verification."
+        }
+      ],
+      "counterexamples": [
+        {
+          "path": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "description": "Negative droplet diameters, unclosed mass-to-latent-heat accounting, or non-finite inputs are rejected."
+        }
+      ],
+      "milestone": "v0.10",
+      "direction": "Couple droplet evaporation and two-way vapor shielding into 3D multiphase transport",
+      "related_benchmarks": [
+        {
+          "namespace": "verification-benchmark",
+          "id": "DRO-001",
+          "relationship": "partial-support",
+          "scope": "Ideal isolated d-squared droplet check without spray shielding or convective Sherwood enhancement."
+        }
+      ]
+    },
+    {
+      "id": "DRO-002",
+      "statement": "Droplet count estimation explicitly refuses unresolved droplets spanning fewer than three grid cells",
+      "owner": "rust-wet-interface",
+      "applicability": "Stage B Eulerian/Lagrangian resolution gate in crates/fart-core/src/wet_interface.rs preventing numerical three-cell peak artifacts.",
+      "tolerance": {
+        "id": "wet-numerical-v0alpha1",
+        "description": "Relative d-squared error and latent energy residual below 1e-12; strict sub-3-cell droplet count refusal."
+      },
+      "lifecycle": "executable-candidate",
+      "checks": [
+        {
+          "id": "dro-002-check-01",
+          "package": "crate:fart-core",
+          "file": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "name": "dro_002_breakup_refuses_below_three_cells"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "crates/fart-core/src/wet_interface.rs",
+          "description": "Grid resolution threshold d_32 / dx >= 3.0 gate returning explicit refusal when under-resolved."
+        },
+        {
+          "path": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "description": "Positive acceptance >= 3 cells and negative withholding < 3 cells."
+        }
+      ],
+      "counterexamples": [
+        {
+          "path": "crates/fart-core/tests/wave14_wet_interface.rs",
+          "description": "Sub-3-cell droplet diameters withhold fabricated counts cleanly with DRO-002 refusal verdict."
+        }
+      ],
+      "milestone": "v0.10",
+      "direction": "Add multi-grid parcel count convergence under AMR refinement",
+      "related_benchmarks": [
+        {
+          "namespace": "verification-benchmark",
+          "id": "DRO-002",
+          "relationship": "partial-support",
+          "scope": "Gate check withholding under-resolved droplet counts; full multi-grid multiphase breakup convergence remains open."
+        }
+      ]
     }
   ]
 }

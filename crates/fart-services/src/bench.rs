@@ -735,6 +735,84 @@ pub fn missions() -> Result<String, String> {
     Ok(json!({"schema":"fart.bench.missions/v1","axes":axes,"rows":rows,"last":last,"photo":photo,"alibi":alibi}).to_string())
 }
 
+/// Evaluate seeded Sobol first-order/total-order indices and Kucherenko-Song DGSM screening (`#102`).
+pub fn sobol_sensitivity_json(
+    observable_name: &str,
+    base_samples_n: usize,
+    seed: u64,
+) -> Result<String, String> {
+    let obs = fart_core::sensitivity::SobolObservable::parse(observable_name)?;
+    let rep = fart_core::sensitivity::analyze_builtin_sobol(obs, base_samples_n, seed)?;
+    let rows: Vec<Value> = rep
+        .indices
+        .iter()
+        .map(|e| {
+            json!({
+                "parameter": e.parameter,
+                "first_order_s": e.first_order_s,
+                "first_order_ci_95": [e.first_order_ci_95.0, e.first_order_ci_95.1],
+                "total_order_st": e.total_order_st,
+                "total_order_ci_95": [e.total_order_ci_95.0, e.total_order_ci_95.1],
+                "interaction_st_minus_s": e.interaction_st_minus_s,
+                "dgsm_nu": e.dgsm_nu,
+                "dgsm_upper_bound": e.dgsm_upper_bound
+            })
+        })
+        .collect();
+    Ok(json!({
+        "schema": "fart.sobol-sensitivity/v1",
+        "observable": rep.observable,
+        "unit": rep.unit,
+        "base_samples_n": rep.base_samples_n,
+        "total_evaluations": rep.total_evaluations,
+        "seed": rep.seed,
+        "mean": rep.mean,
+        "variance": rep.variance,
+        "sum_first_order": rep.sum_first_order,
+        "sum_total_order": rep.sum_total_order,
+        "indices": rows,
+        "identifiability_note": rep.identifiability_note
+    })
+    .to_string())
+}
+
+/// Render Sobol global sensitivity indices in CSV format.
+pub fn sobol_sensitivity_csv(
+    observable_name: &str,
+    base_samples_n: usize,
+    seed: u64,
+) -> Result<String, String> {
+    let obs = fart_core::sensitivity::SobolObservable::parse(observable_name)?;
+    let rep = fart_core::sensitivity::analyze_builtin_sobol(obs, base_samples_n, seed)?;
+    let mut out = format!(
+        "# observable={},unit={},N={},total_evals={},seed={},mean={:.6e},variance={:.6e}\n\
+         parameter,first_order_s,ci95_s_lo,ci95_s_hi,total_order_st,ci95_st_lo,ci95_st_hi,interaction_st_minus_s,dgsm_nu,dgsm_upper_bound\n",
+        rep.observable,
+        rep.unit,
+        rep.base_samples_n,
+        rep.total_evaluations,
+        rep.seed,
+        rep.mean,
+        rep.variance
+    );
+    for e in &rep.indices {
+        out.push_str(&format!(
+            "{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6e},{:.6e}\n",
+            e.parameter,
+            e.first_order_s,
+            e.first_order_ci_95.0,
+            e.first_order_ci_95.1,
+            e.total_order_st,
+            e.total_order_ci_95.0,
+            e.total_order_ci_95.1,
+            e.interaction_st_minus_s,
+            e.dgsm_nu,
+            e.dgsm_upper_bound
+        ));
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

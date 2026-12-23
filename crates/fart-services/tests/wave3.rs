@@ -14,7 +14,11 @@ use fart_services::walk::{inspect_reference_pfft_json, refine_walk, simulate_wal
 fn capability_service_model_registry_and_presentation_selection_behave_honestly() {
     let reg = model_registry_json();
     assert_eq!(reg["universal_score"], serde_json::Value::Null);
-    assert_eq!(reg["models"].as_array().unwrap().len(), 3);
+    assert_eq!(reg["models"].as_array().unwrap().len(), 7);
+    assert!(inspect_model_json("gas.flatus-mixture").is_some());
+    assert!(inspect_model_json("valve.two-mass-fsi").is_some());
+    assert!(inspect_model_json("interface.wet-mucus").is_some());
+    assert!(inspect_model_json("uq.sobol-saltelli-jansen").is_some());
     assert!(inspect_model_json("continuum.quasi-steady-coupled-blowdown").is_some());
     assert!(inspect_model_json("nonexistent").is_none());
 

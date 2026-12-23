@@ -204,7 +204,8 @@ func draw(s) -> void:
 		draw_section(s)
 	s._box(350, 472, 890, 179)
 	s._text(378, 505, "Flap travel", 18, s.ink, true)
-	s._text(520, 505, "x1    /    %.1f Hz drive" % row.drive_hz, 14, s.accent)
+	var mode_kind: String = "FSI" if String(row.get("radiator", "")) == "valve.two-mass-fsi/v1" else "drive"
+	s._text(520, 505, "x1    /    %.1f Hz %s" % [row.drive_hz, mode_kind], 14, s.accent)
 	var tp_str := ""
 	if row.has("intersample_true_peak_dbfs"):
 		tp_str = "    /    4× TP %.1f dBFS" % float(row.intersample_true_peak_dbfs)
@@ -217,7 +218,8 @@ func draw(s) -> void:
 		s.draw_polyline(graph, s.accent, 1.7, true)
 	var tx: float = GRAPH.position.x + GRAPH.size.x * clampf(elapsed * 48000.0 / maxf(float(row.samples), 1.0), 0.0, 1.0)
 	s.draw_line(Vector2(tx, 518), Vector2(tx, 610), s.ink, 1.4)
-	s._text(379, 634, "0 ms    /    Drag to inspect    /    Motion 1:30    /    Sound 1×    /    Driven RK4 valve", 13, s.muted)
+	var valve_label: String = "Coupled FSI valve" if String(row.get("radiator", "")) == "valve.two-mass-fsi/v1" else "Driven RK4 valve"
+	s._text(379, 634, "0 ms    /    Drag to inspect    /    Motion 1:30    /    Sound 1×    /    " + valve_label, 13, s.muted)
 	s._text(1112, 634, "%.1f ms" % (float(row.samples) / 48.0), 13, s.muted)
 	s._box(350, 663, 890, 86)
 	s._text(378, 699, "Elevation check", 18, s.ink, true)

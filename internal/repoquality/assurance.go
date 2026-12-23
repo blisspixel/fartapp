@@ -99,7 +99,9 @@ func checkAssurance(root string, write bool) (CheckResult, error) {
 		milestones[id] = true
 	}
 	declarations := make(map[string]*ast.File)
-	uniqueChecks := make(map[string]bool)
+	rustDeclarations := make(map[string][]byte)
+	uniqueGoChecks := make(map[string]bool)
+	uniqueRustChecks := make(map[string]bool)
 	executable, planned := 0, 0
 	for _, invariant := range registry.List() {
 		if !milestones[invariant.Milestone] {
@@ -121,6 +123,22 @@ func checkAssurance(root string, write bool) (CheckResult, error) {
 			}
 		}
 		for _, check := range invariant.Checks {
+			if strings.HasSuffix(check.File, ".rs") {
+				data, exists := rustDeclarations[check.File]
+				if !exists {
+					var err error
+					data, err = reader.read(check.File, maxPolicyFileBytes)
+					if err != nil {
+						return CheckResult{}, fmt.Errorf("%s check: %w", invariant.ID, err)
+					}
+					rustDeclarations[check.File] = data
+				}
+				if !hasRustAssuranceTest(data, check.Name) {
+					return CheckResult{}, fmt.Errorf("%s: %s lacks one real Rust #[test] declaration %s", invariant.ID, check.File, check.Name)
+				}
+				uniqueRustChecks[check.File+":"+check.Name] = true
+				continue
+			}
 			file, exists := declarations[check.File]
 			if !exists {
 				data, err := reader.read(check.File, maxPolicyFileBytes)
@@ -136,7 +154,7 @@ func checkAssurance(root string, write bool) (CheckResult, error) {
 			if !hasAssuranceTest(file, check.Name) {
 				return CheckResult{}, fmt.Errorf("%s: %s lacks one real Go test declaration %s", invariant.ID, check.File, check.Name)
 			}
-			uniqueChecks[check.File+":"+check.Name] = true
+			uniqueGoChecks[check.File+":"+check.Name] = true
 		}
 	}
 	generated := []byte(registry.Markdown())
@@ -156,7 +174,10 @@ func checkAssurance(root string, write bool) (CheckResult, error) {
 			failures = append(failures, "generated invariant reference drift; run go run ./tools/repoquality assurance --write")
 		}
 	}
-	report := fmt.Sprintf("assurance metadata references verified: %d invariants (%d executable candidates, %d design candidates), %d distinct Go declarations; checks not executed\n", executable+planned, executable, planned, len(uniqueChecks))
+	report := fmt.Sprintf("assurance metadata references verified: %d invariants (%d executable candidates, %d design candidates), %d distinct Go declarations; checks not executed\n", executable+planned, executable, planned, len(uniqueGoChecks))
+	if len(uniqueRustChecks) > 0 {
+		report = fmt.Sprintf("assurance metadata references verified: %d invariants (%d executable candidates, %d design candidates), %d distinct Go declarations and %d distinct Rust checks; checks not executed\n", executable+planned, executable, planned, len(uniqueGoChecks), len(uniqueRustChecks))
+	}
 	if write {
 		report += "generated docs/INVARIANTS.md from the validated registry\n"
 	}
@@ -233,6 +254,83 @@ func parseAssuranceTest(relative string, data []byte) (*ast.File, error) {
 		return nil, fmt.Errorf("invalid registered Go test file %s: %w", relative, err)
 	}
 	return file, nil
+}
+
+func hasRustAssuranceTest(data []byte, name string) bool {
+	// Strip line/block comments and verify an exact non-empty #[test] fn <name>() { ... } declaration appears once.
+	cleaned := stripRustComments(string(data))
+	pattern := regexp.MustCompile(`(?m)^[ \t]*#\[test\][ \t]*(?:\r?\n[ \t]*#\[[^\]]+\][ \t]*)*\r?\n[ \t]*(?:pub[ \t]+)?fn[ \t]+` + regexp.QuoteMeta(name) + `[ \t]*\([ \t]*\)[ \t]*\{`)
+	matches := pattern.FindAllStringIndex(cleaned, -1)
+	if len(matches) != 1 {
+		return false
+	}
+	bodyStart := matches[0][1]
+	depth := 1
+	hasNonWhitespace := false
+	for i := bodyStart; i < len(cleaned) && depth > 0; i++ {
+		ch := cleaned[i]
+		if ch == '{' {
+			depth++
+		} else if ch == '}' {
+			depth--
+			if depth == 0 {
+				return hasNonWhitespace
+			}
+		} else if ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n' {
+			hasNonWhitespace = true
+		}
+	}
+	return false
+}
+
+func stripRustComments(src string) string {
+	var b strings.Builder
+	b.Grow(len(src))
+	inString := false
+	inBlock := 0
+	for i := 0; i < len(src); i++ {
+		ch := src[i]
+		if inBlock > 0 {
+			if ch == '/' && i+1 < len(src) && src[i+1] == '*' {
+				inBlock++
+				i++
+			} else if ch == '*' && i+1 < len(src) && src[i+1] == '/' {
+				inBlock--
+				i++
+			} else if ch == '\n' {
+				b.WriteByte('\n')
+			}
+			continue
+		}
+		if inString {
+			b.WriteByte(ch)
+			if ch == '\\' && i+1 < len(src) {
+				i++
+				b.WriteByte(src[i])
+			} else if ch == '"' {
+				inString = false
+			}
+			continue
+		}
+		if ch == '"' {
+			inString = true
+			b.WriteByte(ch)
+			continue
+		}
+		if ch == '/' && i+1 < len(src) && src[i+1] == '/' {
+			for i+1 < len(src) && src[i+1] != '\n' {
+				i++
+			}
+			continue
+		}
+		if ch == '/' && i+1 < len(src) && src[i+1] == '*' {
+			inBlock++
+			i++
+			continue
+		}
+		b.WriteByte(ch)
+	}
+	return b.String()
 }
 
 func hasAssuranceTest(file *ast.File, name string) bool {

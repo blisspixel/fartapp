@@ -944,7 +944,7 @@ story branches, and passes native terminal tests on all supported systems.
   mutants do not survive.
 - Numerical work states applicable axioms, rules or equations, assumptions,
   units and dimensions where defined, validity, tolerances, verification, and
-  validation status.
+  validation status (see [validation dataset plan & model credibility](docs/research/VALIDATION_PLAN.md)).
 - New presentation consumes the authoritative Lab account.
 - New narrative claims cite context-scoped retained claims and cannot modify
   the authoritative Lab account.

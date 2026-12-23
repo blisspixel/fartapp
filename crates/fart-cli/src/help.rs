@@ -287,12 +287,13 @@ a SHA-256 interpretation receipt without mutating a session or running a solver.
 ";
 
 pub(super) const MODEL: &str = "\
-Versioned model registry
+Versioned model registry & NASA-STD-7009B credibility self-assessment
 
 Usage:
   fart model list
   fart model inspect <model-id>
   fart model compare <model-a> <model-b>
+  fart model credibility [--model <id>] [--format json|csv|text]
 ";
 
 pub(super) const CAPABILITY: &str = "\
@@ -322,15 +323,19 @@ Usage:
   fart quick [--preset reference|big-butt|small-butt|squeaker|whoopee|
                        trombone|bubble-tuba|rocket-pfft|stealth-poot|1..5]
              [--mode physical|diagnostic] [--sample-rate hz]
+             [--gas flatus-mixture|flatus-dry|suarez|dry-air|air|...] [--rh 0..1]
+             [--film-um UM] [--film-viscosity PA_S]
+             [--fletcher outward|inward|sideways] [--collapsible] [--legacy-sine]
              [--distance m] [--room anechoic|tiled-bathroom|concert-hall|
                                     quiet-library|outdoor-field|mars-canyon]
              [--flyby m_s] [--azimuth-deg -90..90] [--stereo]
              [--wav out.wav] [--force] [--no-joke] [--vacuum] [--format text|json]
 
 Runs an ordinary pfft over ref:rp1:v1 with transparent comic preset patches,
-independent physics checks, coupled two-mass valve monopole audio, optional 3D
-room reverb / retarded-time Doppler flyby / Woodworth-Schlosberg binaural stereo,
-digital peak/RMS ceilings, and read-only humor cues. No ITU-T H.872 ear exposure claim.
+independent physics checks, coupled two-way FSI two-mass valve acoustics
+(with opt-in --legacy-sine, humid flatus mixture, and thin-film mucus options),
+optional 3D room reverb / Doppler / binaural stereo, and read-only humor cues.
+No ITU-T H.872 ear exposure claim.
 ";
 
 pub(super) const BROADCAST: &str = "\
@@ -542,7 +547,8 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("model")]
         | [Some("model"), Some("list")]
         | [Some("model"), Some("inspect")]
-        | [Some("model"), Some("compare")] => Some(MODEL),
+        | [Some("model"), Some("compare")]
+        | [Some("model"), Some("credibility")] => Some(MODEL),
         [Some("capability")] | [Some("capability"), Some("inspect")] => Some(CAPABILITY),
         [Some("archive")] | [Some("archive"), _] => Some(ARCHIVE),
         [Some("dock")] => Some(DOCK),
@@ -596,7 +602,11 @@ pub(super) const DOCK: &str = "Usage: fart dock [--jsonl|--spectator]\nSelect a 
 pub(super) const BENCH: &str = "\
 Usage:
   fart bench VOLUME_ML AREA_MM2 CD PRESSURE_PA [--wav PATH] [--force]
-  fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M] [--wav PATH] [--force]
+  fart bench design [ML MM2 GAUGE_PA MASS_MG STIFFNESS_N_M DAMPING HEIGHT_M]
+                    [--gas NAME] [--rh 0..1] [--film-um UM] [--film-viscosity PA_S]
+                    [--fletcher outward|inward|sideways] [--legacy-sine] [--wav PATH] [--force]
+  fart bench sensitivity [--observable clock-log|clock|onset|spl|flatus-sound-speed]
+                         [--samples N] [--seed U64] [--format json|csv]
   fart bench solve VOL AREA CD PRESSURE T99 [--uncertainty DT]
   fart bench bellows V0_ML VF_ML SQUEEZE_S AREA_MM2 CD GAUGE_PA [options]
   fart bench spectrum VOLUME_ML AREA_MM2 CD PRESSURE_PA | --wav PATH

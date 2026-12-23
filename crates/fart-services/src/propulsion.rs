@@ -598,7 +598,7 @@ pub fn propulsion_realgas_eos_json(
         "peng-robinson" | "pr" => {
             let sp = find_real_gas_species(gas_id).ok_or_else(|| {
                 format!(
-                    "unknown real-gas species '{}'; supported: air, nitrogen-n2, lox-o2, co2, methane-ch4, hydrogen-h2, helium-he, methalox-exhaust, sf6",
+                    "unknown real-gas species '{}'; supported: air, nitrogen-n2, lox-o2, co2, methane-ch4, hydrogen-h2, helium-he, methalox-exhaust, sf6, h2o",
                     sanitize_token(gas_id)
                 )
             })?;

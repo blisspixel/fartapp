@@ -7,6 +7,9 @@ use fart_services::ask::compile_dry_run;
 use fart_services::capability::{
     LawContextRef, inspect_capabilities, inspect_model_json, model_registry_json,
 };
+use fart_services::credibility::{
+    credibility_table_csv, credibility_table_json, credibility_table_text,
+};
 use fart_services::ensemble::compare_models_json;
 use fart_services::walk::{
     AccuracyOptions, inspect_reference_pfft_json, refine_walk, simulate_walk,
@@ -292,9 +295,56 @@ pub(super) fn run_model(args: &[OsString], stdout: &mut dyn Write, stderr: &mut 
                 Err(e) => diagnostic(stderr, &format!("model compare failed: {e}\n")),
             }
         }
+        Some("credibility") => {
+            let mut model_id: Option<&str> = None;
+            let mut fmt = "json";
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].to_str() {
+                    Some("--model") => {
+                        i += 1;
+                        let Some(id) = args.get(i).and_then(|v| v.to_str()) else {
+                            return diagnostic(
+                                stderr,
+                                "model credibility: --model requires an ID\n",
+                            );
+                        };
+                        model_id = Some(id);
+                    }
+                    Some("--format") => {
+                        i += 1;
+                        fmt = match args.get(i).and_then(|v| v.to_str()) {
+                            Some(f @ ("json" | "csv" | "text")) => f,
+                            _ => {
+                                return diagnostic(
+                                    stderr,
+                                    "model credibility: --format requires json|csv|text\n",
+                                );
+                            }
+                        };
+                    }
+                    _ => {
+                        return diagnostic(
+                            stderr,
+                            "usage: fart model credibility [--model <id>] [--format json|csv|text]\n",
+                        );
+                    }
+                }
+                i += 1;
+            }
+            let rendered = match fmt {
+                "csv" => credibility_table_csv(model_id),
+                "text" => credibility_table_text(model_id),
+                _ => credibility_table_json(model_id).map(|v| format!("{v}\n")),
+            };
+            match rendered {
+                Ok(s) => output(s.as_bytes(), stdout, stderr),
+                Err(e) => diagnostic(stderr, &format!("model credibility failed: {e}\n")),
+            }
+        }
         _ => diagnostic(
             stderr,
-            "usage: fart model <list|inspect <model-id>|compare <model-a> <model-b>>\n",
+            "usage: fart model <list|inspect <model-id>|compare <model-a> <model-b>|credibility [--model <id>] [--format json|csv|text]>\n",
         ),
     }
 }
