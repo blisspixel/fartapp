@@ -9,7 +9,7 @@ use std::io::Write;
 use fart_gdext::{AutomationAction, EnclosureMode, NativeEnclosureBridge};
 use fart_services::expansions::{
     apocalypse_budget_json, bubble_json, chemistry_hazard_json, extreme_pack_json,
-    run_g5_consortium_json,
+    parker_wind_json, rarefied_pack_json, run_g5_consortium_json, strong_gravity_pack_json,
 };
 
 use crate::{diagnostic, help, output};
@@ -149,8 +149,259 @@ pub(super) fn run_expand_cmd(
         }
         Some("pack") => {
             let Some(name) = args.get(1).and_then(|v| v.to_str()) else {
-                return diagnostic(stderr, "usage: fart expand pack <name> [--scale <f64>]\n");
+                return diagnostic(stderr, "usage: fart expand pack <name> [options]\n");
             };
+            match name {
+                "rarefied" | "rarefied-knudsen" => {
+                    if args.len() == 4 && args[2] == "--scale" {
+                        let Some(v) = args[3].to_str().and_then(|s| s.parse::<f64>().ok()) else {
+                            return diagnostic(stderr, "invalid --scale for fart expand pack\n");
+                        };
+                        return match extreme_pack_json("rarefied", v) {
+                            Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                            Err(e) => diagnostic(stderr, &format!("expand pack failed: {e}\n")),
+                        };
+                    }
+                    let mut kn = 0.03_f64;
+                    let mut lr = 1.0_f64;
+                    let mut run_tpmc = false;
+                    let mut seed = 42_u64;
+                    let mut preset: Option<&str> = None;
+                    let mut i = 2usize;
+                    while i < args.len() {
+                        match args[i].to_str() {
+                            Some("--kn") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack rarefied: --kn requires float\n",
+                                    );
+                                };
+                                kn = v;
+                            }
+                            Some("--length-over-radius") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack rarefied: --length-over-radius requires float\n",
+                                    );
+                                };
+                                lr = v;
+                            }
+                            Some("--tpmc") => run_tpmc = true,
+                            Some("--seed") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<u64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack rarefied: --seed requires u64\n",
+                                    );
+                                };
+                                seed = v;
+                            }
+                            Some("--preset") => {
+                                i += 1;
+                                let Some(p) = args.get(i).and_then(|s| s.to_str()) else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack rarefied: --preset requires name\n",
+                                    );
+                                };
+                                preset = Some(p);
+                            }
+                            _ => {
+                                return diagnostic(
+                                    stderr,
+                                    "usage: fart expand pack rarefied [--kn N] [--length-over-radius N] [--tpmc] [--seed U64] [--preset NAME]\n",
+                                );
+                            }
+                        }
+                        i += 1;
+                    }
+                    return match rarefied_pack_json(kn, lr, run_tpmc, seed, preset) {
+                        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                        Err(e) => {
+                            diagnostic(stderr, &format!("expand pack rarefied failed: {e}\n"))
+                        }
+                    };
+                }
+                "strong-gravity" => {
+                    let mut mass_solar = 4.3e6_f64;
+                    let mut r_over_rs = 10.0_f64;
+                    let mut source_len = 0.1_f64;
+                    let mut local_freq = 200.0_f64;
+                    let mut local_dur = 0.5_f64;
+                    let mut i = 2usize;
+                    while i < args.len() {
+                        match args[i].to_str() {
+                            Some("--mass-solar") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack strong-gravity: --mass-solar requires float\n",
+                                    );
+                                };
+                                mass_solar = v;
+                            }
+                            Some("--r-over-rs") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack strong-gravity: --r-over-rs requires float\n",
+                                    );
+                                };
+                                r_over_rs = v;
+                            }
+                            Some("--source-length-m") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack strong-gravity: --source-length-m requires float\n",
+                                    );
+                                };
+                                source_len = v;
+                            }
+                            Some("--local-freq-hz") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack strong-gravity: --local-freq-hz requires float\n",
+                                    );
+                                };
+                                local_freq = v;
+                            }
+                            Some("--local-duration-s") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack strong-gravity: --local-duration-s requires float\n",
+                                    );
+                                };
+                                local_dur = v;
+                            }
+                            _ => {
+                                return diagnostic(
+                                    stderr,
+                                    "usage: fart expand pack strong-gravity [--mass-solar M] [--r-over-rs K] [--source-length-m L] [--local-freq-hz F] [--local-duration-s T]\n",
+                                );
+                            }
+                        }
+                        i += 1;
+                    }
+                    return match strong_gravity_pack_json(
+                        mass_solar, r_over_rs, source_len, local_freq, local_dur,
+                    ) {
+                        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                        Err(e) => {
+                            diagnostic(stderr, &format!("expand pack strong-gravity failed: {e}\n"))
+                        }
+                    };
+                }
+                "stellar" if args.iter().skip(2).any(|a| a == "--parker") => {
+                    let mut mass_solar = 1.0_f64;
+                    let mut temp_k = 1.5e6_f64;
+                    let mut mu = 0.6_f64;
+                    let mut i = 2usize;
+                    while i < args.len() {
+                        match args[i].to_str() {
+                            Some("--parker") => {}
+                            Some("--mass-solar") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack stellar: --mass-solar requires float\n",
+                                    );
+                                };
+                                mass_solar = v;
+                            }
+                            Some("--temp-k") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack stellar: --temp-k requires float\n",
+                                    );
+                                };
+                                temp_k = v;
+                            }
+                            Some("--mu") => {
+                                i += 1;
+                                let Some(v) = args
+                                    .get(i)
+                                    .and_then(|s| s.to_str())
+                                    .and_then(|s| s.parse::<f64>().ok())
+                                else {
+                                    return diagnostic(
+                                        stderr,
+                                        "expand pack stellar: --mu requires float\n",
+                                    );
+                                };
+                                mu = v;
+                            }
+                            _ => {
+                                return diagnostic(
+                                    stderr,
+                                    "usage: fart expand pack stellar --parker [--mass-solar M] [--temp-k K] [--mu MU]\n",
+                                );
+                            }
+                        }
+                        i += 1;
+                    }
+                    return match parker_wind_json(mass_solar, temp_k, mu) {
+                        Ok(j) => output(format!("{j}\n").as_bytes(), stdout, stderr),
+                        Err(e) => diagnostic(stderr, &format!("expand pack stellar failed: {e}\n")),
+                    };
+                }
+                _ => {}
+            }
             let scale = if args.len() == 2 {
                 1.0
             } else if args.len() == 4 && args[2] == "--scale" {

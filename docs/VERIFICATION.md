@@ -7,11 +7,12 @@ trustworthy. Both the Go oracle (`internal/`) and native Rust core
 (`crates/fart-core/`) implement code-verified analytical reservoir/restriction
 checks, coupled-blowdown refinement (`walk refine`), `.fart` / `.fartevidence`
 ontology round trips, and initial 1D/axisymmetric/3D finite-volume field
-benchmarks (`fart field benchmark`, `fart field 3d`). Stronger multi-grid
-solution-verification criteria (3-grid forced Euler MMS observed order,
-full-domain Riemann Sod L1 convergence, and quarter-period acoustic checks —
-documented candidly in [MODEL_REVIEW.md](research/MODEL_REVIEW.md#field-verification))
-and all empirical physical validation benchmarks remain open.
+benchmarks (`fart field benchmark`, `fart field 3d`). Full-domain exact Riemann
+Sod L1 convergence (`GAS-003`), axisymmetric grid-refinement L1 separation, and
+tightened flux-dependent L1 thresholds verify the 1D Euler solver against
+emulated `gamma` and end-time defects; 3-grid forced Euler MMS and all
+empirical physical validation benchmarks remain open as documented candidly in
+[MODEL_REVIEW.md](research/MODEL_REVIEW.md#field-verification).
 
 The governing distinction is strict:
 

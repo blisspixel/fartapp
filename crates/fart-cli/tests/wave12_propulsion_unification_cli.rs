@@ -123,8 +123,8 @@ fn mcp_18_tools_worker_worksheet_and_ask_unification() {
     let tools = list_resp["result"]["tools"].as_array().unwrap();
     assert_eq!(
         tools.len(),
-        24,
-        "expected 24 MCP tools, got {}",
+        26,
+        "expected 26 MCP tools, got {}",
         tools.len()
     );
 

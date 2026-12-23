@@ -46,5 +46,6 @@ universe	rust	fart universe eval earth-standard
 propulsion	rust	fart propulsion nozzle earth-bench-de-laval
 mission	rust	fart mission escape-earth
 acoustics	rust	fart acoustics array
+forensic	rust	fart forensic --help
 report	rust	fart report nozzle shock-inside-bell --format md
 worker	rust	fart worker

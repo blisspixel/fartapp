@@ -56,6 +56,9 @@ pub fn field_benchmark_json(name: &str, flux: RiemannFlux) -> Result<String, Str
         "min_density": r.min_density,
         "min_pressure": r.min_pressure,
         "l1_error": r.l1_error,
+        "error_metric_kind": r.error_metric_kind,
+        "l1_pressure_error": r.l1_pressure_error,
+        "peak_overpressure": r.peak_overpressure,
         "passed": r.passed
     })
     .to_string())
@@ -450,6 +453,11 @@ pub fn generate_config_asset(kind: &str) -> Result<String, String> {
             "acoustics",
             "array map planetary hrtf",
             "Virtual phased microphone arrays (ACO-001), 1/3-octave SPL maps, Mars CO2 relaxation propagation, and SOFA HRIR binaural renders.",
+        ),
+        (
+            "forensic",
+            "--format --no-joke --seed --candidates --csv --json-out --force",
+            "Forensic Audio Lab parameter & uncertainty inference from a bounded 16-bit WAV file.",
         ),
         (
             "report",

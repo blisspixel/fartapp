@@ -20,6 +20,7 @@ pub mod ed25519;
 pub mod ensemble;
 pub mod expansions;
 pub mod field_data;
+pub mod forensic;
 pub mod go_compat;
 mod json;
 pub mod lab10;

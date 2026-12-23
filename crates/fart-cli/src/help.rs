@@ -31,6 +31,7 @@ Play, worlds, sound & artifacts:
   propulsion   De Laval nozzles, normal shocks, real-gas Z & Hohmann transfers.
   mission      Flagship Escape-Earth & What-If orbital/energy/containment series.
   acoustics    Virtual phased mic arrays (ACO-001), SPL maps, Mars CO2 & HRTF.
+  forensic     Forensic Audio Lab parameter & uncertainty inference from WAV.
   profile      World/character profiles, 3-depth view, mystery, duet & equations.
   data         Offline field time-series, planetary channels, scale & worker bench.
   vent         Compare controlled changes to tank volume and opening.
@@ -515,16 +516,29 @@ Usage:
 ";
 
 pub(super) const EXPAND: &str = "\
-Post-3.0 expansion packs (multiphase, extreme regimes, G5, Apocalypse)
+Post-3.0 expansion packs (multiphase, rarefied, strong-gravity, extreme regimes, G5, Apocalypse)
 
 Usage:
   fart expand bubble [--radius-mm 2.0]
   fart expand chemistry [--odor-ppm 0.05] [--hazard-ppm 0.0]
-  fart expand pack <rarefied|orbital|planetary|plasma-mhd|stellar|
-                    relativistic|alternate-dimensional|cosmological>
-                   [--scale 1.0]
+  fart expand pack rarefied [--kn 0.03] [--length-over-radius 1.0] [--tpmc]
+                            [--seed 42] [--preset mems-micro-orifice|mems-squeeze-film-reed|cryo-he-lhc-beamline]
+  fart expand pack strong-gravity [--mass-solar 4.3e6] [--r-over-rs 10.0] [--source-length-m 0.1]
+                                  [--local-freq-hz 200.0] [--local-duration-s 0.5]
+  fart expand pack stellar --parker [--mass-solar 1.0] [--temp-k 1.5e6] [--mu 0.6]
+  fart expand pack <orbital|planetary|plasma-mhd|stellar|relativistic|
+                    alternate-dimensional|cosmological> [--scale 1.0]
   fart expand consortium
   fart expand apocalypse <laboratory|planetary|stellar> [--energy-j 1.0]
+";
+
+pub(super) const FORENSIC: &str = "\
+Forensic Audio Lab (#109): YIN f0 contour, spectral metrics, ABC inference & PPC
+
+Usage:
+  fart forensic <FILE.wav> [--format text|json|sr] [--no-joke]
+                           [--seed U64] [--candidates 8..96]
+                           [--csv PATH] [--json-out PATH] [--force]
 ";
 
 pub(super) const VERSION: &str = "\
@@ -565,6 +579,7 @@ pub(super) fn topic(args: &[OsString]) -> Option<&'static str> {
         [Some("propulsion")] | [Some("propulsion"), _] => Some(PROPULSION),
         [Some("mission")] | [Some("mission"), _] => Some(MISSION),
         [Some("acoustics")] | [Some("acoustics"), _] => Some(ACOUSTICS),
+        [Some("forensic")] => Some(FORENSIC),
         [Some("report")] | [Some("report"), _] => Some(REPORT),
         [Some("worker")] => Some(WORKER),
         [Some("law")] | [Some("law"), _] => Some(LAW),
