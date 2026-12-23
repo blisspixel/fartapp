@@ -563,6 +563,16 @@ fn wave7_laptop_million_row_streaming_scale_worker_bench_and_tui_depth_work() {
         vec!["data", "unknown"],
         vec!["data", "scale", "--rows", "50"],
         vec!["data", "worker-bench", "--iterations", "0"],
+        vec!["data", "worker-bench", "--iterations", "51"],
+        vec![
+            "data",
+            "worker-bench",
+            "--iterations",
+            "2",
+            "--iterations",
+            "3",
+        ],
+        vec!["data", "worker-bench", "--compare-gdext", "--compare-gdext"],
     ] {
         assert_ne!(run_cli(&bad, b"").0, 0, "expected failure for {bad:?}");
     }

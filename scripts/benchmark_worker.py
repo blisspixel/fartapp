@@ -266,9 +266,10 @@ def benchmark_worker(binary, iterations=20):
     p50 = statistics.median(sorted_ms)
     p95_idx = min(len(sorted_ms) - 1, max(0, math.ceil(0.95 * len(sorted_ms)) - 1))
 
-    # Compare against in-process GDExtension / worker-thread parity (`fart data worker-bench --compare-gdext`)
+    # Compare against in-process GDExtension / worker-thread parity (`fart data worker-bench --compare-gdext`, max 50)
+    gdext_iters = min(iterations, 50)
     gdext_raw = subprocess.check_output(
-        [str(binary), "data", "worker-bench", "--iterations", str(iterations), "--compare-gdext"],
+        [str(binary), "data", "worker-bench", "--iterations", str(gdext_iters), "--compare-gdext"],
         timeout=120,
     )
     gdext_doc = json.loads(gdext_raw.decode("utf-8"))
@@ -354,6 +355,9 @@ if __name__ == "__main__":
     bin_path = Path(sys.argv[1]).resolve()
     if not bin_path.is_file():
         raise SystemExit(f"missing fart executable: {bin_path}")
-    iters = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+    try:
+        iters = int(sys.argv[2]) if len(sys.argv) > 2 else 20
+    except ValueError as exc:
+        raise SystemExit(f"invalid integer iterations: {sys.argv[2]!r}") from exc
     report = benchmark_worker(bin_path, iters)
     print(json.dumps(report, indent=2))

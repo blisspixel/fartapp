@@ -28,24 +28,24 @@ Every surface in the repository — the CLI, the `htop`-style Terminal Lab, the 
 
 ## Install
 
-The [v0.9.0-rc.14 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.14) ships native standalone bundles for the desktop app, terminal lab, and `fart` CLI across Linux, macOS, and Windows. The Go reference oracle stays in the source tree for differential checks and is omitted from release ZIPs.
+The [v0.9.0-rc.15 preview](https://github.com/blisspixel/fartapp/releases/tag/v0.9.0-rc.15) ships native standalone bundles for the desktop app, terminal lab, and `fart` CLI across Linux, macOS, and Windows. The Go reference oracle stays in the source tree for differential checks and is omitted from release ZIPs.
 
 **Linux and macOS** · x86-64 and ARM64
 
 ```sh
-installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.14/scripts/install.sh)" && sh -c "$installer"
+installer="$(curl -fsSL https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.15/scripts/install.sh)" && sh -c "$installer"
 ```
 
 **Windows** · x86-64 PowerShell
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.14/scripts/install.ps1)))
+& ([scriptblock]::Create((Invoke-RestMethod https://raw.githubusercontent.com/blisspixel/fartapp/v0.9.0-rc.15/scripts/install.ps1)))
 ```
 
 Both installers write only under your user profile and verify downloads against the release `SHA256SUMS` digest. Windows binaries do not yet carry an Authenticode signature, and macOS apps use ad-hoc signing without notarization (`#95`).
 
 - **Build from source:** `cargo install --locked --path crates/fart-cli` (Rust) or `go install ./cmd/fartapp` (Go oracle) — full instructions in [Install & paths](docs/INSTALL.md).
-- **Verify SLSA attestations & TUF update metadata:** Follow [Release & compatibility verification](docs/RELEASE_AND_COMPATIBILITY.md#verifying-the-rc14-bundles) using `gh attestation verify` and `fart update verify`.
+- **Verify SLSA attestations & TUF update metadata:** Follow [Release & compatibility verification](docs/RELEASE_AND_COMPATIBILITY.md#verifying-the-rc15-bundles) using `gh attestation verify` and `fart update verify`.
 - **AI Agents & MCP:** Load the zero-write 27-tool server and portable skill (`plugin.json`) via [Agent & MCP integration](docs/AGENT_INTEGRATION.md).
 
 ## Choose your workspace
@@ -114,7 +114,7 @@ Measured 3-way off-grid latency comparisons across in-process `fart-gdext` (`3.0
 
 F.A.R.T. Lab separates three tiers of evidence explicitly ([Verification contract](docs/VERIFICATION.md)):
 
-- **Code verification:** `#![forbid(unsafe_code)]` across all 6 Rust crates (`>= 90%` aggregate / `>= 80%` per-crate line coverage), Go oracle differential tests (`>= 90%` / `>= 80%` statement coverage, `-shuffle=on`, `-race`, fuzzing), strict `cargo deny`, `CodeQL`, and 5-OS desktop export + `--smoke` CI checks (`366` visible A11y control states).
+- **Code verification:** `#![forbid(unsafe_code)]` across all 6 Rust crates (`>= 90%` aggregate / `>= 80%` per-crate line coverage), Go oracle differential tests (`>= 90%` / `>= 80%` statement coverage, `-shuffle=on`, `-race`, fuzzing), strict `cargo deny`, `CodeQL`, and 5-OS desktop export + `--smoke` CI checks across all workspace tabs, banks, and depths.
 - **Solution verification:** 3-grid Salari–Knupp Method of Manufactured Solutions (`order 1.75–1.91`), quarter-period acoustic standing-wave gate, Gauss-Kronrod error estimators, Sod/axisymmetric finite-volume conservation ledgers, and Peng–Robinson / De Laval analytical textbook cross-checks ([Model review](docs/research/MODEL_REVIEW.md)). Agreement between Go and Rust establishes cross-language software verification — not physical accuracy.
 - **Empirical validation:** **None claimed.** Every sound clip is synthesized from first-principles continuum models, the Silt moon is fictional, NASA-STD-7009B tables report `none` / `synthetic-only` validation, and zero biological, medical, or flight calibration is implied.
 

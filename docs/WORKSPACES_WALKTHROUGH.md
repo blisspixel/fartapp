@@ -4,9 +4,9 @@ All F.A.R.T. Lab surfaces (`fart catalog`, Terminal Lab `fart tui`, and the Nati
 
 | Order | Workspace | Included Destinations | CLI Filter |
 | ---: | --- | --- | --- |
-| 1 | **Play & Missions** | Flight, Pier 9, Relay | `fart catalog --workspace play` |
-| 2 | **Lab & Bench** | Discharge Bench, Designer, Constants & Nozzle (`Cutaway`, `Ascent`, `Porkchop`, `Sounds`, live off-atlas `P0` solve) | `fart catalog --workspace bench` |
-| 3 | **Analyze** | Inference, Scale, Research sample table & residuals | `fart catalog --workspace analyze` |
+| 1 | **Play & Missions** | Flight, Pier 9, Relay, Missions | `fart catalog --workspace play` |
+| 2 | **Lab & Bench** | Discharge Bench (+ async `Live Solve`), Designer, Constants & Nozzle (`Cutaway`, `Ascent`, `Porkchop`, `Sounds` incl. 5-Gas bank, live off-atlas `P0` solve) | `fart catalog --workspace bench` |
+| 3 | **Analyze** | Inference, Scale, Lab Visuals (`Schlieren CFD`, `Mic Array`, `Credibility & UQ`, `Extremes`), Research sample table & residuals | `fart catalog --workspace analyze` |
 | 4 | **Library & Cases** | Replays (`Experiment`, `Compare`, `Evidence`), Enclosure Modes | `fart catalog --workspace library` |
 | 5 | **Settings** | Theme (incl. WCAG AAA High Contrast), Humor On/Off, Colormap, Reduced Motion, +12% Text Scale, Depth, SI / Imperial display units, Optional User Presets, Command Palette / Shortcuts | `fart catalog --workspace settings` |
 
@@ -14,7 +14,7 @@ All F.A.R.T. Lab surfaces (`fart catalog`, Terminal Lab `fart tui`, and the Nati
 
 ## Navigation Rules Across Surfaces
 
-- **Single visual cycle order:** `F6` advances strictly left-to-right across workspaces and sub-views (`Flight -> Pier 9 -> Relay -> Discharge -> Designer -> Constants & Nozzle -> Inference -> Scale -> Replays -> Enclosure Modes`); `Shift+F6` moves backward. `Ctrl+PageDown` / `Ctrl+PageUp` (`Cmd+PageDown` / `Cmd+PageUp` on macOS) switch workspaces directly.
+- **Single visual cycle order:** `F6` advances strictly left-to-right across workspaces and sub-views (`Flight -> Pier 9 -> Relay -> Missions -> Discharge -> Designer -> Constants & Nozzle -> Inference -> Scale -> Lab Visuals -> Replays -> Enclosure Modes`); `Shift+F6` moves backward. `Ctrl+PageDown` / `Ctrl+PageUp` (`Cmd+PageDown` / `Cmd+PageUp` on macOS) switch workspaces directly.
 - **Always-visible navigation:** Top workspace tabs, Command Palette search button (`Ctrl+K` / `Cmd+K`), `Depth` selector, and Settings gear stay visible on every page including **Replays**.
 - **Display-only units (`SI` / `Imperial`):** Toggling Imperial units changes only displayed labels (`fl oz`, `in²`, `psi (gauge)`), with units always printed explicitly. `Copy CLI`, `Copy Worksheet`, `Export CSV`, and `record_sha256` digests remain strictly SI and byte-identical.
 - **Optional user presets:** Selecting a preset (`Player`, `Student`, `Lab Pro`, `Propulsion`, `Educator`, `Researcher`, `Accessible`) sets only starting workspace, depth, humor, and units—never hiding scientific tools and never overriding accessibility preferences (`High Contrast`, `Large Text`, `Reduced Motion`).
