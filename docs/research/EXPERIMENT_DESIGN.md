@@ -86,3 +86,75 @@ The audit executes 44 fresh forward solves across 11 such geometries from 0.90 t
 - Lock the three readings, prediction and assumed coefficient model before showing the crossed result. Keep raw SI readings and separate rounded displays, solver estimates, synthetic noise and any measured data.
 - Compare a second milestone. Here $t_{90}/t_{99}=0.75977235$ regardless of $V,A,C_d$. A changed shape challenges the pressure law or measurement chain even when the four endpoint times agree.
 - On a physical bench, randomize the four settings within repeated blocks and track a reference over time, following the [NIST factorial design example](https://www.itl.nist.gov/div898/handbook/pri/section3/pri3332.htm). Repeated deterministic solves provide no estimate of apparatus scatter. Record chamber dead volume, aperture metrology, pressure traces and calibration covariance.
+
+## Can ten pressure readings replace a hundred?
+
+**Keep the uniform worksheet.** In this [synthetic exercise](../../crates/fart-core/tests/pressure_schedule.rs)
+for [#140](https://github.com/blisspixel/fartapp/issues/140), selecting readings
+by predicted information gain helped relative to ten uniform readings.
+It did not match a hundred. Run the Rust comparison offline from the repository root.
+
+```console
+cargo test --release --locked -p fart-core --test pressure_schedule -- --nocapture
+```
+
+### Protocol
+
+This uses the nonlinear pressure trace fitter, separate from the four-clock
+calculation above. Fix volume at 100 mL and discharge coefficient at 0.8.
+Estimate area and initial excess pressure from the same starting guess
+(1 mm², 930 Pa). The four cases use (1.1 mm², 1050 Pa), (0.65 mm², 1800 Pa)
+for a poor initial guess, (2 mm², 850 Pa) for a short transient, and the first
+pair again with a shared +0.0002 s measurement delay unknown to the fitter.
+
+For each case reuse seeds 17, 41, 83 and 107. Add uniform zero-mean noise
+with standard deviation 2 Pa. Every schedule receives the same noisy
+reading at a given grid point, even though the schedules differ. The
+100-point grid starts at zero with spacing 0.00075 s. Keep 20 noiseless
+nominal times halfway between grid points, starting at 0.000375 s and
+spaced by 0.00375 s, exclusively for final evaluation.
+
+- Take all 100 points, every eleventh point including both endpoints,
+  or one seeded draw from each consecutive block of ten.
+- For the designed schedule start at 0, 0.0135 and 0.0315 s. Refit after
+  each reading from the third through the ninth. For every unused time
+  obtain the model prediction standard error `s` from the fitter's
+  log-parameter Jacobian and covariance. The planner sees sampled values
+  only. Candidate-grid observations have zero placeholders and their
+  residuals are ignored.
+- Choose the largest `ln(1 + (s / 2 Pa)^2)`, taking the earliest tie.
+  This is the local log determinant gain for one independent observation
+  under the assumed noise model. The timestamps can go backwards because
+  the simulated trace can be replayed. This is not a live sampling policy.
+
+### Observed results
+
+One Windows release-mode run using the locked workspace produced these
+results. Each arm attempted 16 traces. Reject nonconvergence, inadequate
+rank or an unstable Jacobian audit. Score only the 14 traces completed
+by **all** arms. Every scored fit had rank two. Coverage counts noiseless
+targets inside the fitted two-sigma model bands. Bias is mean estimate
+minus truth. The targets on each trace are correlated.
+
+| Readings | Failed | Median RMSE (Pa) | Worst RMSE (Pa) | Covered | Area bias (mm²) | Pressure bias (Pa) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Uniform 100 | 0 | 0.475 | 4.355 | 193/280 | 0.000780 | -2.098 |
+| Uniform 10 | 1 | 1.057 | 5.293 | 217/280 | 0.003594 | -1.103 |
+| Stratified 10 | 1 | 1.208 | 4.894 | 225/280 | 0.000505 | -2.493 |
+| Designed 10 | 2 | 0.828 | 4.403 | 211/280 | 0.000589 | -2.368 |
+
+Both excluded traces were short transients. The designed fits did not
+converge on seeds 41 and 107. Stratified sampling failed on 41 and uniform
+ten on 107. The clock shift gave the worst errors. Only 20 of 80 targets
+in those four traces fell inside the designed bands.
+
+The designed median missed the hundred-reading median by 74%, outside
+the 10% tolerance. Coverage differed by 6.43 percentage points, beyond
+the five-point tolerance. Each successful designed schedule made eight
+calls to the fitter versus one for each fixed schedule. These counts
+exclude internal forward evaluations. The output pairs the schedule in
+seconds and incremental predicted gains with the realized errors.
+
+This small comparison uses the same model for generation and estimation.
+It measures software behavior under synthetic noise and timing mismatch.
+It cannot establish physical accuracy or calibrated uncertainty.
