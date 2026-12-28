@@ -145,6 +145,10 @@ pub struct TraceFitResult {
     pub conductance_sigma_mm2: Option<f64>,
     /// Number of Levenberg-Marquardt iterations taken.
     pub iterations: usize,
+    /// Total internal forward blowdown evaluations performed during this fit.
+    pub forward_evaluations: usize,
+    /// Whether any free parameter ended at its lower or upper domain bound.
+    pub boundary_hit: bool,
     /// Whether the optimizer met the step/gradient convergence criterion.
     pub converged: bool,
     /// Weighted sum of squared residuals `chi^2 = sum ((y_i - yhat_i)/sigma_i)^2`.
@@ -487,6 +491,7 @@ pub fn fit_blowdown_trace(
     }
 
     // Step-size sensitivity audit at final parameters across h in {1e-3, 1e-4, 1e-5, 1e-6}.
+    let mut forward_evaluations = total_evals;
     let step_sizes = [1e-3_f64, 1e-4, 1e-5, 1e-6];
     let mut jacs = Vec::with_capacity(4);
     for &h in &step_sizes {
@@ -497,6 +502,7 @@ pub fn fit_blowdown_trace(
             &train_times,
             h,
         )?);
+        forward_evaluations += 2 * p;
     }
     let mut max_rel_drift = 0.0_f64;
     for w in 0..3 {
@@ -696,6 +702,7 @@ pub fn fit_blowdown_trace(
         let h_times: Vec<f64> = holdout.iter().map(|o| o.time_s).collect();
         let h_pred = evaluate_blowdown_trace(params, config.observable, &h_times)?;
         let h_jac = compute_log_jacobian(params, &free_indices, config.observable, &h_times, 1e-4)?;
+        forward_evaluations += 1 + 2 * p;
         let h_rmse = (holdout
             .iter()
             .zip(h_pred.iter())
@@ -718,12 +725,19 @@ pub fn fit_blowdown_trace(
         (Some(h_rmse), Some(h_chi2), bands)
     };
 
+    let boundary_hit = free_indices.iter().any(|&idx| {
+        params[idx] <= PARAM_BOUNDS[idx].0 * (1.0 + 1e-9)
+            || params[idx] >= PARAM_BOUNDS[idx].1 * (1.0 - 1e-9)
+    });
+
     Ok(TraceFitResult {
         observable: config.observable,
         parameters,
         conductance_cd_a_mm2,
         conductance_sigma_mm2,
         iterations,
+        forward_evaluations,
+        boundary_hit,
         converged,
         chi2,
         dof,
