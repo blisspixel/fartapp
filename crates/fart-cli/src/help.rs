@@ -491,6 +491,7 @@ TUF-structured offline Ed25519 update check and anti-rollback verifier
 
 Usage:
   fart update check
+  fart update policy
   fart update verify [--meta <tuf.json|json>] [--pubkey <64-hex>]
   fart update verify --meta <file> --artifact <archive> [--pubkey <64-hex>]
   fart update sign --meta <file> --output <signed.json> --key-env <ENV_VAR> [--force]

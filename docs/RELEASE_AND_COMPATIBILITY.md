@@ -99,3 +99,49 @@ artifact, verify it, and attach all fifteen files to an empty draft before
 publication. Each CLI archive includes `fart`, the license, completion scripts,
 the manpage, schemas, a CycloneDX lockfile inventory, and internal SHA256SUMS.
 The Go oracle is not in the archive. CI still builds it for parity.
+
+## 6. Algorithm-agile TUF v2 metadata and offline root rotation
+
+To prepare for long-horizon publisher metadata trust ahead of NSA CNSA 2.0
+milestones (acquisition gate 2027-01-01, legacy retirement 2030-12-31,
+operational mandate 2031-12-31) and NIST IR 8547 (classical public-key
+cryptography deprecated after 2030, disallowed after 2035), `fart-services`
+implements an algorithm-agile TUF v2 layer (`crates/fart-services/src/tuf_agile.rs`)
+alongside historical v1 Ed25519 verification (`#139`):
+
+- **Versioned schemas and metadata ceiling:** `fart.tuf-root/v2` and
+  `fart.tuf-update-bundle/v2` raise the bounded metadata ceiling to `256 KiB`
+  so multi-key transition roots and bundles can carry NIST FIPS 204 `ML-DSA-87`
+  public keys (`2,592` bytes) and signatures (`4,627` bytes) without loosening
+  input bounds.
+- **Suite and digest agility:** Standardized signature suites are strictly
+  `ed25519` (active pure-Rust RFC 8032 verifier) and `ml-dsa-87` (FIPS 204
+  Category 5 wire format and threshold policy). Unknown or ad-hoc composite
+  suite names fail closed. Cross-role (`timestamp -> snapshot -> targets`) and
+  target payload bindings support real streaming `sha256`, `sha384`, and
+  `sha512` digests with policy-enforced `min_digest_bits` (`256`, `384`, or
+  `512`).
+- **Monotonic transition policies and offline root rotation:** Root documents
+  declare `suite_policy` (`legacy-ed25519` < `dual-transition` <
+  `post-quantum-only`), `min_digest_bits`, `min_tls_version` (`"1.3"`), and
+  `threshold`. `verify_root_rotation_chain` enforces TUF Section 5.3 sequential
+  version increments (`v + 1`), dual-threshold authentication under both the
+  prior root and the new root, strict anti-downgrade on suite policy and digest
+  strength, expiry checks, and atomic refusal on any error.
+- **Historical metadata preservation:** Existing `fart.tuf-update-bundle/v1`
+  bundles continue to verify when the active trust root permits
+  `legacy-ed25519` with `min_digest_bits = 256` and `threshold = 1`, and are
+  refused once a rotated root mandates `dual-transition`, `post-quantum-only`,
+  or `>= 384`-bit digests.
+- **Transport floor:** `scripts/install.sh` (`--tlsv1.3`) and
+  `scripts/install.ps1` (`[Net.SecurityProtocolType]::Tls13`) enforce TLS 1.3
+  minimum to prevent downgrade before hybrid PQ key exchange.
+- **Honest backend boundary and non-claims:** `fartapp` keeps its 4-crate
+  audited Rust dependency set (`serde`, `serde_json`,
+  `serde_json_canonicalizer`, `sha2`) under `#![forbid(unsafe_code)]` and does
+  not invent custom lattice cryptography or pull an unqualified PQ crate. The
+  default `MlDsa87Verifier` (`UnavailableMlDsa87Verifier`) fails closed until a
+  maintained, audited FIPS 204 Rust backend is adopted. Inspect live backend
+  status offline with `fart update policy`. No live PQ signing keys are issued,
+  no PQ or FIPS certification is claimed, and native OS code signing /
+  notarization remains tracked separately in `#95`.

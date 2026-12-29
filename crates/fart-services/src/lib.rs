@@ -39,6 +39,7 @@ mod report;
 pub mod restriction;
 pub mod scale;
 pub mod symphony;
+pub mod tuf_agile;
 pub mod vent;
 pub mod walk;
 pub mod worker;

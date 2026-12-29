@@ -667,6 +667,13 @@ pub(super) fn run_update_cmd(
             );
             output(msg.as_bytes(), stdout, stderr)
         }
+        Some("policy") => {
+            if args.len() > 1 {
+                return diagnostic(stderr, "unexpected extra argument for fart update policy\n");
+            }
+            let msg = format!("{}\n", fart_services::tuf_agile::tuf_agility_policy_json());
+            output(msg.as_bytes(), stdout, stderr)
+        }
         Some("sign") => {
             let mut meta_arg: Option<&OsString> = None;
             let mut out_arg: Option<&OsString> = None;
@@ -815,6 +822,9 @@ pub(super) fn run_update_cmd(
                 Err(e) => diagnostic(stderr, &format!("update verify failed: {e}\n")),
             }
         }
-        _ => diagnostic(stderr, "usage: fart update <check|verify|sign> ...\n"),
+        _ => diagnostic(
+            stderr,
+            "usage: fart update <check|policy|verify|sign> ...\n",
+        ),
     }
 }
