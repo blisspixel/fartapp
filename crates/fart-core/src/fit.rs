@@ -451,7 +451,9 @@ pub fn fit_blowdown_trace(
         }
 
         let mut accepted = false;
-        for _try in 0..10 {
+        let mut first_step_norm = f64::INFINITY;
+        let mut first_rel_change = f64::INFINITY;
+        for attempt in 0..10 {
             if total_evals >= MAX_TOTAL_EVALS {
                 break;
             }
@@ -471,6 +473,10 @@ pub fn fit_blowdown_trace(
             total_evals += 1;
             let cand_pred = evaluate_blowdown_trace(cand, config.observable, &train_times)?;
             let cand_chi2 = chi2_of(&cand_pred);
+            if attempt == 0 && cand_chi2.is_finite() {
+                first_step_norm = step_norm;
+                first_rel_change = (cand_chi2 - chi2).abs() / chi2.max(1e-18);
+            }
             if cand_chi2.is_finite() && cand_chi2 < chi2 {
                 let rel_drop = (chi2 - cand_chi2) / chi2.max(1e-18);
                 params = cand;
@@ -484,6 +490,14 @@ pub fn fit_blowdown_trace(
                 break;
             }
             lambda = (lambda * 5.0).min(1e9);
+        }
+        // If no damped step lowers chi2 further and the undamped step is already
+        // at the stationary xtol/ftol floor (finite-difference truncation at the
+        // minimum across libm implementations), treat the point as converged.
+        if !accepted
+            && (first_step_norm < 1e-6 || (first_step_norm < 1e-4 && first_rel_change < 1e-10))
+        {
+            converged = true;
         }
         if converged || !accepted {
             break;
