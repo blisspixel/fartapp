@@ -96,3 +96,91 @@ fn spectators_invalid_actions_and_budgets() {
     assert!(!text.contains('\x1b'));
     assert!(text.contains("choose one listed action"));
 }
+
+#[test]
+fn independent_instruments_converge_and_wrong_reset_fails_closed() {
+    // Timing alone is confounded: doubling volume or halving port area yields
+    // the same t99 clock, while initial flow and excess mass break the tie.
+    let [base, doubled_vol, halved_area] = fart_services::vent::experiment(2.0).unwrap();
+    assert!((doubled_vol.t99_s - halved_area.t99_s).abs() < 1e-8);
+    assert!((doubled_vol.flow_kg_s - base.flow_kg_s).abs() < 1e-12);
+    assert!((halved_area.flow_kg_s * 2.0 - base.flow_kg_s).abs() < 1e-12);
+    assert!((doubled_vol.excess_kg - base.excess_kg * 2.0).abs() < 1e-12);
+    assert!((halved_area.excess_kg - base.excess_kg).abs() < 1e-12);
+
+    // Drive the full predict -> inspect -> explain -> vary -> transfer -> review
+    // loop from public measurements alone on both sensors.
+    let mut deduced_tail = Vec::new();
+    for instrument in ["flow", "mass"] {
+        let mut dock = Dock::new(PlayRole::Challenger).unwrap();
+        let mut actions = Vec::new();
+        for expected in ["predict", "inspect", "explain", "vary", "transfer"] {
+            let obs = dock.observe();
+            assert_eq!(obs.stage, expected);
+            let parsed: Value = serde_json::from_str(&obs.json()).unwrap();
+            let ev = &parsed["evidence"];
+            let choice = match expected {
+                "predict" => {
+                    let b = ev["baseline_t99_us"].as_u64().unwrap();
+                    let f = ev["factor"].as_u64().unwrap();
+                    let d = ev["deadline_us"].as_u64().unwrap();
+                    if b * f <= d { "ack" } else { "silent" }
+                }
+                "inspect" => instrument,
+                "explain" | "vary" => {
+                    let s = &ev["sensor"];
+                    let unchanged = s["reference"] == s["incident"];
+                    let volume_changed = if s["kind"] == "flow" {
+                        unchanged
+                    } else {
+                        !unchanged
+                    };
+                    if volume_changed { "tank" } else { "port" }
+                }
+                "transfer" => {
+                    let t = &ev["transfer"];
+                    assert_eq!(t["observer"], Value::Null);
+                    assert_eq!(t["audio"], "none");
+                    assert!(obs.text.contains("No observer, recording or sonification."));
+                    if t["flow_ug_s"] == t["reference_flow_ug_s"] {
+                        "tank"
+                    } else {
+                        "port"
+                    }
+                }
+                _ => unreachable!(),
+            };
+            dock.choose(choice).unwrap();
+            actions.push(choice);
+        }
+        let review = dock.observe();
+        assert_eq!(review.stage, "review");
+        let parsed: Value = serde_json::from_str(&review.json()).unwrap();
+        let ev = &parsed["evidence"];
+        assert_eq!(ev["reset"]["t99_us"], ev["baseline_t99_us"]);
+        assert!(review.text.contains("Light on."));
+
+        // CLI (`fart dock`) and TUI (`fart tui --dock`) preserve identical retained accounts.
+        let transcript = format!("{}\n", actions.join("\n"));
+        let (cli_code, cli_out, cli_err) = run(&["dock"], transcript.as_bytes());
+        let (tui_code, tui_out, tui_err) = run(&["tui", "--dock"], transcript.as_bytes());
+        assert_eq!(cli_code, 0, "{cli_err}");
+        assert_eq!(tui_code, 0, "{tui_err}");
+        assert_eq!(cli_out, tui_out);
+        assert!(cli_out.contains(&review.digest));
+        deduced_tail.push(actions[2..].to_vec());
+    }
+    assert_eq!(deduced_tail[0], deduced_tail[1]);
+    assert_eq!(deduced_tail[0], vec!["port", "port", "tank"]);
+
+    // Planted negative control: wrong/confounded reset (`tank`) leaves the light silent.
+    let (code, out, err) = run(&["dock", "--jsonl"], b"silent\nflow\ntank\ntank\ntank\n");
+    assert_eq!(code, 0, "{err}");
+    let review: Value = serde_json::from_str(out.lines().last().unwrap()).unwrap();
+    let ev = &review["evidence"];
+    assert_eq!(ev["reset"]["t99_us"], ev["incident_t99_us"]);
+    assert!(ev["reset"]["t99_us"].as_u64().unwrap() > ev["deadline_us"].as_u64().unwrap());
+    assert!(review["text"].as_str().unwrap().contains("Still silent."));
+    assert_eq!(ev["transfer"]["observer"], Value::Null);
+    assert_eq!(ev["transfer"]["audio"], "none");
+}

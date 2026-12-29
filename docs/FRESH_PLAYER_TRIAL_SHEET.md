@@ -33,10 +33,11 @@ After the participant completes the session (never before), run the deterministi
 ```sh
 ./fart dock --spectator
 python3 scripts/dock_challenger.py ./fart
+python3 scripts/dock_challenger.py ./fart --verify-trial-digest <HUMAN_EVIDENCE_SHA256>
 ```
 
 Confirm:
 
-1. Both `flow` and `mass` challenger routes converge to identical intervention decisions (`explain` / `vary` / `transfer`) from public measurements alone.
-2. Check whether the human participant ruled out the competing hypothesis using their chosen instrument measurement and transferred that reasoning to the remote observerless case without spoiler help.
+1. Both `flow` and `mass` challenger routes converge to identical intervention decisions (`explain` / `vary` / `transfer`) from public measurements alone, CLI/TUI/spectator surface parity holds, and all planted negative controls are caught fail-closed.
+2. Check whether the participant's recorded `evidence_sha256` matches a valid terminal retained account via `--verify-trial-digest`, and whether the human participant ruled out the competing hypothesis using their chosen instrument measurement and transferred that reasoning to the remote observerless case without spoiler help.
 3. Explicitly confirm the remote case remains observerless (`audio: "none"`, `observer: null`), never presenting model numbers as recorded literal sound.
