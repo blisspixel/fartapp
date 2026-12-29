@@ -32,11 +32,13 @@ The operator and challenger share the [same reducer](../crates/fart-services/src
 ```sh
 target/debug/fart dock --spectator
 python3 scripts/dock_challenger.py target/debug/fart
+python3 scripts/dock_challenger.py target/debug/fart --json
 cargo test --locked -p fart-cli --test dock
 ```
 
 - `--spectator` is a read-only opening snapshot. `--jsonl` takes challenger scope. No interface offers a solution query. These are local role scopes. Source inspection or repeated play can reveal the authored case.
-- The [challenger](../scripts/dock_challenger.py) reads only the public observations from `fart dock --jsonl`. It compares both sensor routes, recomputes the evidence hashes and checks the intervention. It shares the authored assumptions with the simulation.
+- The [challenger](../scripts/dock_challenger.py) reads only the public observations from `fart dock --jsonl`. It compares both sensor routes, verifies cross-surface retained-account parity across `fart dock`, `fart tui --dock` and `fart dock --spectator`, recomputes every stage's `evidence_sha256`, checks the intervention and observerless remote boundary, and runs planted negative controls (wrong reset, wrong explanation, observerless literal-audio masquerade, unlabeled diagnostic sonification, tampered evidence digest, hidden-answer leak, premature sensor unlock, illegal JSONL choice, and timing-only confounding). It shares the authored assumptions with the simulation.
+- Pass `--verify-trial-digest <64-hex>` to `scripts/dock_challenger.py` after a blind human trial to verify that the participant's recorded `evidence_sha256` matches a valid terminal retained account on that exact executable.
 - The evidence digest covers compact lexicographically sorted UTF-8 JSON of the public `evidence` object, which contains only ASCII keys and strings, integers and null. The choices, prose and role are outside the digest. It checks retained observations, not authorship or physical validity.
 - [Projection tests](../crates/fart-cli/tests/dock.rs) exercise all 32 action paths, including failed repairs. The service admits at most 64 bytes per input line including the newline and 32 interaction rounds. Invalid machine choices stop the session.
 
