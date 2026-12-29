@@ -823,6 +823,48 @@ fn go_free_recorded_oracle_fixture_parity() {
 }
 
 #[test]
+fn recorded_oracle_snapshot_comparison_rejects_seeded_drift() {
+    let (_root, doc) = load_recorded_snapshots();
+    let reservoir_case = doc["json_cases"]
+        .as_array()
+        .expect("json_cases")
+        .iter()
+        .find(|c| {
+            c["kind"].as_str() == Some("reservoir") && c["expected_status"].as_i64() == Some(0)
+        })
+        .expect("at least one passing reservoir snapshot");
+
+    let recorded = &reservoir_case["expected_json"];
+    let mut native_matching = recorded.clone();
+    native_matching["implementation_revision"] = json!(RUST_REVISION);
+    assert!(
+        compare(&native_matching, recorded).is_ok(),
+        "baseline reservoir snapshot should compare equal once implementation_revision is mapped"
+    );
+
+    // Seed a subtle 0.1% numeric drift in final pressure and confirm fail-closed rejection.
+    let mut drifted_pressure = native_matching.clone();
+    let p = drifted_pressure["final"]["pressure_pa"].as_f64().unwrap();
+    drifted_pressure["final"]["pressure_pa"] = json!(p * 1.001);
+    assert!(
+        compare(&drifted_pressure, recorded).is_err(),
+        "seeded pressure drift must fail recorded-oracle comparison"
+    );
+
+    // Seed a missing JSON field and confirm structural drift fails closed.
+    let mut missing_field = native_matching;
+    missing_field
+        .as_object_mut()
+        .unwrap()
+        .remove("assumptions")
+        .expect("assumptions field present");
+    assert!(
+        compare(&missing_field, recorded).is_err(),
+        "missing contract field must fail recorded-oracle comparison"
+    );
+}
+
+#[test]
 fn recorded_oracle_snapshots_match_live_go_oracle_when_enabled() {
     let Some(go_path) = env::var_os("FARTAPP_GO_ORACLE") else {
         return;
