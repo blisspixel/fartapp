@@ -115,16 +115,22 @@ alongside historical v1 Ed25519 verification (`#139`):
   public keys (`2,592` bytes) and signatures (`4,627` bytes) without loosening
   input bounds.
 - **Suite and digest agility:** Standardized signature suites are strictly
-  `ed25519` (active pure-Rust RFC 8032 verifier) and `ml-dsa-87` (FIPS 204
-  Category 5 wire format and threshold policy). Unknown or ad-hoc composite
-  suite names fail closed. Cross-role (`timestamp -> snapshot -> targets`) and
-  target payload bindings support real streaming `sha256`, `sha384`, and
-  `sha512` digests with policy-enforced `min_digest_bits` (`256`, `384`, or
-  `512`).
+  `ed25519` (active pure-Rust RFC 8032 verifier) and `ml-dsa-87` (active
+  pure-Rust NIST FIPS 204 Category 5 verifier via `fips204 = "=0.5.2"`).
+  Unknown or ad-hoc composite suite names fail closed. Cross-role
+  (`timestamp -> snapshot -> targets`) and target payload bindings support real
+  streaming `sha256`, `sha384`, and `sha512` digests with policy-enforced
+  `min_digest_bits` (`256`, `384`, or `512`).
+- **RFC 10073 section 9.3 key separation:** Roots, root rotations, and update
+  bundles enforce strict key separation across classical Ed25519 and PQ
+  ML-DSA-87 slots, rejecting duplicate key IDs, duplicate raw key or signature
+  bytes, embedded Ed25519 key material inside ML-DSA-87 public keys, and keys
+  or signatures from suites incompatible with the active policy.
 - **Monotonic transition policies and offline root rotation:** Root documents
   declare `suite_policy` (`legacy-ed25519` < `dual-transition` <
   `post-quantum-only`), `min_digest_bits`, `min_tls_version` (`"1.3"`), and
-  `threshold`. `verify_root_rotation_chain` enforces TUF Section 5.3 sequential
+  `threshold`. `verify_root_rotation_chain` and
+  `verify_root_rotation_chain_default` enforce TUF Section 5.3 sequential
   version increments (`v + 1`), dual-threshold authentication under both the
   prior root and the new root, strict anti-downgrade on suite policy and digest
   strength, expiry checks, and atomic refusal on any error.
@@ -136,12 +142,15 @@ alongside historical v1 Ed25519 verification (`#139`):
 - **Transport floor:** `scripts/install.sh` (`--tlsv1.3`) and
   `scripts/install.ps1` (`[Net.SecurityProtocolType]::Tls13`) enforce TLS 1.3
   minimum to prevent downgrade before hybrid PQ key exchange.
-- **Honest backend boundary and non-claims:** `fartapp` keeps its 4-crate
-  audited Rust dependency set (`serde`, `serde_json`,
-  `serde_json_canonicalizer`, `sha2`) under `#![forbid(unsafe_code)]` and does
-  not invent custom lattice cryptography or pull an unqualified PQ crate. The
-  default `MlDsa87Verifier` (`UnavailableMlDsa87Verifier`) fails closed until a
-  maintained, audited FIPS 204 Rust backend is adopted. Inspect live backend
-  status offline with `fart update policy`. No live PQ signing keys are issued,
-  no PQ or FIPS certification is claimed, and native OS code signing /
-  notarization remains tracked separately in `#95`.
+- **Native verifier backend and honest non-claims:** `fartapp` uses the
+  pure-Rust `fips204 = "=0.5.2"` crate (`MIT OR Apache-2.0`, zero C/FFI,
+  compatible with `#![forbid(unsafe_code)]`) for `NativeMlDsa87Verifier` as the
+  default `MlDsa87Verifier` backend (`"native-fips204-ml-dsa-87"`), while
+  retaining `UnavailableMlDsa87Verifier` as an explicit fail-closed test and
+  fallback stub. Inspect live backend status offline with `fart update policy`.
+  No FIPS 140-3 CMVP module validation is claimed (`fips_validation_claimed:
+  false`), no PQ certification is claimed (`pq_certification_claimed: false`),
+  no live PQ signing keys are issued (`live_pq_keys_issued: false`), Issue
+  `#139` remains open for the production offline root key ceremony and live
+  release key provisioning, and native OS code signing / notarization remains
+  tracked separately in `#95`.

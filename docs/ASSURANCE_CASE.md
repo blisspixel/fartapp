@@ -50,7 +50,7 @@ coverage spans:
 
 - **Go (`go.mod`):** Zero third-party modules (`stdlib` only).
 - **Rust (`Cargo.lock`, `.cargo/deny.toml`):** Strictly allowlisted minimal
-  dependency graph (22 external crates / 28 workspace+external packages in
+  dependency graph (35 external crates / 41 workspace+external packages in
   `Cargo.lock`) enforced in CI by `cargo deny --locked check` (licenses,
   advisories, bans, and sources).
 - **Zero browser runtimes or cloud audio APIs:** No Electron, WebView, Chromium,
