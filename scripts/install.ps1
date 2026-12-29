@@ -7,9 +7,9 @@
         throw 'Use 64-bit PowerShell on Windows x86-64'
     }
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor 12288
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]12288
     } catch {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        throw 'TLS 1.3 is required to download release artifacts'
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $root = Join-Path $env:LOCALAPPDATA 'FartLab'

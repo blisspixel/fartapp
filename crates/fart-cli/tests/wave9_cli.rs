@@ -111,6 +111,12 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
     assert!(ou.contains("\"cryptographic_signatures_verified\":true"));
     assert_ne!(run_cli(&["update", "verify", "--meta", "{}"]).0, 0);
     assert_ne!(run_cli(&["update", "verify", "--bogus"]).0, 0);
+    let (cp, op, _) = run_cli(&["update", "policy"]);
+    assert_eq!(cp, 0, "fart update policy must emit JSON agility policy");
+    assert!(op.contains("fart.tuf-agility-policy/v1"));
+    assert!(op.contains("ml-dsa-87"));
+    assert!(op.contains("\"min_tls_version\":\"1.3\""));
+    assert_ne!(run_cli(&["update", "policy", "--extra"]).0, 0);
 
     for bad in [
         vec!["field", "bad"],

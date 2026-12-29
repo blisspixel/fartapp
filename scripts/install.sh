@@ -27,7 +27,7 @@ trap 'rm -rf "$tmp"' EXIT INT TERM HUP
 cd "$tmp"
 mkdir package
 fetch() {
-    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "$base/$1" -o "$1"
+    curl --proto '=https' --proto-redir '=https' --tlsv1.3 -fsSL "$base/$1" -o "$1"
 }
 fetch SHA256SUMS
 verify_attestation() {
