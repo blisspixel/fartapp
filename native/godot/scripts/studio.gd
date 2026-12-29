@@ -2542,18 +2542,49 @@ func _smoke() -> void:
 	await _capture("SoundsValves")
 	_expect(controls.enc_snd0.text.contains("Squeaker"), "humor on shows the squeaker bench name")
 	_expect(controls.enc_snd_play.text == "Audition", "humor on auditions the same clip")
+	_expect(controls.enc_snd_stage.visible and controls.enc_snd_stage.text == "Stage: Layered", "soundboard stage toggle defaults to layered")
 	var humor_caption := str(enclosure.active_sound().get("fun_caption", "")).to_lower()
 	_expect(not humor_caption.contains("cartoon") and not humor_caption.contains("pffft") and not humor_caption.contains("buddy"), "humor caption stays on the measurement")
+	# Issue #143: Truthful replay clock & layered-vs-plain parity on quiet (stealth-poot), loud (rocket-pfft), and vacuum presets.
+	enclosure.play_soundboard(5) # quiet preset (stealth-poot) while muted -> viewer-preview
+	await get_tree().process_frame
+	_expect(enclosure.replay_clock_mode() == "viewer-preview", "muted audition labels clock as viewer-preview, never live audio")
+	var quiet_layered: Dictionary = enclosure.soundboard_parity_snapshot()
+	enclosure.toggle_soundboard_stage() # Switch to plain schematic fallback
+	await get_tree().process_frame
+	var quiet_plain: Dictionary = enclosure.soundboard_parity_snapshot()
+	_expect(quiet_layered == quiet_plain and controls.enc_snd_stage.text == "Stage: Plain", "layered vs plain stage keeps identical digest, peaks, numbers, and captions")
+	_expect(not enclosure.toggle_stage_layer("nonexistent-layer"), "invalid stage layer name is rejected without mutating state")
+	enclosure.toggle_soundboard_stage() # Restore layered stage
+	enclosure.play_soundboard(4) # loud preset (rocket-pfft) creates decorative ghost from quiet preset
+	await get_tree().process_frame
+	_expect(not enclosure.prev_sound_peaks.is_empty(), "switching presets records previous peaks for restrained decorative ghost trace")
+	# Reduced motion halts decorative animation and never slows an audio cursor.
+	_motion_toggle()
+	enclosure.play_active_sound()
+	await get_tree().process_frame
+	_expect(enclosure.replay_clock_mode() == "static-reduced-motion" and not enclosure.fun_anim_active, "reduced motion enforces static comparison without slowed cursor")
+	_motion_toggle()
+	# High Contrast (scheme == 3) enforces clean unshaded plain fallback automatically.
+	var prev_scheme := scheme
+	scheme = 3
+	_palette()
+	var hc_layers: Dictionary = enclosure.effective_stage_layers(self)
+	_expect(bool(hc_layers.get("plain_fallback", false)) and not bool(hc_layers.get("layered", true)), "high contrast disables decorative shading layers")
+	scheme = prev_scheme
+	_palette()
 	_audio() # Enable sound to verify real PCM16 soundboard stream synthesis
 	enclosure.play_soundboard(1) # whoopee, the soft-membrane preset
 	await get_tree().process_frame
 	_expect(speaker.stream != null and speaker.stream.get_length() > 0.0, "soundboard decodes and loads real 48 kHz PCM16 clip")
+	_expect(enclosure.replay_clock_mode() == "audio-est", "unmuted soundboard audition enters est. audio clock mode")
 	enclosure.toggle_sound_bank() # Switch to 5 Planetary Voices
 	await get_tree().process_frame
 	await _capture("SoundsVoices")
 	enclosure.play_soundboard(4) # Moon Vacuum (exact silence)
 	await get_tree().process_frame
 	_expect(bool(enclosure.active_sound().get("vacuum_silence", false)), "moon vacuum voice enforces exact digital silence")
+	_expect(enclosure.replay_clock_mode() == "silent-vacuum" and not enclosure.fun_anim_active, "moon vacuum halts animation and reports silent-vacuum clock state")
 	enclosure.toggle_sound_bank() # Switch to 5 Real-Gas Voices
 	await get_tree().process_frame
 	enclosure.play_soundboard(1) # Helium-4 voice

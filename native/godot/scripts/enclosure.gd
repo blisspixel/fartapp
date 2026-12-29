@@ -140,6 +140,13 @@ var chill_muted := false
 var fun_anim_t := 0.0
 var fun_anim_dur := 0.85
 var fun_anim_active := false
+var stage_layer_housing := true
+var stage_layer_depth := true
+var stage_layer_trace := true
+var replay_mode := "idle"
+var prev_sound_peaks: Array = []
+var prev_sound_label := ""
+var last_sound_key := ""
 
 var worker_status := "Idle — select Valid Off-Grid Check or Test Invalid Input."
 var worker_detail := "Verified continuous domain: 50..200 mL · 0.5..2.0 mm² · Cd 0.6..0.9 · 350..4200 Pa."
@@ -277,8 +284,11 @@ func setup(studio) -> bool:
 	studio._btn("enc_snd_audio", "Sound: Off", Rect2(200, 492, 100, 42), toggle_soundboard_audio)
 	studio.controls.enc_snd_audio.add_theme_font_size_override("font_size", 13)
 	studio.controls.enc_snd_audio.accessibility_name = "Toggle soundboard audio playback on or off"
-	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 544, 260, 36), copy_cli)
+	studio._btn("enc_snd_copy", "Copy CLI", Rect2(40, 544, 118, 36), copy_cli)
 	studio.controls.enc_snd_copy.accessibility_name = "Copy acoustic soundboard CLI command to clipboard"
+	studio._btn("enc_snd_stage", "Stage: Layered", Rect2(166, 544, 134, 36), toggle_soundboard_stage)
+	studio.controls.enc_snd_stage.add_theme_font_size_override("font_size", 12)
+	studio.controls.enc_snd_stage.accessibility_name = "Toggle layered acoustic instrument stage or plain schematic fallback"
 
 	# Sub-tab 2: 3-Mode Propulsion Lab (De Laval Cutaway + Live P0/Pb Shock Slider | Multi-Stage Ascent | Porkchop)
 	for mv in NOZZLE_VIEW_LABELS.size():
@@ -674,11 +684,143 @@ func active_transfer() -> Dictionary:
 		return transfers[transfer_index]
 	return {}
 
+func effective_stage_layers(s) -> Dictionary:
+	var hc: bool = bool(s != null and int(s.scheme) == 3)
+	var housing: bool = stage_layer_housing and not hc
+	var depth: bool = stage_layer_depth and not hc
+	var trace: bool = stage_layer_trace and not hc
+	return {
+		"housing": housing,
+		"depth": depth,
+		"trace": trace,
+		"layered": housing or depth or trace,
+		"plain_fallback": hc or not (housing or depth or trace),
+		"high_contrast": hc,
+	}
+
+func set_stage_layers(housing: bool, depth: bool, trace: bool) -> void:
+	stage_layer_housing = housing
+	stage_layer_depth = depth
+	stage_layer_trace = trace
+	if host:
+		host._sync()
+
+func toggle_stage_layer(layer_name: String) -> bool:
+	match layer_name:
+		"housing":
+			stage_layer_housing = not stage_layer_housing
+		"depth":
+			stage_layer_depth = not stage_layer_depth
+		"trace":
+			stage_layer_trace = not stage_layer_trace
+		_:
+			return false
+	if host:
+		host._sync()
+	return true
+
+func toggle_soundboard_stage() -> void:
+	var any_on: bool = stage_layer_housing or stage_layer_depth or stage_layer_trace
+	set_stage_layers(not any_on, not any_on, not any_on)
+	if host:
+		var lbl := "Stage: Layered instrument view" if not any_on else "Stage: Plain schematic fallback"
+		host.status = lbl + " (identical audio, physics, and SHA-256 digest)."
+		if host.has_method("_announce"):
+			host._announce(lbl)
+		host._sync()
+
+func replay_clock_mode() -> String:
+	return replay_mode
+
+func replay_clock_state(s) -> Dictionary:
+	var p: Dictionary = active_sound()
+	var is_vac: bool = bool(p.get("vacuum_silence", false))
+	var dur_s: float = maxf(fun_anim_dur, 0.08)
+	var dur_ms: float = dur_s * 1000.0
+	if is_vac:
+		return {
+			"mode": "silent-vacuum",
+			"progress": -1.0,
+			"elapsed_ms": 0.0,
+			"duration_ms": dur_ms,
+			"animate_rings": false,
+			"label": "SILENT: NO ACOUSTIC MEDIUM (-144.0 dBFS)",
+		}
+	var audio_ready: bool = bool(s != null and s.sound) and not chill_muted
+	if s != null and bool(s.reduced_motion):
+		var a_lbl := "AUDIO ACTIVE" if audio_ready else "AUDIO MUTED"
+		return {
+			"mode": "static-reduced-motion",
+			"progress": -1.0,
+			"elapsed_ms": 0.0,
+			"duration_ms": dur_ms,
+			"animate_rings": false,
+			"label": "STATIC VIEW (REDUCED MOTION) - " + a_lbl,
+		}
+	if replay_mode == "audio-est" and audio_ready and fun_anim_active:
+		var pos_s: float = fun_anim_t
+		if s != null and s.speaker != null and s.speaker.playing:
+			pos_s = maxf(s.speaker.get_playback_position(), 0.0)
+		var prog: float = clampf(pos_s / dur_s, 0.0, 1.0)
+		return {
+			"mode": "audio-est",
+			"progress": prog,
+			"elapsed_ms": clampf(pos_s * 1000.0, 0.0, dur_ms),
+			"duration_ms": dur_ms,
+			"animate_rings": true,
+			"label": "EST. AUDIO CLOCK: %.0f / %.0f ms" % [clampf(pos_s * 1000.0, 0.0, dur_ms), dur_ms],
+		}
+	if replay_mode == "viewer-preview" and fun_anim_active:
+		var prog_v: float = clampf(fun_anim_t / dur_s, 0.0, 1.0)
+		var el_ms: float = clampf(fun_anim_t * 1000.0, 0.0, dur_ms)
+		return {
+			"mode": "viewer-preview",
+			"progress": prog_v,
+			"elapsed_ms": el_ms,
+			"duration_ms": dur_ms,
+			"animate_rings": true,
+			"label": "VIEWER PREVIEW (MUTED): %.0f / %.0f ms" % [el_ms, dur_ms],
+		}
+	var ready_lbl := "READY - AUDIO ON" if audio_ready else "READY - AUDIO MUTED (PREVIEW ONLY)"
+	return {
+		"mode": "idle",
+		"progress": -1.0,
+		"elapsed_ms": 0.0,
+		"duration_ms": dur_ms,
+		"animate_rings": false,
+		"label": ready_lbl,
+	}
+
+func soundboard_parity_snapshot() -> Dictionary:
+	var p: Dictionary = active_sound()
+	var raw_peaks: Variant = p.get("waveform_peaks", [])
+	var peaks_arr: Array = raw_peaks if raw_peaks is Array else []
+	return {
+		"id": str(p.get("id", "")),
+		"wav_sha256": str(p.get("wav_sha256", "")),
+		"record_sha256": str(p.get("record_sha256", "")),
+		"fundamental_hz": _num(p, "fundamental_hz", 0.0),
+		"intersample_true_peak_dbfs": _num(p, "intersample_true_peak_dbfs", -144.0),
+		"vacuum_silence": bool(p.get("vacuum_silence", false)),
+		"peak_count": peaks_arr.size(),
+		"fun_caption": str(p.get("fun_caption", "")),
+		"science_caption": str(p.get("science_caption", "")),
+	}
+
 func play_soundboard(idx: int) -> void:
 	var lst: Array = active_sound_list()
 	if lst.is_empty():
 		return
-	sound_index = clampi(idx, 0, lst.size() - 1)
+	var prev_p: Dictionary = active_sound()
+	var next_idx: int = clampi(idx, 0, lst.size() - 1)
+	var next_key := "%d:%d" % [sound_bank, next_idx]
+	if next_key != last_sound_key and not prev_p.is_empty() and not bool(prev_p.get("vacuum_silence", false)):
+		var prev_raw: Variant = prev_p.get("waveform_peaks", [])
+		if prev_raw is Array and not (prev_raw as Array).is_empty():
+			prev_sound_peaks = (prev_raw as Array).duplicate()
+			prev_sound_label = str(prev_p.get("fun_title", prev_p.get("id", ""))) if (host and host.humor) else str(prev_p.get("science_title", prev_p.get("id", "")))
+	sound_index = next_idx
+	last_sound_key = next_key
 	if host and host.has_method("_announce") and sound_index < lst.size() and lst[sound_index] is Dictionary:
 		var p: Dictionary = lst[sound_index]
 		var lbl := str(p.get("fun_title", "Sound")) if host.humor else str(p.get("science_title", "Preset"))
@@ -692,19 +834,31 @@ func play_active_sound() -> void:
 	fun_anim_t = 0.0
 	var sr_f: float = clampf(_num(preset, "sample_rate_hz", 48000.0), 8000.0, 96000.0)
 	var samp_f: float = _num(preset, "samples", 0.0)
-	fun_anim_dur = clampf(samp_f / sr_f, 0.25, 4.0) if samp_f > 0.0 else 0.85
-	fun_anim_active = true
+	fun_anim_dur = clampf(samp_f / sr_f, 0.08, 4.0) if samp_f > 0.0 else 0.85
 	var is_vac: bool = bool(preset.get("vacuum_silence", false))
+	var audio_ready: bool = bool(host.sound) and not chill_muted
+	var is_reduced: bool = bool(host.reduced_motion)
 	if is_vac:
 		host.speaker.stop()
+		fun_anim_active = false
+		replay_mode = "silent-vacuum"
+		prev_sound_peaks = []
+		prev_sound_label = ""
 		host.status = "Lunar Vacuum: exact digital silence (-144.0 dBFS, zero acoustic medium)."
-	elif not host.sound:
-		host.status = "Audio is off — click Sound: Off (or press M) to hear the synthesized sound."
-	elif chill_muted:
-		host.status = "Audio is muted — click Sound: Off to unmute and hear the synthesized sound."
+	elif not audio_ready:
+		host.speaker.stop()
+		if is_reduced:
+			fun_anim_active = false
+			replay_mode = "static-reduced-motion"
+			host.status = "Audio muted (reduced motion static comparison; click Sound: Off or press M to listen)."
+		else:
+			fun_anim_active = true
+			replay_mode = "viewer-preview"
+			host.status = "Viewer preview (audio muted) - click Sound: Off or press M to hear the synthesized sound."
 	else:
 		var raw_b64_v: Variant = preset.get("pcm_base64", null)
 		var raw_b64: String = raw_b64_v if raw_b64_v is String else ""
+		var loaded_audio := false
 		if raw_b64.length() > 0 and raw_b64.length() <= 2_097_152:
 			var pcm: PackedByteArray = Marshalls.base64_to_raw(raw_b64)
 			if pcm.size() >= 2 and (pcm.size() % 2) == 0:
@@ -713,23 +867,52 @@ func play_active_sound() -> void:
 				clip.mix_rate = int(sr_f)
 				clip.data = pcm
 				if samp_f <= 0.0:
-					fun_anim_dur = clampf(float(pcm.size() / 2) / sr_f, 0.25, 4.0)
+					fun_anim_dur = clampf(float(pcm.size() / 2) / sr_f, 0.08, 4.0)
 				host.speaker.stop()
 				host.speaker.stream = clip
 				host.speaker.play()
+				loaded_audio = true
 				var allow: Array = ALLOWED_GASES if sound_bank == 2 else (ALLOWED_VOICES if sound_bank == 1 else ALLOWED_SOUNDS)
 				var safe_id: String = _safe_token(str(preset.get("id", allow[0])), allow, allow[0])
 				host.status = "Playing %.1f kHz real-physics synthesis (%s)." % [sr_f / 1000.0, safe_id]
+		if is_reduced:
+			fun_anim_active = false
+			replay_mode = "static-reduced-motion"
+		elif loaded_audio:
+			fun_anim_active = true
+			replay_mode = "audio-est"
+		else:
+			fun_anim_active = true
+			replay_mode = "viewer-preview"
 	host._sync()
 
 func tick(delta: float) -> void:
 	if not fun_anim_active:
 		return
-	var speed: float = 0.55 if (host and host.reduced_motion) else 1.0
-	fun_anim_t += delta * speed
-	if fun_anim_t >= maxf(fun_anim_dur + 0.18, 0.55):
+	if host and host.reduced_motion:
+		fun_anim_active = false
+		replay_mode = "static-reduced-motion"
+		host.queue_redraw()
+		return
+	if replay_mode == "silent-vacuum":
+		fun_anim_active = false
+		if host:
+			host.queue_redraw()
+		return
+	# Never slow down a live audio playhead: audio-est tracks playback position
+	# or real-time wall elapsed bounds; viewer-preview runs at 1.0x preview time.
+	fun_anim_t += delta
+	var done_audio: bool = (
+		replay_mode == "audio-est"
+		and host != null
+		and host.speaker != null
+		and not host.speaker.playing
+		and fun_anim_t >= maxf(fun_anim_dur, 0.12)
+	)
+	if done_audio or fun_anim_t >= maxf(fun_anim_dur + 0.18, 0.45):
 		fun_anim_t = 0.0
 		fun_anim_active = false
+		replay_mode = "idle"
 	if host:
 		host.queue_redraw()
 
@@ -931,6 +1114,15 @@ func sync_controls(s) -> void:
 			btn.accessibility_name = "Unused preset slot"
 	s.controls.enc_snd_play.text = "Audition" if s.humor else "Synthesize"
 	s.controls.enc_snd_play.accessibility_name = "Audition the selected acoustic preset" if s.humor else "Synthesize the selected acoustic preset"
+	if s.controls.has("enc_snd_stage"):
+		var eff: Dictionary = effective_stage_layers(s)
+		if bool(eff.get("high_contrast", false)):
+			s.controls.enc_snd_stage.text = "Stage: Plain (HC)"
+		elif bool(eff.get("layered", false)):
+			s.controls.enc_snd_stage.text = "Stage: Layered"
+		else:
+			s.controls.enc_snd_stage.text = "Stage: Plain"
+		s.controls.enc_snd_stage.accessibility_name = "Acoustic instrument stage mode: " + s.controls.enc_snd_stage.text
 	if s.controls.has("enc_noz_live"):
 		s.controls.enc_noz_live.text = "Live %.3fx P0" % (1.125 if absf(live_p0_scale - 1.0) < 0.005 else live_p0_scale)
 		s.controls.enc_noz_live.accessibility_name = "Solve off-atlas nozzle pressure at " + s.controls.enc_noz_live.text
@@ -1132,22 +1324,87 @@ func _draw_soundboard(s) -> void:
 	s._text(372, 134, ("Bench note   /   " if fun_on else "Two-mass synthesis   /   ") + heading, 20, s.ink, true)
 
 	var stage_rect := Rect2(372, 152, 844, 212)
-	s.draw_style_box(s._style(s.paper, s.faint, 12, 1), stage_rect)
+	var eff: Dictionary = effective_stage_layers(s)
+	var use_housing: bool = bool(eff.get("housing", false))
+	var use_depth: bool = bool(eff.get("depth", false))
+	var use_trace: bool = bool(eff.get("trace", false))
+	var clk: Dictionary = replay_clock_state(s)
+	var clk_mode: String = str(clk.get("mode", "idle"))
+	var play_prog: float = float(clk.get("progress", -1.0))
+	var animate_rings: bool = bool(clk.get("animate_rings", false))
+	var puff_t: float = play_prog if (animate_rings and play_prog >= 0.0) else 0.0
 
-	var puff_t: float = clampf(fun_anim_t / 0.85, 0.0, 1.0) if (fun_anim_active and not s.reduced_motion) else 0.0
+	# Layer 2 (optional): baked contact shadow and subtle bevel under the instrument stage.
+	if use_depth:
+		var shadow_a: float = 0.22 if bool(s.dark) else 0.11
+		var shadow_col := Color(0.0, 0.0, 0.0, shadow_a)
+		s.draw_style_box(s._style(shadow_col, Color.TRANSPARENT, 13, 0), Rect2(stage_rect.position + Vector2(3, 5), stage_rect.size))
+		var shadow_soft := Color(0.0, 0.0, 0.0, shadow_a * 0.5)
+		s.draw_style_box(s._style(shadow_soft, Color.TRANSPARENT, 14, 0), Rect2(stage_rect.position + Vector2(5, 8), stage_rect.size))
 
-	s.draw_rect(Rect2(404, 204, 134, 104), s.soft)
-	s.draw_rect(Rect2(404, 204, 134, 104), s.ink, false, 2.0)
+	# Layer 1 (optional): brushed-metal bezel, enamel face, and engraved fasteners (plain fallback in HC / Plain).
+	var bezel_col: Color = s.soft.darkened(0.14) if bool(s.dark) else s.soft.darkened(0.07)
+	var enamel_col: Color = s.paper.lightened(0.03) if bool(s.dark) else Color("fbfaf6")
+	if use_housing:
+		s.draw_style_box(s._style(bezel_col, s.muted, 12, 1), stage_rect)
+		# Deterministic brushed grain strictly on the decorative outer bezel border (never on plots/text).
+		var grain_col := Color(s.ink.r, s.ink.g, s.ink.b, 0.045 if bool(s.dark) else 0.035)
+		for gi in 18:
+			var gx: float = stage_rect.position.x + 14.0 + float((gi * 47) % 812)
+			s.draw_line(Vector2(gx, stage_rect.position.y + 3.0), Vector2(gx + 18.0, stage_rect.position.y + 3.0), grain_col, 1.0)
+			s.draw_line(Vector2(gx, stage_rect.end.y - 4.0), Vector2(gx + 18.0, stage_rect.end.y - 4.0), grain_col, 1.0)
+		var face_rect := Rect2(stage_rect.position + Vector2(8, 8), stage_rect.size - Vector2(16, 16))
+		s.draw_style_box(s._style(enamel_col, s.faint, 9, 1), face_rect)
+		if use_depth:
+			var hi_col := Color(1.0, 1.0, 1.0, 0.08 if bool(s.dark) else 0.45)
+			s.draw_line(Vector2(face_rect.position.x + 8, face_rect.position.y + 1), Vector2(face_rect.end.x - 8, face_rect.position.y + 1), hi_col, 1.2)
+		# Corner engraved fasteners
+		for corner in [
+			Vector2(stage_rect.position.x + 15, stage_rect.position.y + 15),
+			Vector2(stage_rect.end.x - 15, stage_rect.position.y + 15),
+			Vector2(stage_rect.position.x + 15, stage_rect.end.y - 15),
+			Vector2(stage_rect.end.x - 15, stage_rect.end.y - 15),
+		]:
+			s.draw_circle(corner, 3.2, s.faint)
+			s.draw_line(corner + Vector2(-2.0, 0.0), corner + Vector2(2.0, 0.0), s.muted, 1.0)
+		s._text(392, 178, "SCHEMATIC CUTAWAY  /  TWO-MASS VALVE", 10, s.muted, true)
+	else:
+		s.draw_style_box(s._style(s.paper, s.faint, 12, 1), stage_rect)
+
+	# Reservoir chamber & throat conduit (layered machined schematic vs plain rectangle fallback)
+	var res_rect := Rect2(404, 204, 134, 104)
+	if use_depth:
+		var c_sh := Color(0.0, 0.0, 0.0, 0.18 if bool(s.dark) else 0.09)
+		s.draw_rect(Rect2(res_rect.position + Vector2(2, 4), res_rect.size), c_sh)
+	if use_housing:
+		s.draw_style_box(s._style(s.soft, s.ink, 6, 2), res_rect)
+		# Graduation tick marks on chamber sidewall (decorative housing scale)
+		for ti in 5:
+			var ty: float = res_rect.position.y + 18.0 + float(ti) * 17.0
+			s.draw_line(Vector2(res_rect.position.x + 4, ty), Vector2(res_rect.position.x + 10, ty), s.muted, 1.0)
+		# Tapered valve duct flange
+		s.draw_rect(Rect2(538, 246, 78, 20), bezel_col)
+		s.draw_rect(Rect2(538, 246, 78, 20), s.ink, false, 1.5)
+		s.draw_rect(Rect2(616, 224, 30, 64), s.accent)
+		s.draw_rect(Rect2(616, 224, 30, 64), s.ink, false, 1.5)
+		s.draw_line(Vector2(631, 228), Vector2(631, 284), enamel_col, 1.5)
+	else:
+		s.draw_rect(res_rect, s.soft)
+		s.draw_rect(res_rect, s.ink, false, 2.0)
+		s.draw_line(Vector2(538, 256), Vector2(616, 256), s.ink, 3.0)
+		s.draw_rect(Rect2(616, 224, 30, 64), s.accent)
 	s._text(422, 250, "Reservoir V", 14, s.ink, true)
 	s._text(422, 272, "%.0f mL" % _num(p, "volume_ml", 100.0), 13, s.muted)
-	s.draw_line(Vector2(538, 256), Vector2(616, 256), s.ink, 3.0)
-	s.draw_rect(Rect2(616, 224, 30, 64), s.accent)
 	s._text(580, 210, "2-Mass Valve (k1=%.0f N/m)" % _num(p, "stiffness_k1_n_m", 72.0), 12, s.ink, true)
 	var is_vac_s: bool = bool(p.get("vacuum_silence", false))
 	if not is_vac_s:
 		for ring in 4:
-			var rad: float = 24.0 + float(ring) * 24.0 + (puff_t * 20.0 if fun_anim_active else 0.0)
-			s.draw_arc(Vector2(666, 256), rad, -0.7, 0.7, 24, s.accent, 2.0, true)
+			var rad: float = 24.0 + float(ring) * 24.0 + (puff_t * 20.0 if animate_rings else 0.0)
+			var ring_a: float = clampf(0.88 - float(ring) * 0.17, 0.25, 0.9) if use_housing else 1.0
+			var ring_col := Color(s.accent.r, s.accent.g, s.accent.b, ring_a)
+			s.draw_arc(Vector2(666, 256), rad, -0.7, 0.7, 24, ring_col, 2.0, true)
+		if use_housing:
+			s._text(668, 316, "Schematic waves (not measured Pa)", 10, s.muted)
 	else:
 		s._text(672, 260, "NO ACOUSTIC MEDIUM", 12, s.accent, true)
 	if fun_on:
@@ -1156,32 +1413,68 @@ func _draw_soundboard(s) -> void:
 			s._text(404, 338, "Note: radiated pressure is 0.", 12, s.muted)
 		else:
 			s._text(404, 338, "Note: flutter %.1f Hz." % note_hz, 12, s.muted)
+	else:
+		s._text(404, 338, str(clk.get("label", "")), 10, s.accent if clk_mode == "audio-est" else s.muted, clk_mode == "audio-est")
 
-	# Real-time 64-bar Rust-synthesized acoustic waveform envelope on the right side of the stage!
+	# Right instrument scope: verified Rust-synthesized PCM16 waveform envelope + truthful clock cursor
 	var wf_rect := Rect2(856, 168, 344, 180)
-	s.draw_style_box(s._style(s.panel, s.faint, 8, 1), wf_rect)
+	if use_depth:
+		var wf_sh := Color(0.0, 0.0, 0.0, 0.18 if bool(s.dark) else 0.08)
+		s.draw_style_box(s._style(wf_sh, Color.TRANSPARENT, 9, 0), Rect2(wf_rect.position + Vector2(2, 3), wf_rect.size))
+	s.draw_style_box(s._style(s.panel, s.muted if use_housing else s.faint, 8, 1), wf_rect)
 	var sr_khz: float = clampf(_num(p, "sample_rate_hz", 48000.0), 8000.0, 96000.0) / 1000.0
-	s._text(868, 188, "Real %.1f kHz Waveform Envelope (Rust)" % sr_khz, 12, s.ink, true)
-	var wf_mid_y: float = 266.0
+	s._text(868, 186, "Normalized Peak Envelope (%.1f kHz Rust)" % sr_khz, 11, s.ink, true)
+	s._text(868, 200, _clip(str(clk.get("label", "")), 44), 10, s.accent if clk_mode == "audio-est" else s.muted, clk_mode == "audio-est")
+	var wf_mid_y: float = 268.0
+	if use_trace:
+		var grid_col := Color(s.faint.r, s.faint.g, s.faint.b, 0.55)
+		s.draw_line(Vector2(868, wf_mid_y - 52.0), Vector2(1188, wf_mid_y - 52.0), grid_col, 1.0)
+		s.draw_line(Vector2(868, wf_mid_y + 52.0), Vector2(1188, wf_mid_y + 52.0), grid_col, 1.0)
+		for gx_i in 5:
+			var gx_pos: float = 868.0 + float(gx_i) * 79.0
+			s.draw_line(Vector2(gx_pos, 210.0), Vector2(gx_pos, 326.0), grid_col, 1.0)
 	s.draw_line(Vector2(868, wf_mid_y), Vector2(1188, wf_mid_y), s.faint, 1.0)
 	var raw_peaks: Variant = p.get("waveform_peaks", [])
 	var wpeaks: Array = raw_peaks if raw_peaks is Array else []
 	var peak_count: int = mini(wpeaks.size(), 256)
+	# Optional restrained decorative ghost trace from previous preset (never obscures current reading)
+	if use_trace and not is_vac_s and not prev_sound_peaks.is_empty() and prev_sound_peaks != wpeaks:
+		var g_count: int = mini(prev_sound_peaks.size(), 256)
+		if g_count > 1:
+			var g_pts := PackedVector2Array()
+			var g_w: float = 316.0 / float(g_count)
+			for gi in g_count:
+				var gpv: Variant = prev_sound_peaks[gi]
+				var gmag: float = clampf(float(gpv), 0.0, 1.0) if (gpv is int or gpv is float) else 0.0
+				g_pts.append(Vector2(868.0 + float(gi) * g_w + g_w * 0.5, wf_mid_y - maxf(gmag * 56.0, 1.0)))
+			var g_col := Color(s.muted.r, s.muted.g, s.muted.b, 0.38)
+			s.draw_polyline(g_pts, g_col, 1.2, true)
 	if peak_count > 0:
 		var bar_w: float = 316.0 / float(peak_count)
-		var play_prog: float = clampf(fun_anim_t / maxf(fun_anim_dur, 0.2), 0.0, 1.0) if fun_anim_active else -1.0
+		var env_hi := PackedVector2Array()
+		var env_lo := PackedVector2Array()
 		for bi in peak_count:
 			var pv: Variant = wpeaks[bi]
 			var mag: float = clampf(float(pv), 0.0, 1.0) if (pv is int or pv is float) else 0.0
-			var bh: float = maxf(mag * 62.0, 1.2)
+			var bh: float = maxf(mag * 56.0, 1.2)
 			var bx: float = 868.0 + float(bi) * bar_w
 			var b_frac: float = float(bi) / float(maxi(peak_count - 1, 1))
 			var bcol: Color = s.accent if (play_prog >= 0.0 and b_frac <= play_prog) else s.muted
-			s.draw_rect(Rect2(bx, wf_mid_y - bh, maxf(bar_w - 1.2, 1.5), bh * 2.0), bcol)
+			if use_trace:
+				var bar_fill := Color(bcol.r, bcol.g, bcol.b, 0.55)
+				s.draw_rect(Rect2(bx, wf_mid_y - bh, maxf(bar_w - 1.2, 1.5), bh * 2.0), bar_fill)
+				env_hi.append(Vector2(bx + bar_w * 0.5, wf_mid_y - bh))
+				env_lo.append(Vector2(bx + bar_w * 0.5, wf_mid_y + bh))
+			else:
+				s.draw_rect(Rect2(bx, wf_mid_y - bh, maxf(bar_w - 1.2, 1.5), bh * 2.0), bcol)
+		if use_trace and env_hi.size() > 1:
+			s.draw_polyline(env_hi, s.ink, 1.4, true)
+			s.draw_polyline(env_lo, s.muted, 1.0, true)
 		if play_prog >= 0.0:
 			var cur_x: float = 868.0 + play_prog * 316.0
-			s.draw_line(Vector2(cur_x, 198.0), Vector2(cur_x, 336.0), s.ink, 1.6)
-	s._text(868, 342, "4× TP: %.2f dBFS   ·   f0: %.1f Hz" % [_num(p, "intersample_true_peak_dbfs", -144.0), _num(p, "fundamental_hz", 0.0)], 11, s.muted)
+			var cur_col: Color = s.accent if clk_mode == "audio-est" else s.ink
+			s.draw_line(Vector2(cur_x, 206.0), Vector2(cur_x, 330.0), cur_col, 1.8)
+	s._text(868, 342, "4x TP: %.2f dBFS   |   f0: %.1f Hz" % [_num(p, "intersample_true_peak_dbfs", -144.0), _num(p, "fundamental_hz", 0.0)], 11, s.muted)
 
 	var caption: String = str(p.get("fun_caption", "")) if fun_on else str(p.get("science_caption", ""))
 	s._text(372, 396, _clip(caption, 104), 14, s.ink, true)
