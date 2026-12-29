@@ -294,10 +294,10 @@ new implementation revisions without changing their request or report schemas.
 
 ## Dependency and build-script scope
 
-[Cargo.toml](../Cargo.toml) declares four direct registry dependencies and
+[Cargo.toml](../Cargo.toml) declares five direct registry dependencies and
 disables their default features at the workspace declaration (exact pins for
-`serde`, `serde_json_canonicalizer`, and `sha2`; `serde_json` locked in
-`Cargo.lock`):
+`serde`, `serde_json_canonicalizer`, `sha2`, and `fips204`; `serde_json` locked
+in `Cargo.lock`):
 
 | Direct dependency | Locked version | Explicit workspace features |
 | --- | --- | --- |
@@ -305,18 +305,21 @@ disables their default features at the workspace declaration (exact pins for
 | `serde_json` | 1.0.157 | `std`, `float_roundtrip` |
 | `serde_json_canonicalizer` | 0.4.1 | None |
 | `sha2` | 0.11.3 | None |
+| `fips204` | 0.5.2 | `ml-dsa-87` |
 
 Canonicalization enables the transitive `default` feature of `serde` and
 `serde_json`; each of those defaults enables only `std` at the pinned version.
 The policy permits that resolved feature set explicitly. Serde's `derive`
 feature is not enabled; the adapter uses its visitor interfaces directly.
-SHA-256 has no enabled named features. See the
+SHA-256/SHA-384/SHA-512 (`sha2`) has no enabled named features, and `fips204`
+enables only `ml-dsa-87` (no `default-rng` or OS RNG crate). See the
 [Serde feature contract](https://serde.rs/feature-flags.html) and
 [the pinned package documentation](https://docs.rs/serde/1.0.230/serde/).
 
-The active external graph across supported targets contains these 17 packages,
-fixed in [Cargo.lock](../Cargo.lock). Windows x64 selects 16; `libc` is selected
-for the ARM64 Linux and Apple CPU-detection paths:
+The active external graph across supported targets contains 33 packages across
+29 crate names, fixed in [Cargo.lock](../Cargo.lock). Windows x64 selects 31;
+`libc` and `cpufeatures` `0.2.17` are selected for ARM64 Linux and Apple
+CPU-detection paths:
 
 | Package | Version | Role |
 | --- | --- | --- |
@@ -328,21 +331,32 @@ for the ARM64 Linux and Apple CPU-detection paths:
 | `zmij` | 1.0.23 | Floating-point formatting |
 | `serde_json_canonicalizer` | 0.4.1 | RFC 8785 serialization of strict, owned JSON values |
 | `ryu-js` | 1.0.4 | ECMAScript-compatible number serialization for canonicalization |
-| `sha2` | 0.11.3 | SHA-256 fingerprints |
+| `sha2` | 0.11.3 | SHA-256, SHA-384, and SHA-512 digests |
+| `fips204` | 0.5.2 | Pure-Rust NIST FIPS 204 ML-DSA-87 signature verification (`ml-dsa-87` only) |
+| `rand_core` | 0.6.4 | Core RNG traits for `fips204` (no OS RNG feature enabled) |
+| `sha3` | 0.10.9 | Pure-Rust SHAKE128/SHAKE256 for `fips204`, with `zeroize` |
+| `keccak` | 0.1.6 | Pure-Rust Keccak-f permutation for `sha3` |
+| `generic-array` | 0.14.7 | Fixed-size array traits for `digest` 0.10 (`more_lengths`) |
+| `version_check` | 0.9.5 | Build-time rustc version check for `generic-array` |
+| `zeroize` | 1.9.2 | Secret zeroization on drop for `fips204` and `sha3` (`zeroize_derive`) |
+| `zeroize_derive` | 1.5.0 | Proc-macro derive for `zeroize` |
+| `proc-macro2` | 1.0.107 | Proc-macro token stream support for `zeroize_derive` |
+| `quote` | 1.0.47 | Quasi-quoting macro support for `zeroize_derive` |
+| `syn` | 2.0.119 | Rust syntax parser for `zeroize_derive` |
+| `unicode-ident` | 1.0.27 | Identifier tables for `proc-macro2` and `syn` (`Unicode-3.0`) |
 | `cfg-if` | 1.0.5 | Compile-time platform selection |
-| `cpufeatures` | 0.3.2 | Platform CPU-feature detection for SHA-256 |
-| `digest` | 0.11.3 | Digest interfaces, with `default` and `block-api` |
-| `block-buffer` | 0.12.2 | Digest block buffering |
-| `crypto-common` | 0.2.2 | Shared cryptographic traits |
-| `hybrid-array` | 0.4.16 | Fixed-size arrays for the digest implementation |
+| `cpufeatures` | 0.2.17 / 0.3.2 | Platform CPU-feature detection for `keccak` (aarch64) and `sha2` |
+| `digest` | 0.10.7 / 0.11.3 | Digest interfaces for `sha3` (0.10) and `sha2` (0.11) |
+| `block-buffer` | 0.10.4 / 0.12.2 | Digest block buffering for `digest` 0.10 and 0.11 |
+| `crypto-common` | 0.1.7 / 0.2.2 | Shared cryptographic traits for `digest` 0.10 and 0.11 |
+| `hybrid-array` | 0.4.16 | Fixed-size arrays for `digest` 0.11 |
 | `typenum` | 1.20.1 | Type-level integers, with `const-generics` |
 | `libc` | 0.2.191 | Target-conditioned CPU-detection FFI |
 
-The lockfile also contains `serde_derive`, `proc-macro2`, `quote`, `syn`, and
-`unicode-ident`. Those five packages belong to inactive optional or
-target-conditioned edges; their presence in the 22-package external lockfile
-graph or an unfiltered metadata graph does not mean they are compiled into
-this workspace. Inspect the host graph with
+The lockfile also contains `serde_derive` `1.0.230` and `syn` `3.0.10`. Those
+two packages belong to inactive optional edges; their presence in the
+35-package external lockfile graph or an unfiltered metadata graph does not
+mean they are compiled into this workspace. Inspect the host graph with
 `cargo tree --locked --edges normal,build`, or select a supported target with
 `--target aarch64-apple-darwin`. Inspect features with
 `cargo tree --locked --edges features`. A blanket `--target all` also includes
@@ -359,7 +373,7 @@ the project's Rust sources; it does not prohibit unsafe implementations inside
 the standard library or external dependencies. Neither the dependency
 allowlist nor the source lint proves whole-program memory safety.
 
-There are no workspace build scripts. The six permitted dependency scripts
+There are no workspace build scripts. The nine permitted dependency scripts
 were reviewed at the locked versions:
 
 | Package | Reviewed build-time behavior |
@@ -370,6 +384,9 @@ were reviewed at the locked versions:
 | `zmij` | Probes compiler version and reads Cargo optimization settings |
 | `cpufeatures` | Queries `$RUSTC --print target-features` for target architecture feature cfg emission (no network or C/C++ build) |
 | `libc` | Reads compiler and target configuration, probes `rustc --version` through any configured wrapper, attempts `emcc -dumpversion`, and probes `freebsd-version` only when `LIBC_CI` is set |
+| `generic-array` | Checks minimum `rustc` version (`1.41.0`) via `version_check` and emits `relaxed_coherence` cfg |
+| `proc-macro2` | Probes `rustc` version and `proc_macro` span API support via local compiler metadata probes |
+| `quote` | Probes `rustc` version to emit `no_diagnostic_namespace` cfg check |
 
 These script bodies contain no network client or native C/C++ build invocation.
 The `libc` script's `emcc` call is a version query, not a compilation step; the
@@ -382,11 +399,14 @@ version, or build-script change needs a corresponding policy review.
 ## Verification and promotion
 
 [The dependency policy](../.cargo/deny.toml), enforced by `cargo-deny` 0.22.3,
-allows only the 17 reviewed external packages, their reviewed feature sets,
-six build scripts, and the crates.io registry. It rejects duplicate versions,
-unreviewed registry or Git sources, and unapproved licenses; the accepted
-license choices are Apache-2.0 and MIT. Advisory exceptions are empty. The
-policy examines the workspace with all features enabled.
+allows only the 29 reviewed external crate names (33 active packages across
+supported targets), their reviewed feature sets, nine build scripts, and the
+crates.io registry. It rejects unreviewed duplicate versions (with exact
+transitive skips only for the RustCrypto `digest` 0.10 sub-graph required by
+`fips204 -> sha3`), unreviewed registry or Git sources, and unapproved
+licenses; the accepted license choices are `Apache-2.0`, `MIT`, and
+`Unicode-3.0`. Advisory exceptions are empty. The policy examines the
+workspace with all features enabled.
 
 The implemented [Rust CI jobs](../.github/workflows/ci.yml) build and test on
 Linux, macOS, and Windows. The quality job checks formatting, Clippy and rustdoc

@@ -115,6 +115,8 @@ fn wave9_field_surrogate_doctor_config_and_update_cli_work() {
     assert_eq!(cp, 0, "fart update policy must emit JSON agility policy");
     assert!(op.contains("fart.tuf-agility-policy/v1"));
     assert!(op.contains("ml-dsa-87"));
+    assert!(op.contains("\"backend_status\":\"native-fips204-ml-dsa-87\""));
+    assert!(op.contains("\"fips_validation_claimed\":false"));
     assert!(op.contains("\"min_tls_version\":\"1.3\""));
     assert_ne!(run_cli(&["update", "policy", "--extra"]).0, 0);
 

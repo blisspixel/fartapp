@@ -255,7 +255,7 @@ per crate). Read the [session contract](PLAY_SESSION.md) and
 [production assurance case](ASSURANCE_CASE.md) for exact limits and nonclaims.
 
 The dependency gate is `cargo deny --locked check` with the reviewed
-[configuration](../.cargo/deny.toml), locking 22 external crates (28 total
+[configuration](../.cargo/deny.toml), locking 35 external crates (41 total
 workspace + external packages) with `unsafe_code = "forbid"` across all six
 workspace crates. Coverage is collected with:
 

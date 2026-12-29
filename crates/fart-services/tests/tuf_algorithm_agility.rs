@@ -5,12 +5,14 @@
 use fart_services::ed25519::derive_public_key;
 use fart_services::lab10::sign_tuf_update_bundle;
 use fart_services::tuf_agile::{
-    ML_DSA_87_PUBLIC_KEY_BYTES, ML_DSA_87_SIGNATURE_BYTES, MlDsa87Verifier, TUF_BUNDLE_V2_SCHEMA,
-    TUF_ROOT_V2_SCHEMA, TufDigestAlg, TufSigSuite, TufSuitePolicy, TufTrustState,
-    UnavailableMlDsa87Verifier, canonical_bundle_v2_signing_payload,
-    canonical_root_v2_signing_payload, key_id_for_raw_pubkey, parse_ed25519_seed_hex,
-    sign_v2_payload_ed25519, tuf_agility_policy_json, verify_root_rotation_chain,
-    verify_tuf_agile_bundle, verify_tuf_agile_bundle_reader,
+    ML_DSA_87_PUBLIC_KEY_BYTES, ML_DSA_87_SIGNATURE_BYTES, MlDsa87Verifier, NativeMlDsa87Verifier,
+    TUF_BUNDLE_V2_SCHEMA, TUF_ROOT_V2_SCHEMA, TufDigestAlg, TufSigSuite, TufSuitePolicy,
+    TufTrustState, UnavailableMlDsa87Verifier, canonical_bundle_v2_signing_payload,
+    canonical_root_v2_signing_payload, default_ml_dsa_87_verifier, derive_ml_dsa_87_public_key,
+    key_id_for_raw_pubkey, parse_ed25519_seed_hex, sign_v2_payload_ed25519,
+    sign_v2_payload_ml_dsa_87, tuf_agility_policy_json, verify_root_rotation_chain,
+    verify_root_rotation_chain_default, verify_tuf_agile_bundle, verify_tuf_agile_bundle_default,
+    verify_tuf_agile_bundle_reader, verify_tuf_agile_bundle_reader_default,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256, Sha512};
@@ -208,6 +210,10 @@ fn tuf_v2_agility_root_rotation_and_historical_v1_preservation() {
     assert!(policy_json.contains("\"min_tls_version\":\"1.3\""));
     assert!(policy_json.contains("\"pubkey_bytes\":2592"));
     assert!(policy_json.contains("\"signature_bytes\":4627"));
+    assert!(policy_json.contains("\"status\":\"active-pure-rust-fips204\""));
+    assert!(policy_json.contains("\"backend_status\":\"native-fips204-ml-dsa-87\""));
+    assert!(policy_json.contains("\"key_separation_policy\":\"rfc-10073-section-9.3-enforced\""));
+    assert!(policy_json.contains("\"fips_validation_claimed\":false"));
     assert!(policy_json.contains("\"pq_certification_claimed\":false"));
     assert!(policy_json.contains("\"live_pq_keys_issued\":false"));
     assert_eq!(TufSigSuite::parse("ed25519").unwrap(), TufSigSuite::Ed25519);
@@ -1155,5 +1161,373 @@ fn tuf_v2_schema_boundary_and_malformed_field_refusals() {
         )
         .unwrap_err()
         .contains("cannot read target payload")
+    );
+}
+
+fn flip_single_bit_in_hex(hex: &str, byte_index: usize, bit_mask: u8) -> String {
+    let mut bytes = Vec::with_capacity(hex.len() / 2);
+    for i in 0..(hex.len() / 2) {
+        bytes.push(u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("valid hex"));
+    }
+    bytes[byte_index] ^= bit_mask;
+    hex_lower(&bytes)
+}
+
+#[test]
+fn native_fips204_mldsa87_end_to_end_rotation_and_target_verification() {
+    let verifier = default_ml_dsa_87_verifier();
+    assert_eq!(verifier.backend_status(), "native-fips204-ml-dsa-87");
+    assert_eq!(
+        NativeMlDsa87Verifier.backend_status(),
+        "native-fips204-ml-dsa-87"
+    );
+
+    let ed_seed_1 = *b"fartapp-fips204-ed25519-root-001";
+    let ed_seed_2 = *b"fartapp-fips204-ed25519-root-002";
+    let pq_seed_2 = *b"fartapp-fips204-mldsa87-root-002";
+    let pq_seed_3 = *b"fartapp-fips204-mldsa87-root-003";
+    let pq_wrong_seed = *b"fartapp-fips204-mldsa87-wrong-99";
+
+    let pq_pk_2 = derive_ml_dsa_87_public_key(&pq_seed_2);
+    let pq_pk_3 = derive_ml_dsa_87_public_key(&pq_seed_3);
+    assert_eq!(pq_pk_2.len(), ML_DSA_87_PUBLIC_KEY_BYTES);
+    assert_eq!(pq_pk_3.len(), ML_DSA_87_PUBLIC_KEY_BYTES);
+    assert_ne!(pq_pk_2, pq_pk_3);
+
+    // Root v1: LegacyEd25519 baseline.
+    let root_v1_doc = make_root_doc(
+        1,
+        500,
+        "legacy-ed25519",
+        256,
+        1,
+        vec![ed_key_entry(&ed_seed_1)],
+    );
+    let trust_v1 =
+        TufTrustState::from_pinned_root_json(&root_v1_doc.to_string()).expect("pin v1 root");
+
+    // Root v2: DualTransition (Ed25519 + real FIPS 204 ML-DSA-87, SHA-384 minimum).
+    let root_v2_unsigned = make_root_doc(
+        2,
+        600,
+        "dual-transition",
+        384,
+        1,
+        vec![ed_key_entry(&ed_seed_2), pq_key_entry(&pq_pk_2)],
+    );
+    let msg_r2 = canonical_root_v2_signing_payload(&root_v2_unsigned).expect("root v2 payload");
+    let sig_r2_pq = sign_v2_payload_ml_dsa_87(&pq_seed_2, &msg_r2).expect("sign root v2 ml-dsa-87");
+    assert_eq!(
+        sig_r2_pq["sig"].as_str().unwrap().len(),
+        ML_DSA_87_SIGNATURE_BYTES * 2
+    );
+    let root_v2_signed = attach_sigs(
+        root_v2_unsigned,
+        vec![
+            sign_v2_payload_ed25519(&ed_seed_1, &msg_r2),
+            sign_v2_payload_ed25519(&ed_seed_2, &msg_r2),
+            sig_r2_pq,
+        ],
+    );
+
+    // Explicit UnavailableMlDsa87Verifier stub still fails closed.
+    assert!(
+        verify_root_rotation_chain(
+            &trust_v1,
+            &[&root_v2_signed],
+            100,
+            &UnavailableMlDsa87Verifier
+        )
+        .unwrap_err()
+        .contains("not compiled in")
+    );
+
+    // Root v3: PostQuantumOnly (real FIPS 204 ML-DSA-87 only, SHA-512 minimum).
+    let root_v3_unsigned = make_root_doc(
+        3,
+        700,
+        "post-quantum-only",
+        512,
+        1,
+        vec![pq_key_entry(&pq_pk_3)],
+    );
+    let msg_r3 = canonical_root_v2_signing_payload(&root_v3_unsigned).expect("root v3 payload");
+    let root_v3_signed = attach_sigs(
+        root_v3_unsigned,
+        vec![
+            sign_v2_payload_ed25519(&ed_seed_2, &msg_r3),
+            sign_v2_payload_ml_dsa_87(&pq_seed_2, &msg_r3).expect("sign r3 with v2 pq"),
+            sign_v2_payload_ml_dsa_87(&pq_seed_3, &msg_r3).expect("sign r3 with v3 pq"),
+        ],
+    );
+
+    // Default native verifier executes v1 -> v2 and v1 -> v2 -> v3 rotations.
+    let trust_v2 = verify_root_rotation_chain_default(&trust_v1, &[&root_v2_signed], 100)
+        .expect("native v1 -> v2 rotation");
+    assert_eq!(trust_v2.root.version, 2);
+    assert_eq!(trust_v2.root.suite_policy, TufSuitePolicy::DualTransition);
+
+    let trust_v3 =
+        verify_root_rotation_chain_default(&trust_v1, &[&root_v2_signed, &root_v3_signed], 100)
+            .expect("native v1 -> v2 -> v3 rotation");
+    assert_eq!(trust_v3.root.version, 3);
+    assert_eq!(trust_v3.rotations_applied, 2);
+    assert_eq!(trust_v3.root.suite_policy, TufSuitePolicy::PostQuantumOnly);
+
+    // Target verification under v2 (dual-transition) with real Ed25519 + ML-DSA-87 signatures.
+    let payload = b"fartapp-native-fips204-release-bundle-v0.9.0";
+    let dual_bundle = make_v2_bundle(2, 20, 500, payload, &[TufDigestAlg::Sha384]);
+    let msg_dual = canonical_bundle_v2_signing_payload(&dual_bundle).expect("dual payload");
+    let dual_pq_sig = sign_v2_payload_ml_dsa_87(&pq_seed_2, &msg_dual).expect("sign dual pq");
+    let dual_signed = attach_sigs(
+        dual_bundle.clone(),
+        vec![
+            sign_v2_payload_ed25519(&ed_seed_2, &msg_dual),
+            dual_pq_sig.clone(),
+        ],
+    );
+    let dual_receipt = verify_tuf_agile_bundle_default(&dual_signed, payload, 20, 100, &trust_v2)
+        .expect("native dual-transition bundle verifies");
+    assert!(dual_receipt.contains("\"verified\":true"));
+    assert!(dual_receipt.contains("\"pq_backend_status\":\"native-fips204-ml-dsa-87\""));
+    assert!(dual_receipt.contains("\"fips_validation_claimed\":false"));
+    assert!(dual_receipt.contains("\"pq_certification_claimed\":false"));
+
+    // Streaming reader default entrypoint verifies cleanly under v3 (post-quantum-only).
+    let pq_bundle = make_v2_bundle(3, 30, 600, payload, &[TufDigestAlg::Sha512]);
+    let msg_pq = canonical_bundle_v2_signing_payload(&pq_bundle).expect("pq payload");
+    let pq_sig = sign_v2_payload_ml_dsa_87(&pq_seed_3, &msg_pq).expect("sign pq-only");
+    let pq_signed = attach_sigs(pq_bundle.clone(), vec![pq_sig.clone()]);
+    let pq_receipt = verify_tuf_agile_bundle_reader_default(
+        &pq_signed,
+        std::io::Cursor::new(payload),
+        1024 * 1024,
+        30,
+        100,
+        &trust_v3,
+    )
+    .expect("native post-quantum-only bundle verifies");
+    assert!(pq_receipt.contains("\"suite_policy\":\"post-quantum-only\""));
+    assert!(pq_receipt.contains("\"pq_backend_status\":\"native-fips204-ml-dsa-87\""));
+    assert!(pq_receipt.contains("\"fips_validation_claimed\":false"));
+
+    // Single-bit signature tamper rejection at start, middle, and end of the 4,627-byte signature.
+    for bit_pos in [0usize, 2_313, ML_DSA_87_SIGNATURE_BYTES - 1] {
+        let mut tampered_sig = pq_sig.clone();
+        let orig_hex = tampered_sig["sig"].as_str().unwrap().to_owned();
+        tampered_sig["sig"] = Value::String(flip_single_bit_in_hex(&orig_hex, bit_pos, 0x01));
+        let tampered_bundle = attach_sigs(pq_bundle.clone(), vec![tampered_sig]);
+        let err = verify_tuf_agile_bundle_default(&tampered_bundle, payload, 30, 100, &trust_v3)
+            .unwrap_err();
+        assert!(
+            err.contains("invalid ml-dsa-87 signature"),
+            "expected signature tamper rejection at byte {bit_pos}, got: {err}"
+        );
+    }
+
+    // Single-bit payload tamper rejection (target bytes flipped by 1 bit).
+    let mut tampered_payload = payload.to_vec();
+    tampered_payload[7] ^= 0x01;
+    let payload_err =
+        verify_tuf_agile_bundle_default(&pq_signed, &tampered_payload, 30, 100, &trust_v3)
+            .unwrap_err();
+    assert!(payload_err.contains("digest mismatch"));
+
+    // Single-bit signed metadata tamper rejection (expires_tick perturbed by 1 without re-signing).
+    let mut tampered_meta = pq_bundle.clone();
+    tampered_meta["root"]["expires_tick"] = json!(601);
+    let tampered_meta_signed = attach_sigs(tampered_meta, vec![pq_sig.clone()]);
+    let meta_err =
+        verify_tuf_agile_bundle_default(&tampered_meta_signed, payload, 30, 100, &trust_v3)
+            .unwrap_err();
+    assert!(meta_err.contains("invalid ml-dsa-87 signature"));
+
+    // Wrong-key rejection: unpinned real ML-DSA-87 keypair AND forged signature impersonating pinned key_id.
+    let wrong_sig = sign_v2_payload_ml_dsa_87(&pq_wrong_seed, &msg_pq).expect("sign wrong key");
+    let wrong_key_bundle = attach_sigs(pq_bundle.clone(), vec![wrong_sig.clone()]);
+    assert!(
+        verify_tuf_agile_bundle_default(&wrong_key_bundle, payload, 30, 100, &trust_v3)
+            .unwrap_err()
+            .contains("post-quantum-only requires")
+    );
+    let mut impersonated_sig = wrong_sig;
+    impersonated_sig["key_id"] = Value::String(key_id_for_raw_pubkey(&pq_pk_3));
+    let impersonated_bundle = attach_sigs(pq_bundle, vec![impersonated_sig]);
+    assert!(
+        verify_tuf_agile_bundle_default(&impersonated_bundle, payload, 30, 100, &trust_v3)
+            .unwrap_err()
+            .contains("invalid ml-dsa-87 signature")
+    );
+}
+
+#[test]
+fn rfc10073_section_9_3_key_separation_enforced() {
+    let ed_seed_1 = *b"fartapp-rfc10073-ed25519-key-001";
+    let ed_seed_2 = *b"fartapp-rfc10073-ed25519-key-002";
+    let pq_seed_2 = *b"fartapp-rfc10073-mldsa87-key-002";
+    let ed_pk_1 = derive_public_key(&ed_seed_1);
+    let ed_pk_2 = derive_public_key(&ed_seed_2);
+    let pq_pk_2 = derive_ml_dsa_87_public_key(&pq_seed_2);
+    let payload = b"rfc10073-key-separation-target";
+
+    // 1. Raw Ed25519 key material embedded in an ML-DSA-87 public key inside a dual-transition root is rejected.
+    let mut overlapping_pq_pk = pq_pk_2;
+    overlapping_pq_pk[..32].copy_from_slice(&ed_pk_2);
+    let overlap_root = make_root_doc(
+        1,
+        500,
+        "dual-transition",
+        384,
+        1,
+        vec![ed_key_entry(&ed_seed_2), pq_key_entry(&overlapping_pq_pk)],
+    );
+    let err = TufTrustState::from_pinned_root_json(&overlap_root.to_string()).unwrap_err();
+    assert!(err.contains("RFC 10073 section 9.3"));
+
+    // 2. Incompatible suite keys inside single-suite roots are rejected.
+    let legacy_with_pq = make_root_doc(
+        1,
+        500,
+        "legacy-ed25519",
+        256,
+        1,
+        vec![ed_key_entry(&ed_seed_1), pq_key_entry(&pq_pk_2)],
+    );
+    assert!(
+        TufTrustState::from_pinned_root_json(&legacy_with_pq.to_string())
+            .unwrap_err()
+            .contains("RFC 10073 section 9.3")
+    );
+    let pq_with_ed = make_root_doc(
+        1,
+        500,
+        "post-quantum-only",
+        384,
+        1,
+        vec![pq_key_entry(&pq_pk_2), ed_key_entry(&ed_seed_1)],
+    );
+    assert!(
+        TufTrustState::from_pinned_root_json(&pq_with_ed.to_string())
+            .unwrap_err()
+            .contains("RFC 10073 section 9.3")
+    );
+
+    // 3. Cross-rotation raw Ed25519 key material reuse inside a rotated root's ML-DSA-87 key is rejected.
+    let trust_v1 = TufTrustState::from_pinned_root_json(
+        &make_root_doc(
+            1,
+            500,
+            "legacy-ed25519",
+            256,
+            1,
+            vec![ed_key_entry(&ed_seed_1)],
+        )
+        .to_string(),
+    )
+    .expect("pin v1");
+    let mut cross_rot_pq_pk = pq_pk_2;
+    cross_rot_pq_pk[64..96].copy_from_slice(&ed_pk_1);
+    let cross_rot_v2 = attach_sigs(
+        make_root_doc(
+            2,
+            600,
+            "dual-transition",
+            384,
+            1,
+            vec![ed_key_entry(&ed_seed_2), pq_key_entry(&cross_rot_pq_pk)],
+        ),
+        vec![],
+    );
+    assert!(
+        verify_root_rotation_chain_default(&trust_v1, &[&cross_rot_v2], 100)
+            .unwrap_err()
+            .contains("RFC 10073 section 9.3")
+    );
+
+    // Build a valid dual-transition root to test bundle signature key-separation rules.
+    let trust_dual = TufTrustState::from_pinned_root_json(
+        &make_root_doc(
+            2,
+            600,
+            "dual-transition",
+            384,
+            1,
+            vec![ed_key_entry(&ed_seed_2), pq_key_entry(&pq_pk_2)],
+        )
+        .to_string(),
+    )
+    .expect("pin dual root");
+    let dual_bundle = make_v2_bundle(2, 20, 500, payload, &[TufDigestAlg::Sha384]);
+    let msg_dual = canonical_bundle_v2_signing_payload(&dual_bundle).expect("dual msg");
+    let valid_ed_sig = sign_v2_payload_ed25519(&ed_seed_2, &msg_dual);
+    let valid_pq_sig = sign_v2_payload_ml_dsa_87(&pq_seed_2, &msg_dual).expect("pq sig");
+
+    // 4. Same key_id reused across Ed25519 and ML-DSA-87 slots in a dual-transition bundle is rejected.
+    let reused_unpinned_id = "ab".repeat(32);
+    let cross_suite_sigs = attach_sigs(
+        dual_bundle.clone(),
+        vec![
+            valid_ed_sig.clone(),
+            valid_pq_sig.clone(),
+            json!({
+                "key_id": reused_unpinned_id,
+                "suite": "ed25519",
+                "sig": "11".repeat(64),
+            }),
+            json!({
+                "key_id": reused_unpinned_id,
+                "suite": "ml-dsa-87",
+                "sig": "22".repeat(ML_DSA_87_SIGNATURE_BYTES),
+            }),
+        ],
+    );
+    assert!(
+        verify_tuf_agile_bundle_default(&cross_suite_sigs, payload, 20, 100, &trust_dual)
+            .unwrap_err()
+            .contains("reused across incompatible suites")
+    );
+
+    // 5. Duplicate signature entry for the same key_id is rejected.
+    let dup_key_id_sigs = attach_sigs(
+        dual_bundle.clone(),
+        vec![
+            valid_ed_sig.clone(),
+            valid_ed_sig.clone(),
+            valid_pq_sig.clone(),
+        ],
+    );
+    assert!(
+        verify_tuf_agile_bundle_default(&dup_key_id_sigs, payload, 20, 100, &trust_dual)
+            .unwrap_err()
+            .contains("duplicate signature for key_id")
+    );
+
+    // 6. Duplicate raw signature bytes across two distinct key_ids is rejected.
+    let mut cloned_sig_other_id = valid_ed_sig.clone();
+    cloned_sig_other_id["key_id"] = Value::String("cd".repeat(32));
+    let dup_sig_bytes = attach_sigs(
+        dual_bundle,
+        vec![valid_ed_sig, cloned_sig_other_id, valid_pq_sig],
+    );
+    assert!(
+        verify_tuf_agile_bundle_default(&dup_sig_bytes, payload, 20, 100, &trust_dual)
+            .unwrap_err()
+            .contains("duplicate signature bytes")
+    );
+
+    // 7. Incompatible suite signature on a legacy-ed25519 bundle is rejected.
+    let legacy_bundle = make_v2_bundle(1, 10, 400, payload, &[TufDigestAlg::Sha256]);
+    let legacy_msg = canonical_bundle_v2_signing_payload(&legacy_bundle).expect("legacy msg");
+    let legacy_with_pq_sig = attach_sigs(
+        legacy_bundle,
+        vec![
+            sign_v2_payload_ed25519(&ed_seed_1, &legacy_msg),
+            sign_v2_payload_ml_dsa_87(&pq_seed_2, &legacy_msg).expect("pq sig"),
+        ],
+    );
+    assert!(
+        verify_tuf_agile_bundle_default(&legacy_with_pq_sig, payload, 10, 100, &trust_v1)
+            .unwrap_err()
+            .contains("RFC 10073 section 9.3")
     );
 }

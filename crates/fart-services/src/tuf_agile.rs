@@ -1,20 +1,23 @@
 //! Algorithm-agile TUF v2 update metadata, SHA-384/SHA-512 digest agility,
-//! FIPS 204 ML-DSA-87 wire readiness, TLS 1.3 minimum fetch policy, and
-//! authenticated offline root rotation (`#139`).
+//! native pure-Rust FIPS 204 ML-DSA-87 verification, RFC 10073 section 9.3
+//! key-separation rules, TLS 1.3 minimum fetch policy, and authenticated
+//! offline root rotation (`#139`).
 //!
 //! Uses only the audited workspace crates (`serde`, `serde_json`,
-//! `serde_json_canonicalizer`, `sha2`) under `#![forbid(unsafe_code)]`.
+//! `serde_json_canonicalizer`, `sha2`, `fips204`) under `#![forbid(unsafe_code)]`.
 //! Historical `fart.tuf-update-bundle/v1` bundles remain verifiable whenever
 //! the active trust root policy permits `legacy-ed25519` and 256-bit digests.
 //!
 //! No custom lattice cryptography is invented here: `ml-dsa-87` verification
-//! uses an explicit [`MlDsa87Verifier`] backend trait whose compiled-in default
-//! ([`UnavailableMlDsa87Verifier`]) fails closed until a maintained, audited
-//! FIPS 204 Rust crate is adopted.
+//! defaults to [`NativeMlDsa87Verifier`] backed by the pure-Rust `fips204`
+//! crate, while [`UnavailableMlDsa87Verifier`] remains available as an
+//! explicit fail-closed stub for tests and policy audits. FIPS 140-3 CMVP
+//! module validation is not claimed (`fips_validation_claimed: false`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
+use fips204::traits::{KeyGen as _, SerDes as _, Signer as _, Verifier as _};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256, Sha384, Sha512};
 
@@ -45,6 +48,9 @@ pub const ML_DSA_87_PUBLIC_KEY_BYTES: usize = 2_592;
 
 /// FIPS 204 ML-DSA-87 (CNSA 2.0 Category 5) signature byte length.
 pub const ML_DSA_87_SIGNATURE_BYTES: usize = 4_627;
+
+const _: () = assert!(fips204::ml_dsa_87::PK_LEN == ML_DSA_87_PUBLIC_KEY_BYTES);
+const _: () = assert!(fips204::ml_dsa_87::SIG_LEN == ML_DSA_87_SIGNATURE_BYTES);
 
 /// Ed25519 (RFC 8032) public key byte length.
 pub const ED25519_PUBLIC_KEY_BYTES: usize = 32;
@@ -202,10 +208,11 @@ impl TufSuitePolicy {
 
 /// Pluggable FIPS 204 ML-DSA-87 verification backend boundary.
 ///
-/// Production builds use [`UnavailableMlDsa87Verifier`] (failing closed) until
-/// a maintained, audited FIPS 204 crate passes dependency review.
+/// Production builds default to [`NativeMlDsa87Verifier`] backed by the
+/// pure-Rust `fips204` crate; [`UnavailableMlDsa87Verifier`] remains available
+/// as an explicit fail-closed stub.
 pub trait MlDsa87Verifier {
-    /// Human-readable backend status reported in receipts (`"not-compiled-in"` or provider id).
+    /// Human-readable backend status reported in receipts (e.g. `"native-fips204-ml-dsa-87"` or `"not-compiled-in"`).
     fn backend_status(&self) -> &'static str;
 
     /// Verify a raw FIPS 204 ML-DSA-87 signature (4,627 bytes) under a 2,592-byte public key.
@@ -217,7 +224,39 @@ pub trait MlDsa87Verifier {
     ) -> Result<bool, String>;
 }
 
-/// Default fail-closed ML-DSA-87 verifier used when no PQ backend crate is compiled in.
+/// Default native pure-Rust NIST FIPS 204 ML-DSA-87 verifier (`fips204`).
+///
+/// Performs FIPS 204 Algorithm 3 (`ML-DSA.Verify`) with an empty FIPS 204
+/// context string (`b""`), because TUF v2 domain separation is carried inside
+/// the canonical signing payload. This does not claim FIPS 140-3 CMVP module
+/// validation (`fips_validation_claimed: false`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NativeMlDsa87Verifier;
+
+impl MlDsa87Verifier for NativeMlDsa87Verifier {
+    fn backend_status(&self) -> &'static str {
+        "native-fips204-ml-dsa-87"
+    }
+
+    fn verify_ml_dsa_87(
+        &self,
+        pubkey: &[u8; ML_DSA_87_PUBLIC_KEY_BYTES],
+        msg: &[u8],
+        sig: &[u8; ML_DSA_87_SIGNATURE_BYTES],
+    ) -> Result<bool, String> {
+        let pk = fips204::ml_dsa_87::PublicKey::try_from_bytes(*pubkey)
+            .map_err(|e| format!("invalid ml-dsa-87 public key encoding: {e}"))?;
+        Ok(pk.verify(msg, sig, &[]))
+    }
+}
+
+/// Return the default native FIPS 204 ML-DSA-87 verifier backend.
+#[must_use]
+pub const fn default_ml_dsa_87_verifier() -> NativeMlDsa87Verifier {
+    NativeMlDsa87Verifier
+}
+
+/// Explicit fail-closed ML-DSA-87 stub verifier for tests and fallback audits.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct UnavailableMlDsa87Verifier;
 
@@ -431,6 +470,7 @@ fn parse_root_object(doc: &Value) -> Result<TufRootMetadata, String> {
 
     let mut keys = Vec::with_capacity(keys_arr.len());
     let mut seen_ids = BTreeSet::new();
+    let mut seen_pubkeys = BTreeSet::new();
     for entry in keys_arr {
         let kobj = entry
             .as_object()
@@ -466,8 +506,10 @@ fn parse_root_object(doc: &Value) -> Result<TufRootMetadata, String> {
                 "key_id mismatch for {suite_raw} key: declared {declared_id} != sha256(pubkey) {computed_id}"
             ));
         }
-        if !seen_ids.insert(computed_id.clone()) {
-            return Err(format!("duplicate key_id in TUF v2 root: {computed_id}"));
+        if !seen_ids.insert(computed_id.clone()) || !seen_pubkeys.insert(public_key.clone()) {
+            return Err(format!(
+                "RFC 10073 section 9.3 key separation violation: duplicate key_id in TUF v2 root: {computed_id}"
+            ));
         }
         keys.push(TufRootKey {
             key_id: computed_id,
@@ -475,6 +517,8 @@ fn parse_root_object(doc: &Value) -> Result<TufRootMetadata, String> {
             public_key,
         });
     }
+
+    enforce_root_key_separation(suite_policy, &keys)?;
 
     let ed_count = keys
         .iter()
@@ -514,6 +558,69 @@ fn parse_root_object(doc: &Value) -> Result<TufRootMetadata, String> {
         threshold,
         keys,
     })
+}
+
+fn suite_permitted_by_policy(policy: TufSuitePolicy, suite: TufSigSuite) -> bool {
+    match policy {
+        TufSuitePolicy::LegacyEd25519 => suite == TufSigSuite::Ed25519,
+        TufSuitePolicy::DualTransition => true,
+        TufSuitePolicy::PostQuantumOnly => suite == TufSigSuite::MlDsa87,
+    }
+}
+
+fn reject_cross_suite_key_material_overlap(
+    left_keys: &[TufRootKey],
+    right_keys: &[TufRootKey],
+) -> Result<(), String> {
+    for left in left_keys {
+        for right in right_keys {
+            if left.suite == right.suite {
+                continue;
+            }
+            if left.key_id == right.key_id || left.public_key == right.public_key {
+                return Err(format!(
+                    "RFC 10073 section 9.3 key separation violation: key {} reused across {} and {}",
+                    left.key_id,
+                    left.suite.as_str(),
+                    right.suite.as_str()
+                ));
+            }
+            let (ed_key, pq_key) = match (left.suite, right.suite) {
+                (TufSigSuite::Ed25519, TufSigSuite::MlDsa87) => (left, right),
+                (TufSigSuite::MlDsa87, TufSigSuite::Ed25519) => (right, left),
+                _ => continue,
+            };
+            if ed_key.public_key.len() == ED25519_PUBLIC_KEY_BYTES
+                && pq_key
+                    .public_key
+                    .windows(ED25519_PUBLIC_KEY_BYTES)
+                    .any(|w| w == ed_key.public_key.as_slice())
+            {
+                return Err(format!(
+                    "RFC 10073 section 9.3 key separation violation: raw ed25519 key {} material reused inside ml-dsa-87 key {}",
+                    ed_key.key_id, pq_key.key_id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn enforce_root_key_separation(
+    suite_policy: TufSuitePolicy,
+    keys: &[TufRootKey],
+) -> Result<(), String> {
+    for key in keys {
+        if !suite_permitted_by_policy(suite_policy, key.suite) {
+            return Err(format!(
+                "RFC 10073 section 9.3 key separation violation: suite {} key {} is incompatible with {} root policy",
+                key.suite.as_str(),
+                key.key_id,
+                suite_policy.as_str()
+            ));
+        }
+    }
+    reject_cross_suite_key_material_overlap(keys, keys)
 }
 
 /// Canonical domain-separated signing payload for a TUF v2 root document (excluding `signatures`).
@@ -586,11 +693,36 @@ pub fn sign_v2_payload_ed25519(seed: &[u8; 32], signing_payload: &[u8]) -> Value
     })
 }
 
+/// Derive a raw 2,592-byte FIPS 204 ML-DSA-87 public key from a 32-byte seed.
+#[must_use]
+pub fn derive_ml_dsa_87_public_key(seed: &[u8; 32]) -> [u8; ML_DSA_87_PUBLIC_KEY_BYTES] {
+    let (pk, _sk) = fips204::ml_dsa_87::KG::keygen_from_seed(seed);
+    pk.into_bytes()
+}
+
+/// Sign a TUF v2 root or bundle signing payload with a raw 32-byte FIPS 204
+/// ML-DSA-87 seed (deterministic Algorithm 2 with empty context), returning a
+/// signature JSON object (`{"key_id", "suite", "sig"}`).
+pub fn sign_v2_payload_ml_dsa_87(seed: &[u8; 32], signing_payload: &[u8]) -> Result<Value, String> {
+    let (pk, sk) = fips204::ml_dsa_87::KG::keygen_from_seed(seed);
+    let pk_bytes = pk.into_bytes();
+    let key_id = key_id_for_raw_pubkey(&pk_bytes);
+    let sig = sk
+        .try_sign_with_seed(&[0_u8; 32], signing_payload, &[])
+        .map_err(|e| format!("ml-dsa-87 signing failed: {e}"))?;
+    Ok(json!({
+        "key_id": key_id,
+        "suite": TufSigSuite::MlDsa87.as_str(),
+        "sig": encode_lower_hex(&sig),
+    }))
+}
+
 fn verify_signatures_against_root(
     sig_arr: &[Value],
     signing_msg: &[u8],
     root: &TufRootMetadata,
     pq_verifier: &dyn MlDsa87Verifier,
+    secondary_policy: Option<TufSuitePolicy>,
 ) -> Result<(Vec<String>, Vec<String>), String> {
     if sig_arr.is_empty() || sig_arr.len() > 16 {
         return Err("missing, empty, or oversized signatures array".to_owned());
@@ -598,6 +730,8 @@ fn verify_signatures_against_root(
     let mut verified_ed: BTreeSet<String> = BTreeSet::new();
     let mut verified_pq: BTreeSet<String> = BTreeSet::new();
     let mut verified_suites: BTreeSet<&'static str> = BTreeSet::new();
+    let mut seen_sig_keys: BTreeMap<String, TufSigSuite> = BTreeMap::new();
+    let mut seen_sig_bytes: BTreeSet<Vec<u8>> = BTreeSet::new();
 
     for entry in sig_arr {
         let sobj = entry
@@ -626,10 +760,46 @@ fn verify_signatures_against_root(
             .ok_or_else(|| "missing signature hex".to_owned())?;
         let sig_bytes = decode_lower_hex_vec(sig_hex, suite.signature_bytes())?;
 
+        if let Some(&prev_suite) = seen_sig_keys.get(key_id) {
+            if prev_suite != suite {
+                return Err(format!(
+                    "RFC 10073 section 9.3 key separation violation: key_id {key_id} reused across incompatible suites ({} and {})",
+                    prev_suite.as_str(),
+                    suite.as_str()
+                ));
+            }
+            return Err(format!(
+                "RFC 10073 section 9.3 key separation violation: duplicate signature for key_id {key_id}"
+            ));
+        }
+        seen_sig_keys.insert(key_id.to_owned(), suite);
+
+        if !seen_sig_bytes.insert(sig_bytes.clone()) {
+            return Err(format!(
+                "RFC 10073 section 9.3 key separation violation: duplicate signature bytes for key_id {key_id}"
+            ));
+        }
+
+        let suite_allowed = suite_permitted_by_policy(root.suite_policy, suite)
+            || secondary_policy.is_some_and(|p| suite_permitted_by_policy(p, suite));
+        if !suite_allowed {
+            return Err(match root.suite_policy {
+                TufSuitePolicy::PostQuantumOnly => format!(
+                    "post-quantum-only requires ml-dsa-87 signatures only; RFC 10073 section 9.3 refuses incompatible {} signature",
+                    suite.as_str()
+                ),
+                other => format!(
+                    "RFC 10073 section 9.3 key separation violation: {} refuses incompatible {} signature",
+                    other.as_str(),
+                    suite.as_str()
+                ),
+            });
+        }
+
         if let Some(pinned) = root.keys.iter().find(|k| k.key_id == key_id) {
             if pinned.suite != suite {
                 return Err(format!(
-                    "signature suite mismatch for key {key_id}: declared {} != root {}",
+                    "RFC 10073 section 9.3 key separation violation: signature suite mismatch for key {key_id}: declared {} != root {}",
                     suite.as_str(),
                     pinned.suite.as_str()
                 ));
@@ -717,10 +887,21 @@ fn verify_signatures_against_root(
     Ok((all_ids, suites))
 }
 
+/// Atomically verify an offline TUF Section 5.3 root-rotation chain using the
+/// default [`NativeMlDsa87Verifier`] backend.
+pub fn verify_root_rotation_chain_default(
+    initial: &TufTrustState,
+    updates: &[&str],
+    current_tick: u64,
+) -> Result<TufTrustState, String> {
+    verify_root_rotation_chain(initial, updates, current_tick, &NativeMlDsa87Verifier)
+}
+
 /// Atomically verify an offline TUF Section 5.3 root-rotation chain from
 /// `initial` across ordered `updates` (`v+1, v+2, ..., n`).
 ///
 /// Every step enforces strict version increment (`next.version == prev.version + 1`),
+/// RFC 10073 section 9.3 key separation across classical and PQ suites,
 /// dual-threshold authentication by BOTH the prior root AND the new root,
 /// monotonic suite-policy and digest-bit upgrades (refusing any downgrade),
 /// TLS 1.3 minimum transport policy, and final root expiry (`current_tick < expires_tick`).
@@ -765,6 +946,7 @@ pub fn verify_root_rotation_chain(
                 next.version, active.min_digest_bits, next.min_digest_bits
             ));
         }
+        reject_cross_suite_key_material_overlap(&active.keys, &next.keys)?;
 
         let sig_arr = doc
             .get("signatures")
@@ -773,10 +955,22 @@ pub fn verify_root_rotation_chain(
         let signing_msg = canonical_root_v2_signing_payload(&doc)?;
 
         // TUF Section 5.3.4: verify against BOTH prior trusted root AND new root.
-        verify_signatures_against_root(sig_arr, &signing_msg, &active, pq_verifier)
-            .map_err(|e| format!("prior root v{} authentication failed: {e}", active.version))?;
-        verify_signatures_against_root(sig_arr, &signing_msg, &next, pq_verifier)
-            .map_err(|e| format!("new root v{} self-authentication failed: {e}", next.version))?;
+        verify_signatures_against_root(
+            sig_arr,
+            &signing_msg,
+            &active,
+            pq_verifier,
+            Some(next.suite_policy),
+        )
+        .map_err(|e| format!("prior root v{} authentication failed: {e}", active.version))?;
+        verify_signatures_against_root(
+            sig_arr,
+            &signing_msg,
+            &next,
+            pq_verifier,
+            Some(active.suite_policy),
+        )
+        .map_err(|e| format!("new root v{} self-authentication failed: {e}", next.version))?;
 
         active = next;
         rotations += 1;
@@ -834,6 +1028,25 @@ fn verify_hash_map(
     Ok(verified_algs)
 }
 
+/// Verify an update bundle (historical v1 or algorithm-agile v2) in memory
+/// using the default [`NativeMlDsa87Verifier`] backend.
+pub fn verify_tuf_agile_bundle_default(
+    metadata_json: &str,
+    payload_bytes: &[u8],
+    min_version: u64,
+    current_tick: u64,
+    trust: &TufTrustState,
+) -> Result<String, String> {
+    verify_tuf_agile_bundle(
+        metadata_json,
+        payload_bytes,
+        min_version,
+        current_tick,
+        trust,
+        &NativeMlDsa87Verifier,
+    )
+}
+
 /// Verify an update bundle (either historical v1 or algorithm-agile v2) in memory
 /// against an active [`TufTrustState`].
 pub fn verify_tuf_agile_bundle(
@@ -852,6 +1065,27 @@ pub fn verify_tuf_agile_bundle(
         current_tick,
         trust,
         pq_verifier,
+    )
+}
+
+/// Streaming algorithm-agile TUF verifier using the default
+/// [`NativeMlDsa87Verifier`] backend.
+pub fn verify_tuf_agile_bundle_reader_default<R: Read>(
+    metadata_json: &str,
+    reader: R,
+    max_payload_bytes: u64,
+    min_version: u64,
+    current_tick: u64,
+    trust: &TufTrustState,
+) -> Result<String, String> {
+    verify_tuf_agile_bundle_reader(
+        metadata_json,
+        reader,
+        max_payload_bytes,
+        min_version,
+        current_tick,
+        trust,
+        &NativeMlDsa87Verifier,
     )
 }
 
@@ -963,7 +1197,7 @@ pub fn verify_tuf_agile_bundle_reader<R: Read>(
         .ok_or_else(|| "missing TUF v2 signatures array".to_owned())?;
     let signing_msg = canonical_bundle_v2_signing_payload(&doc)?;
     let (verified_key_ids, verified_suites) =
-        verify_signatures_against_root(sig_arr, &signing_msg, &trust.root, pq_verifier)?;
+        verify_signatures_against_root(sig_arr, &signing_msg, &trust.root, pq_verifier, None)?;
 
     let root_ver = doc["root"]["version"]
         .as_u64()
@@ -1105,6 +1339,7 @@ pub fn verify_tuf_agile_bundle_reader<R: Read>(
         "version": targets_ver,
         "anti_rollback_passed": true,
         "pq_backend_status": pq_verifier.backend_status(),
+        "fips_validation_claimed": false,
         "pq_certification_claimed": false
     })
     .to_string())
@@ -1114,7 +1349,7 @@ pub fn verify_tuf_agile_bundle_reader<R: Read>(
 /// CNSA 2.0 / NIST IR 8547 milestone alignment, and honest backend status.
 #[must_use]
 pub fn tuf_agility_policy_json() -> String {
-    let default_pq = UnavailableMlDsa87Verifier;
+    let default_pq = default_ml_dsa_87_verifier();
     json!({
         "schema": TUF_AGILITY_POLICY_SCHEMA,
         "offline": true,
@@ -1132,12 +1367,13 @@ pub fn tuf_agility_policy_json() -> String {
                 "standard": "NIST FIPS 204 (CNSA 2.0 Category 5)",
                 "pubkey_bytes": ML_DSA_87_PUBLIC_KEY_BYTES,
                 "signature_bytes": ML_DSA_87_SIGNATURE_BYTES,
-                "status": "schema-and-rotation-ready-backend-not-compiled-in",
+                "status": "active-pure-rust-fips204",
                 "backend_status": default_pq.backend_status()
             }
         },
         "digest_algorithms": ["sha256", "sha384", "sha512"],
         "suite_policies": ["legacy-ed25519", "dual-transition", "post-quantum-only"],
+        "key_separation_policy": "rfc-10073-section-9.3-enforced",
         "root_rotation_protocol": "tuf-5.3-dual-threshold-atomic",
         "standards_context": {
             "cnsa_2_0_acquisition_gate": "2027-01-01",
@@ -1147,6 +1383,7 @@ pub fn tuf_agility_policy_json() -> String {
             "nist_ir_8547_classical_disallowed_after": 2035
         },
         "historical_v1_preserved": true,
+        "fips_validation_claimed": false,
         "pq_certification_claimed": false,
         "live_pq_keys_issued": false
     })

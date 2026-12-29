@@ -8,7 +8,7 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-allow = ["Apache-2.0", "MIT"]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
 confidence-threshold = 0.93
 
 [bans]
@@ -16,6 +16,12 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 allow-workspace = true
+skip = [
+    { crate = "block-buffer@0.10.4", reason = "transitive RustCrypto digest 0.10 dep of fips204 -> sha3 0.10.9" },
+    { crate = "cpufeatures@0.2.17", reason = "transitive RustCrypto dep of fips204 -> sha3 0.10.9 -> keccak 0.1.6" },
+    { crate = "crypto-common@0.1.7", reason = "transitive RustCrypto digest 0.10 dep of fips204 -> sha3 0.10.9" },
+    { crate = "digest@0.10.7", reason = "transitive RustCrypto digest 0.10 dep of fips204 -> sha3 0.10.9" },
+]
 allow = [
     "serde",
     "serde_core",
@@ -26,6 +32,18 @@ allow = [
     "serde_json_canonicalizer",
     "ryu-js",
     "sha2",
+    "fips204",
+    "rand_core",
+    "sha3",
+    "keccak",
+    "generic-array",
+    "version_check",
+    "zeroize",
+    "zeroize_derive",
+    "proc-macro2",
+    "quote",
+    "syn",
+    "unicode-ident",
     "cfg-if",
     "cpufeatures",
     "digest",
@@ -67,8 +85,73 @@ allow = []
 exact = true
 
 [[bans.features]]
-crate = "digest"
+crate = "fips204"
+allow = ["ml-dsa-87"]
+exact = true
+
+[[bans.features]]
+crate = "rand_core"
+allow = []
+exact = true
+
+[[bans.features]]
+crate = "sha3"
+allow = ["zeroize"]
+exact = true
+
+[[bans.features]]
+crate = "keccak"
+allow = []
+exact = true
+
+[[bans.features]]
+crate = "generic-array"
+allow = ["more_lengths"]
+exact = true
+
+[[bans.features]]
+crate = "version_check"
+allow = []
+exact = true
+
+[[bans.features]]
+crate = "zeroize"
+allow = ["zeroize_derive"]
+exact = true
+
+[[bans.features]]
+crate = "zeroize_derive"
+allow = []
+exact = true
+
+[[bans.features]]
+crate = "proc-macro2"
+allow = ["default", "proc-macro"]
+exact = true
+
+[[bans.features]]
+crate = "quote"
+allow = ["default", "proc-macro"]
+exact = true
+
+[[bans.features]]
+crate = "syn"
+allow = ["clone-impls", "default", "derive", "extra-traits", "full", "parsing", "printing", "proc-macro", "visit"]
+exact = true
+
+[[bans.features]]
+crate = "unicode-ident"
+allow = []
+exact = true
+
+[[bans.features]]
+crate = "digest@0.11.3"
 allow = ["default", "block-api"]
+exact = true
+
+[[bans.features]]
+crate = "digest@0.10.7"
+allow = ["default", "core-api", "block-buffer"]
 exact = true
 
 [[bans.features]]
@@ -107,7 +190,7 @@ allow = []
 exact = true
 
 [bans.build]
-allow-build-scripts = ["serde", "serde_core", "serde_json", "zmij", "libc", "cpufeatures"]
+allow-build-scripts = ["serde", "serde_core", "serde_json", "zmij", "libc", "cpufeatures", "generic-array", "proc-macro2", "quote"]
 
 [sources]
 unknown-registry = "deny"
